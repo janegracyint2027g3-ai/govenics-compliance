@@ -9,7 +9,7 @@ const PUBLIC_SITE_URL = (
 export default function AuthCallbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { refreshUser } = useAuth();
+  const { establishSession, refreshUser } = useAuth();
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,17 +35,22 @@ export default function AuthCallbackPage() {
           setError(data.error || "Cross-origin authentication failed.");
           return;
         }
-        if (data.token) {
-          localStorage.setItem("govenics_jwt", data.token);
+        if (data.token && data.user) {
+          const exp = data.expiresAt || new Date(Date.now() + 1800 * 1000).toISOString();
+          establishSession(data.token, exp, data.user, data.company || null);
+        } else {
+          await refreshUser();
         }
-        await refreshUser();
-        const target = nextParam && nextParam.startsWith("/") ? nextParam : data.next || "/grc/overview";
+        const target =
+          nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
+            ? nextParam
+            : data.next || "/compliance-assessment";
         navigate(target, { replace: true });
       } catch (err: any) {
         setError(err?.message || "Failed to verify authentication handoff.");
       }
     })();
-  }, [params, navigate, refreshUser]);
+  }, [params, navigate, establishSession, refreshUser]);
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">

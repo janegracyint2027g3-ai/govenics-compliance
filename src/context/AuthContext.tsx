@@ -76,6 +76,7 @@ interface AuthContextType {
   register: (data: RegisterData) => Promise<{ success: boolean; error?: string; errors?: Record<string, string> }>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
+  establishSession: (newToken: string, expiresAt: string, newUser: UserProfile, newCompany?: CompanyProfile | null) => void;
   getSessions: () => Promise<UserSession[]>;
   revokeSession: (sessionId: string) => Promise<{ success: boolean; error?: string }>;
   revokeAllOtherSessions: () => Promise<{ success: boolean; error?: string }>;
@@ -328,6 +329,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsAuthenticated(false);
   }, [user]);
 
+  const establishSession = useCallback(
+    (newToken: string, expiresAt: string, newUser: UserProfile, newCompany?: CompanyProfile | null) => {
+      if (newToken && expiresAt) {
+        setStoredToken(newToken, expiresAt);
+        setToken(newToken);
+        setTokenExpiresAt(expiresAt);
+      }
+      setUser(enrich(newUser, newCompany));
+      setCompany(newCompany || null);
+      setIsAuthenticated(true);
+      setIsLoading(false);
+    },
+    []
+  );
+
   const getSessions = useCallback(async (): Promise<UserSession[]> => {
     const { data } = await apiFetch<{ success: boolean; sessions: UserSession[] }>("/auth/sessions");
     return data?.sessions || [];
@@ -361,6 +377,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         register,
         logout,
         refreshUser,
+        establishSession,
         getSessions,
         revokeSession,
         revokeAllOtherSessions,
