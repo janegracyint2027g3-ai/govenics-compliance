@@ -1,0 +1,194 @@
+// src/pages/grc/ComplianceOverviewPage.tsx
+// Executive Dashboard - Module 6
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Layout } from "@/components/layout/Layout";
+import { useAuth } from "@/context/AuthContext";
+import { KpiCard } from "@/components/grc/KpiCard";
+import { ComplianceRadarChart } from "@/components/grc/ComplianceRadarChart";
+import { ComplianceBarChart } from "@/components/grc/ComplianceBarChart";
+import { RiskMatrix } from "@/components/grc/RiskMatrix";
+import { EmptyState } from "@/components/grc/EmptyState";
+import {
+  ShieldCheck, AlertTriangle, TrendingUp, FileText, ClipboardCheck,
+  CheckCircle2, XCircle, Clock, BarChart3, ArrowRight, RefreshCw
+} from "lucide-react";
+
+interface DashboardStats {
+  complianceRate: number;
+  totalAssessments: number;
+  totalRequirements: number;
+  compliantRequirements: number;
+  openGaps: number;
+  totalGaps: number;
+  highRiskGaps: number;
+  criticalRisks: number;
+  totalRisks: number;
+  openCapas: number;
+  overdueCapas: number;
+  totalCapas: number;
+  assessmentStatusBreakdown: Record<string, number>;
+  departmentScores: Array<{ department: string; complianceRate: number; total: number; compliant: number }>;
+  regulationScores: Array<{ regulation: string; complianceRate: number; total: number; compliant: number }>;
+  riskSummary: Record<string, number>;
+  generatedAt: string;
+}
+
+export default function ComplianceOverviewPage() {
+  const { company } = useAuth();
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { document.title = "Compliance Overview | GOVENICS GRC"; }, []);
+
+  const fetchStats = async () => {
+    setLoading(true); setError(null);
+    try {
+      const res = await fetch("/api/grc/dashboard-stats", { credentials: "include" });
+      const json = await res.json();
+      if (json.success) setStats(json.stats);
+      else setError(json.error || "Failed to load");
+    } catch (e: any) { setError(e.message); }
+    finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetchStats(); }, []);
+
+  const radarData = stats?.departmentScores?.map(d => ({ subject: d.department, score: d.complianceRate })) || [];
+  const barData = stats?.regulationScores?.map(r => ({ name: r.regulation.length > 20 ? r.regulation.slice(0, 18) + "…" : r.regulation, score: r.complianceRate })) || [];
+
+  return (
+    <Layout>
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50/30 py-8 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto space-y-8">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Compliance Overview</h1>
+              <p className="text-gray-500 text-sm mt-1">{company?.companyName} — Executive Dashboard</p>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={fetchStats} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors shadow-sm">
+                <RefreshCw size={14} />Refresh
+              </button>
+              <Link to="/grc/reports" className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">
+                <BarChart3 size={14} />Reports
+              </Link>
+            </div>
+          </div>
+
+          {loading && (
+            <div className="flex items-center justify-center py-20">
+              <div className="animate-spin w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full" />
+            </div>
+          )}
+
+          {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
+
+          {!loading && !stats && (
+            <EmptyState
+              icon={ShieldCheck}
+              title="No GRC Data Available"
+              description="Create a compliance assessment to start tracking your compliance posture."
+              action={{ label: "Create Assessment", onClick: () => window.location.href = "/grc/assessments" }}
+            />
+          )}
+
+          {stats && (
+            <>
+              {/* KPI Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                <KpiCard title="Compliance Rate" value={`${stats.complianceRate}%`} icon={ShieldCheck} color={stats.complianceRate >= 80 ? "green" : stats.complianceRate >= 60 ? "yellow" : "red"} subtitle={`${stats.compliantRequirements}/${stats.totalRequirements} requirements`} />
+                <KpiCard title="Open Gaps" value={stats.openGaps} icon={AlertTriangle} color={stats.openGaps === 0 ? "green" : stats.openGaps <= 5 ? "yellow" : "red"} subtitle={`${stats.totalGaps} total gaps`} />
+                <KpiCard title="Critical Risks" value={stats.criticalRisks} icon={XCircle} color={stats.criticalRisks === 0 ? "green" : "red"} subtitle={`${stats.totalRisks} total risks`} />
+                <KpiCard title="Open CAPAs" value={stats.openCapas} icon={ClipboardCheck} color={stats.openCapas === 0 ? "green" : "orange"} subtitle={`${stats.overdueCapas} overdue`} />
+                <KpiCard title="Assessments" value={stats.totalAssessments} icon={FileText} color="blue" subtitle={`${stats.assessmentStatusBreakdown?.Approved || 0} approved`} />
+              </div>
+
+              {/* Risk Summary row */}
+              <div className="grid grid-cols-4 gap-3">
+                {Object.entries(stats.riskSummary || {}).map(([level, count]) => {
+                  const colorMap: Record<string, string> = { Critical: "red", High: "orange", Medium: "yellow", Low: "green" };
+                  const iconMap: Record<string, any> = { Critical: XCircle, High: AlertTriangle, Medium: Clock, Low: CheckCircle2 };
+                  const Icon = iconMap[level] || AlertTriangle;
+                  return <KpiCard key={level} title={`${level} Risks`} value={count} icon={Icon} color={(colorMap[level] || "gray") as any} />;
+                })}
+              </div>
+
+              {/* Charts row */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <ComplianceRadarChart data={radarData} title="Department Compliance Scores (%)" />
+                <ComplianceBarChart data={barData} title="Compliance by Regulation (%)" />
+              </div>
+
+              {/* Risk Matrix */}
+              <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+                <h3 className="text-sm font-semibold text-gray-700 mb-6">Risk Heat Map (Likelihood × Impact)</h3>
+                <RiskMatrix />
+              </div>
+
+              {/* Assessment Status + Department Scorecards */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-4">Assessment Status Breakdown</h3>
+                  <div className="space-y-3">
+                    {Object.entries(stats.assessmentStatusBreakdown || {}).map(([status, count]) => (
+                      <div key={status} className="flex items-center justify-between">
+                        <span className="text-sm text-gray-600">{status}</span>
+                        <div className="flex items-center gap-2">
+                          <div className="w-32 bg-gray-100 rounded-full h-2">
+                            <div className="bg-indigo-500 h-2 rounded-full" style={{ width: `${stats.totalAssessments > 0 ? (count / stats.totalAssessments) * 100 : 0}%` }} />
+                          </div>
+                          <span className="text-sm font-semibold text-gray-700 w-6">{count}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-4">Department Scorecards</h3>
+                  {stats.departmentScores.length === 0 ? (
+                    <p className="text-gray-400 text-sm">No department data yet</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {stats.departmentScores.map(d => (
+                        <div key={d.department} className="flex items-center gap-3">
+                          <span className="text-sm text-gray-600 w-28 truncate">{d.department}</span>
+                          <div className="flex-1 bg-gray-100 rounded-full h-2.5">
+                            <div className={`h-2.5 rounded-full ${d.complianceRate >= 80 ? "bg-emerald-500" : d.complianceRate >= 60 ? "bg-yellow-400" : "bg-red-500"}`} style={{ width: `${d.complianceRate}%` }} />
+                          </div>
+                          <span className="text-sm font-semibold text-gray-700 w-10 text-right">{d.complianceRate}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick navigation */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {[
+                  { to: "/grc/assessments", label: "Assessments", icon: FileText },
+                  { to: "/grc/gap-analysis", label: "Gap Analysis", icon: AlertTriangle },
+                  { to: "/grc/risk-register", label: "Risk Register", icon: TrendingUp },
+                  { to: "/grc/remediation", label: "CAPA", icon: ClipboardCheck },
+                  { to: "/grc/audit-trail", label: "Audit Trail", icon: Clock },
+                  { to: "/grc/reports", label: "Reports", icon: BarChart3 },
+                ].map(({ to, label, icon: Icon }) => (
+                  <Link key={to} to={to} className="flex flex-col items-center gap-2 p-4 bg-white rounded-xl border border-gray-200 hover:border-indigo-300 hover:shadow-sm transition-all group">
+                    <Icon size={20} className="text-indigo-500 group-hover:text-indigo-700" />
+                    <span className="text-xs font-medium text-gray-600">{label}</span>
+                    <ArrowRight size={12} className="text-gray-400 group-hover:text-indigo-500" />
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </Layout>
+  );
+}
+

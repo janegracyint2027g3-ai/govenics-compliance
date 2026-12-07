@@ -1,0 +1,175 @@
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider } from "@/context/AuthContext";
+import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import LoginPage from "@/pages/LoginPage";
+import AuthCallbackPage from "@/pages/AuthCallbackPage";
+import DashboardPage from "@/pages/DashboardPage";
+import ComplianceAssessmentPage from "@/pages/ComplianceAssessmentPage";
+import ComplianceOverviewPage from "@/pages/grc/ComplianceOverviewPage";
+import ComplianceAssessmentsPage from "@/pages/grc/ComplianceAssessmentsPage";
+import GapAnalysisPage from "@/pages/grc/GapAnalysisPage";
+import RiskAssessmentPage from "@/pages/grc/RiskAssessmentPage";
+import RemediationCapaPage from "@/pages/grc/RemediationCapaPage";
+import EvidenceRepositoryPage from "@/pages/grc/EvidenceRepositoryPage";
+import RegulatoryMonitoringPage from "@/pages/grc/RegulatoryMonitoringPage";
+import RegulatoryVersionIntelligencePage from "@/pages/grc/RegulatoryVersionIntelligencePage";
+import AutomationMonitoringPage from "@/pages/grc/AutomationMonitoringPage";
+import DepartmentScorecardsPage from "@/pages/grc/DepartmentScorecardsPage";
+import CompanyScorecardsPage from "@/pages/grc/CompanyScorecardsPage";
+import ReportsAnalyticsPage from "@/pages/grc/ReportsAnalyticsPage";
+import AuditTrailPage from "@/pages/grc/AuditTrailPage";
+import SgrceLibraryPage from "@/pages/SgrceLibraryPage";
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <ComplianceOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/compliance-assessment"
+            element={
+              <ProtectedRoute>
+                <ComplianceAssessmentPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/overview"
+            element={
+              <ProtectedRoute>
+                <ComplianceOverviewPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/assessments"
+            element={
+              <ProtectedRoute>
+                <ComplianceAssessmentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/gap-analysis"
+            element={
+              <ProtectedRoute>
+                <GapAnalysisPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/risk-register"
+            element={
+              <ProtectedRoute>
+                <RiskAssessmentPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/remediation"
+            element={
+              <ProtectedRoute>
+                <RemediationCapaPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/evidence"
+            element={
+              <ProtectedRoute>
+                <EvidenceRepositoryPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/regulatory-monitoring"
+            element={
+              <ProtectedRoute>
+                <RegulatoryMonitoringPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/version-intelligence"
+            element={
+              <ProtectedRoute>
+                <RegulatoryVersionIntelligencePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/automation-monitoring"
+            element={
+              <ProtectedRoute>
+                <AutomationMonitoringPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/department-scorecards"
+            element={
+              <ProtectedRoute>
+                <DepartmentScorecardsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/company-scorecards"
+            element={
+              <ProtectedRoute>
+                <CompanyScorecardsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/reports"
+            element={
+              <ProtectedRoute>
+                <ReportsAnalyticsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/audit-trail"
+            element={
+              <ProtectedRoute>
+                <AuditTrailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/sgrc/e-library"
+            element={
+              <ProtectedRoute>
+                <SgrceLibraryPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="*" element={<Navigate to="/grc/overview" replace />} />
+        </Routes>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
+
+export default App;
