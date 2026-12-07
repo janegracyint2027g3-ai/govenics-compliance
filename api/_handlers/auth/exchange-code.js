@@ -1,8 +1,8 @@
 // api/_handlers/auth/exchange-code.js
-// POST /api/auth/exchange-code — Exchanges single-use cross-origin handoff code for Compliance Portal session
+// POST /api/auth/exchange-code — Exchanges short-lived signed handoff code for Compliance Portal session
 
 import { redis, KEYS } from "../../_lib/redis.js";
-import { createSession, signJwt, JWT_EXPIRY_SECONDS } from "../../_lib/auth.js";
+import { createSession, signJwt, verifyJwt, JWT_EXPIRY_SECONDS } from "../../_lib/auth.js";
 import { setCorsHeaders, handleOptions, errorResponse, successResponse } from "../../_lib/cors.js";
 
 export default async function handler(req, res) {
@@ -21,34 +21,60 @@ export default async function handler(req, res) {
       return errorResponse(res, 400, "Authorization code is required.");
     }
 
-    const redisKey = `gov:compliance:handoff:${code}`;
-    const raw = await redis.get(redisKey);
-    if (!raw) {
+    const verification = verifyJwt(code);
+    if (!verification.valid || !verification.payload || verification.payload.purpose !== "compliance-handoff") {
       return errorResponse(res, 401, "Authorization code is invalid or has expired.");
     }
 
-    // Single-use: delete immediately
-    await redis.del(redisKey);
-
-    const payload = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const payload = verification.payload;
     if (payload.state && state && payload.state !== state) {
       return errorResponse(res, 401, "Invalid handoff state parameter.");
     }
 
-    const userRaw = await redis.get(KEYS.user(payload.userId));
-    if (!userRaw) {
-      return errorResponse(res, 401, "User account not found.");
+    // Single-use replay check when Redis is available
+    if (payload.jti) {
+      const usedKey = `gov:compliance:used:${payload.jti}`;
+      const alreadyUsed = await redis.get(usedKey).catch(() => null);
+      if (alreadyUsed) {
+        return errorResponse(res, 401, "Authorization code has already been used.");
+      }
+      await redis.setex(usedKey, 180, "1").catch(() => {});
     }
-    const user = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
+
+    let user = null;
+    try {
+      const userRaw = await redis.get(KEYS.user(payload.userId));
+      if (userRaw) {
+        user = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
+      }
+    } catch {
+      /* fallback to signed handoff claims */
+    }
+
+    if (!user) {
+      user = {
+        userId: payload.userId,
+        preferredUserId: payload.preferredUserId || payload.userId,
+        fullName: payload.fullName || "Enterprise User",
+        email: payload.email || "",
+        companyId: payload.companyId || null,
+        accountStatus: "active",
+      };
+    }
+
     if (user.accountStatus && user.accountStatus !== "active") {
       return errorResponse(res, 403, "This account has been suspended.");
     }
 
     let company = null;
     if (user.companyId) {
-      const companyRaw = await redis.get(KEYS.company(user.companyId));
-      if (companyRaw) {
-        company = typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw;
+      try {
+        const companyRaw = await redis.get(KEYS.company(user.companyId));
+        if (companyRaw) {
+          company = typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw;
+        }
+      } catch {
+        /* non-fatal */
       }
     }
 
@@ -79,7 +105,7 @@ export default async function handler(req, res) {
       preferredUserId: user.preferredUserId || user.userId,
       companyName: company?.companyName || "",
       authProvider: "Cross-App Compliance Handoff (JWT 30m)",
-    });
+    }).catch(() => {});
 
     const isProd = process.env.NODE_ENV === "production";
     const secureFlag = isProd ? "; Secure" : "";
@@ -94,7 +120,7 @@ export default async function handler(req, res) {
       tokenType: "Bearer",
       expiresIn: JWT_EXPIRY_SECONDS,
       expiresAt,
-      next: payload.targetPath || "/grc/overview",
+      next: payload.targetPath || "/compliance-assessment",
       user: {
         userId: user.userId,
         preferredUserId: user.preferredUserId,

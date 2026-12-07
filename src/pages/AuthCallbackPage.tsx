@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 
@@ -11,8 +11,11 @@ export default function AuthCallbackPage() {
   const navigate = useNavigate();
   const { establishSession, refreshUser } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const calledRef = useRef(false);
 
   useEffect(() => {
+    if (calledRef.current) return;
+    calledRef.current = true;
     const code = params.get("code");
     const state = params.get("state");
     const nextParam = params.get("next");
