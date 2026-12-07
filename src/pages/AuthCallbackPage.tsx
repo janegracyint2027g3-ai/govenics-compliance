@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 
+const PUBLIC_SITE_URL = (
+  import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
+).replace(/\/$/, "");
+
 export default function AuthCallbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -52,10 +56,10 @@ export default function AuthCallbackPage() {
             <h1 className="text-lg font-bold text-rose-700">Compliance Handoff Failed</h1>
             <p className="text-xs text-slate-600">{error}</p>
             <a
-              href="/login"
+              href={`${PUBLIC_SITE_URL}/login`}
               className="inline-block px-4 py-2 rounded-xl bg-gradient-to-r from-[#0C2D9C] to-[#4F46E5] text-white text-xs font-semibold"
             >
-              Sign In to Compliance Portal
+              Return to GOVENICS Sign In
             </a>
           </>
         ) : (

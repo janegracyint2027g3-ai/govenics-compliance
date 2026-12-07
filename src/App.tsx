@@ -1,7 +1,7 @@
+import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
-import LoginPage from "@/pages/LoginPage";
 import AuthCallbackPage from "@/pages/AuthCallbackPage";
 import DashboardPage from "@/pages/DashboardPage";
 import ComplianceAssessmentPage from "@/pages/ComplianceAssessmentPage";
@@ -20,12 +20,23 @@ import ReportsAnalyticsPage from "@/pages/grc/ReportsAnalyticsPage";
 import AuditTrailPage from "@/pages/grc/AuditTrailPage";
 import SgrceLibraryPage from "@/pages/SgrceLibraryPage";
 
+const PUBLIC_SITE_URL = (
+  import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
+).replace(/\/$/, "");
+
+function ExternalLoginRedirect() {
+  useEffect(() => {
+    window.location.replace(`${PUBLIC_SITE_URL}/login`);
+  }, []);
+  return null;
+}
+
 function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/login" element={<ExternalLoginRedirect />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
           <Route
