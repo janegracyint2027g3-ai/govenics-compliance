@@ -57,9 +57,15 @@ export default async function handler(req, res) {
         preferredUserId: payload.preferredUserId || payload.userId,
         fullName: payload.fullName || "Enterprise User",
         email: payload.email || "",
-        companyId: payload.companyId || null,
+        mobileNumber: payload.mobileNumber || "",
+        designation: payload.designation || "",
+        companyId: payload.companyId || payload.company?.companyId || payload.userId,
         accountStatus: "active",
       };
+      await redis.set(KEYS.user(user.userId), JSON.stringify(user)).catch(() => {});
+    } else if (!user.designation && payload.designation) {
+      user.designation = payload.designation;
+      await redis.set(KEYS.user(user.userId), JSON.stringify(user)).catch(() => {});
     }
 
     if (user.accountStatus && user.accountStatus !== "active") {
@@ -76,6 +82,15 @@ export default async function handler(req, res) {
       } catch {
         /* non-fatal */
       }
+    }
+
+    if (!company && payload.company) {
+      company = {
+        ...payload.company,
+        companyId: payload.company.companyId || user.companyId || user.userId,
+        ownerId: user.userId,
+      };
+      await redis.set(KEYS.company(company.companyId), JSON.stringify(company)).catch(() => {});
     }
 
     const sessionId = (await import("uuid")).v4();
@@ -126,6 +141,8 @@ export default async function handler(req, res) {
         preferredUserId: user.preferredUserId,
         fullName: user.fullName,
         email: user.email,
+        mobileNumber: user.mobileNumber || "",
+        designation: user.designation || "",
         companyId: user.companyId,
         companyName: company?.companyName || "",
         industrySector: company?.industrySector || "",

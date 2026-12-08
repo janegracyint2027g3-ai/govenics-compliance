@@ -1,6 +1,6 @@
 // src/components/compliance/OrganizationProfileBanner.tsx
 import React, { useState, useEffect } from "react";
-import { Building2, Edit3, MapPin, Users, Briefcase, UserCheck, AlertCircle, X, CheckCircle2 } from "lucide-react";
+import { Building2, Edit3, MapPin, Users, Briefcase, UserCheck, X, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
 interface OrganizationProfileBannerProps {
@@ -43,11 +43,6 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
   }, [user, company]);
 
   const locationStr = [company?.city, company?.state, company?.country].filter(Boolean).join(", ");
-  const hasMissingFields =
-    !user?.designation ||
-    !(company?.companyName || user?.companyName) ||
-    !(company?.industrySector || user?.industry) ||
-    !company?.state;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,15 +78,7 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
     }
   };
 
-  const missingBadge = (
-    <button
-      type="button"
-      onClick={() => setIsEditing(true)}
-      className="text-blue-600 hover:text-blue-800 underline font-semibold text-xs"
-    >
-      Complete profile
-    </button>
-  );
+  const missingBadge = <span className="text-slate-400 font-medium">—</span>;
 
   return (
     <>
@@ -104,12 +91,6 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-sm font-black text-slate-900 font-heading">Organization Profile</h2>
-                {hasMissingFields && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                    <AlertCircle className="w-3 h-3" />
-                    Incomplete Profile
-                  </span>
-                )}
               </div>
               <p className="text-[11px] text-slate-500">
                 Registered organization &amp; ICP context calibrated from your account
@@ -150,8 +131,7 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
               {company?.companyName || user?.companyName || missingBadge}
             </div>
             <div className="text-[11px] text-slate-500 truncate mt-0.5">
-              {company?.businessRegistrationType || "Business Type: "}
-              {!company?.businessRegistrationType && missingBadge}
+              {company?.businessRegistrationType || "—"}
             </div>
           </div>
 
