@@ -31,6 +31,7 @@ export default function DashboardPage() {
   const [hasChecklist, setHasChecklist] = useState<boolean>(false);
   const [isLoadingChecklist, setIsLoadingChecklist] = useState<boolean>(true);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [generateError, setGenerateError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "workspace" | "consultant" | "company" | "obligations" | "sessions">("workspace");
 
   // Company Edit Modal State
@@ -87,20 +88,32 @@ export default function DashboardPage() {
   // Generate checklist trigger
   const handleGenerateChecklist = async () => {
     setIsGenerating(true);
+    setGenerateError(null);
     try {
       const res = await fetch("/api/compliance/generate", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          companyName: company?.companyName,
+          country: company?.country || "India",
+          state: company?.state,
+          industrySector: company?.industrySector,
+          subIndustry: company?.subIndustry,
+          companySize: company?.companySize,
+          businessOperations: company?.businessOperations,
+        }),
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         await fetchChecklist();
         navigate("/compliance-assessment");
+      } else {
+        setGenerateError(data.error || "Unable to generate compliance checklist. Please try again.");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to generate checklist", err);
+      setGenerateError(err?.message || "Network error while generating compliance checklist.");
     } finally {
       setIsGenerating(false);
     }
@@ -320,9 +333,14 @@ export default function DashboardPage() {
                   Generate Your Intelligent Compliance Checklist
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 max-w-xl">
-                  GOVENICS has calibrated your sector ({company?.industrySector}) and business activities.
+                  GOVENICS has calibrated your sector ({company?.industrySector || "Enterprise"}) and business activities.
                   Click below to generate your tailored statutory obligations and audit readiness checklist.
                 </p>
+                {generateError && (
+                  <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                    {generateError}
+                  </p>
+                )}
               </div>
               <button
                 onClick={handleGenerateChecklist}

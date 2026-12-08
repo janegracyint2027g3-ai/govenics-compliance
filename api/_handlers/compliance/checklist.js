@@ -1,10 +1,27 @@
-// api/compliance/checklist.js
+// api/_handlers/compliance/checklist.js
 // GET & PUT /api/compliance/checklist — Retrieve and update compliance checklist
 
-import { getAuthenticatedUser } from "../../_lib/auth.js";
+import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
-import { auditLog } from "../../_lib/auth.js";
+import { buildChecklistSummary } from "./generate.js";
+
+function normalizeChecklist(checklist) {
+  const items = (checklist.items || []).map((item) => {
+    const normalizedStatus = item.status || item.completionStatus || "Not Started";
+    return {
+      ...item,
+      status: normalizedStatus,
+      completionStatus: normalizedStatus,
+    };
+  });
+  return {
+    ...checklist,
+    items,
+    totalItems: items.length,
+    summary: buildChecklistSummary(items, checklist.generatedAt || new Date().toISOString()),
+  };
+}
 
 export default async function handler(req, res) {
   setCorsHeaders(res, req.headers.origin);
@@ -18,20 +35,19 @@ export default async function handler(req, res) {
     const user = await getAuthenticatedUser(req);
     if (!user) return errorResponse(res, 401, "Not authenticated.");
 
-    if (!user.companyId) {
-      return errorResponse(res, 404, "No company profile found.");
-    }
+    const effectiveCompanyId = user.companyId || user.userId;
 
-    // Verify company ownership
-    const companyRaw = await redis.get(KEYS.company(user.companyId));
-    if (!companyRaw) return errorResponse(res, 404, "Company profile not found.");
-    const company = typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw;
-    if (company.ownerId !== user.userId) {
-      return errorResponse(res, 403, "Not authorised to access this checklist.");
+    // Verify company ownership if company record exists
+    const companyRaw = await redis.get(KEYS.company(effectiveCompanyId));
+    if (companyRaw) {
+      const company = typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw;
+      if (company.ownerId && company.ownerId !== user.userId) {
+        return errorResponse(res, 403, "Not authorised to access this checklist.");
+      }
     }
 
     if (req.method === "GET") {
-      const checklistRaw = await redis.get(KEYS.checklist(user.companyId));
+      const checklistRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
       if (!checklistRaw) {
         return res.status(404).json({
           success: false,
@@ -39,8 +55,9 @@ export default async function handler(req, res) {
           notGenerated: true,
         });
       }
-      const checklist =
+      const parsed =
         typeof checklistRaw === "string" ? JSON.parse(checklistRaw) : checklistRaw;
+      const checklist = normalizeChecklist(parsed);
       return successResponse(res, { checklist });
     }
 
@@ -52,7 +69,7 @@ export default async function handler(req, res) {
         return errorResponse(res, 400, "itemUpdates array is required.");
       }
 
-      const checklistRaw = await redis.get(KEYS.checklist(user.companyId));
+      const checklistRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
       if (!checklistRaw) {
         return errorResponse(res, 404, "No checklist found. Generate one first.");
       }
@@ -63,14 +80,16 @@ export default async function handler(req, res) {
 
       // Apply updates
       let updatedCount = 0;
-      checklist.items = checklist.items.map((item) => {
+      checklist.items = (checklist.items || []).map((item) => {
         const update = itemUpdates.find((u) => u.ruleId === item.ruleId);
         if (!update) return item;
 
         const updated = { ...item };
+        const incomingStatus = update.status || update.completionStatus;
 
-        if (update.completionStatus && VALID_STATUSES.includes(update.completionStatus)) {
-          updated.completionStatus = update.completionStatus;
+        if (incomingStatus && VALID_STATUSES.includes(incomingStatus)) {
+          updated.status = incomingStatus;
+          updated.completionStatus = incomingStatus;
         }
         if (typeof update.notes === "string") {
           updated.notes = update.notes.slice(0, 2000); // Sanitise length
@@ -78,6 +97,7 @@ export default async function handler(req, res) {
         if (update.internalDeadline !== undefined) {
           updated.internalDeadline = update.internalDeadline;
         }
+        updated.updatedAt = new Date().toISOString();
 
         updatedCount++;
         return updated;
@@ -86,14 +106,16 @@ export default async function handler(req, res) {
       checklist.lastUpdated = new Date().toISOString();
       checklist.lastUpdatedBy = user.userId;
 
-      await redis.set(KEYS.checklist(user.companyId), JSON.stringify(checklist));
+      const normalized = normalizeChecklist(checklist);
+
+      await redis.set(KEYS.checklist(effectiveCompanyId), JSON.stringify(normalized));
       await auditLog(user.userId, "CHECKLIST_UPDATED", {
-        companyId: user.companyId,
+        companyId: effectiveCompanyId,
         updatedCount,
       });
 
       return successResponse(res, {
-        checklist,
+        checklist: normalized,
         message: `${updatedCount} checklist item(s) updated successfully.`,
       });
     }
