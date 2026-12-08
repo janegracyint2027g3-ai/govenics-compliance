@@ -16,8 +16,9 @@ export function buildChecklistSummary(items = [], generatedAt = new Date().toISO
   const highPriorityTotal = highPriorityItems.length;
   const highPriorityCompleted = highPriorityItems.filter((i) => getStatus(i) === "Completed").length;
   const applicableCount = items.filter((i) => getStatus(i) !== "Not Applicable").length;
+  const weightedScore = completedItems + inProgressItems * 0.5;
   const completionPercentage =
-    applicableCount > 0 ? Math.round((completedItems / applicableCount) * 100) : 0;
+    applicableCount > 0 ? Math.round((weightedScore / applicableCount) * 100) : 0;
 
   return {
     totalItems,
@@ -143,6 +144,51 @@ export default async function handler(req, res) {
 
     // ─── Persist Checklist ────────────────────────────────────────────────
     await redis.set(KEYS.checklist(effectiveCompanyId), JSON.stringify(checklist));
+
+    // Sync into GRC Assessments store so /grc/assessments, /grc/overview, scorecards & reports reflect it
+    const syncAssessmentId = "checklist-sync";
+    const statusToGrc = (st) => {
+      if (st === "Completed") return "Compliant";
+      if (st === "In Progress") return "In Progress";
+      if (st === "Not Applicable") return "Not Applicable";
+      return "Not Assessed";
+    };
+    const syncedAssessment = {
+      assessmentId: syncAssessmentId,
+      companyId: effectiveCompanyId,
+      company: company.companyName || "",
+      businessUnit: "Enterprise",
+      department: "Compliance & Legal",
+      complianceCategory: "Statutory Compliance Checklist",
+      regulation: company.country || "India",
+      assessmentPeriod: `${new Date().getFullYear()}`,
+      status: checklistItems.filter((i) => i.status === "Completed").length === checklistItems.length && checklistItems.length > 0 ? "Approved" : "In Progress",
+      items: checklistItems.map((it) => ({
+        ruleId: it.ruleId,
+        requirement: it.title,
+        department: it.category || "Compliance & Legal",
+        regulation: it.legislation || "Applicable Regulation",
+        complianceStatus: statusToGrc(it.status),
+        assessmentDate: generatedAt,
+        responsiblePerson: user.fullName || user.email || "",
+        assessorName: user.fullName || "",
+        evidenceRefs: it.uploadedDocuments || [],
+        riskRating: it.priority || "Medium",
+        comments: it.notes || "",
+        correctiveActionRequired: false,
+        targetCompletionDate: it.internalDeadline || it.deadline || "",
+      })),
+      createdBy: user.userId,
+      createdByName: user.fullName || user.email || "",
+      createdAt: existingChecklist?.generatedAt || generatedAt,
+      updatedAt: generatedAt,
+      auditTrail: [{ action: "CHECKLIST_SYNCED", by: user.userId, at: generatedAt }],
+    };
+    await redis.set(`grc:assessment:${effectiveCompanyId}:${syncAssessmentId}`, JSON.stringify(syncedAssessment));
+    if (redis.sadd) {
+      await redis.sadd(`grc:assessment:list:${effectiveCompanyId}`, syncAssessmentId);
+    }
+
     await auditLog(user.userId, "CHECKLIST_GENERATED", {
       companyId: effectiveCompanyId,
       totalItems: checklistItems.length,

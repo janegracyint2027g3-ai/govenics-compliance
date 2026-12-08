@@ -120,16 +120,39 @@ export default function ComplianceAssessmentPage() {
     setExpandedItems((prev) => ({ ...prev, [ruleId]: !prev[ruleId] }));
   };
 
-  // Handle status change
-  const handleStatusChange = (ruleId: string, newStatus: ChecklistItem["status"]) => {
+  // Handle status change (auto-saves immediately so dashboard & GRC pages stay in sync)
+  const handleStatusChange = async (ruleId: string, newStatus: ChecklistItem["status"]) => {
     // Optimistic UI update
     setItems((prev) =>
       prev.map((it) => (it.ruleId === ruleId ? { ...it, status: newStatus } : it))
     );
-    setPendingEdits((prev) => ({
-      ...prev,
-      [ruleId]: { ...prev[ruleId], status: newStatus },
-    }));
+    setPendingEdits((prev) => {
+      const next = { ...prev };
+      if (next[ruleId]) {
+        const { status: _removed, ...rest } = next[ruleId];
+        if (Object.keys(rest).length === 0) delete next[ruleId];
+        else next[ruleId] = rest;
+      }
+      return next;
+    });
+
+    try {
+      const res = await fetch("/api/compliance/checklist", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemUpdates: [{ ruleId, status: newStatus }] }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.checklist) {
+        setItems(json.checklist.items || []);
+        setSummary(json.checklist.summary || null);
+        setSaveToast(`Status updated to "${newStatus}" and synced across GRC pages.`);
+        setTimeout(() => setSaveToast(null), 2500);
+      }
+    } catch (err) {
+      console.error("Failed to auto-save status change", err);
+    }
   };
 
   // Handle notes change
