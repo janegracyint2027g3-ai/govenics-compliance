@@ -20,6 +20,10 @@ import ReportsAnalyticsPage from "@/pages/grc/ReportsAnalyticsPage";
 import AuditTrailPage from "@/pages/grc/AuditTrailPage";
 import SgrceLibraryPage from "@/pages/SgrceLibraryPage";
 import ComplianceEnquiryPage from "@/pages/ComplianceEnquiryPage";
+import ComplianceAnalyticsPage from "@/pages/grc/ComplianceAnalyticsPage";
+import ComplianceSchedulesPage from "@/pages/grc/ComplianceSchedulesPage";
+import ComplianceNoticesPage from "@/pages/grc/ComplianceNoticesPage";
+import PenaltyMonitorPage from "@/pages/grc/PenaltyMonitorPage";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -173,6 +177,38 @@ function App() {
             element={
               <ProtectedRoute>
                 <ComplianceEnquiryPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/analytics"
+            element={
+              <ProtectedRoute>
+                <ComplianceAnalyticsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/schedules"
+            element={
+              <ProtectedRoute>
+                <ComplianceSchedulesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/notices"
+            element={
+              <ProtectedRoute>
+                <ComplianceNoticesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/penalties"
+            element={
+              <ProtectedRoute>
+                <PenaltyMonitorPage />
               </ProtectedRoute>
             }
           />

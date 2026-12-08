@@ -11,6 +11,7 @@ import { CustomerPortalWorkspace } from "@/components/portals/CustomerPortalWork
 import { ConsultantPortalWorkspace } from "@/components/portals/ConsultantPortalWorkspace";
 import { SessionManagementPanel } from "@/components/auth/SessionManagementPanel";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
+import { ComplianceMainTabs } from "@/components/compliance/ComplianceMainTabs";
 
 interface ChecklistSummary {
   totalItems: number;
@@ -216,6 +217,9 @@ export default function DashboardPage() {
 
           {/* ─── Organization & Compliance Profile ─── */}
           <OrganizationProfileBanner onProfileUpdated={fetchChecklist} />
+
+          {/* ─── Refined Main Compliance Tabs ─── */}
+          <ComplianceMainTabs />
 
           {/* ─── Compliance Management Quick Navigation ─── */}
           <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">

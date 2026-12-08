@@ -24,6 +24,9 @@ import {
   X,
   Clock,
   MessageSquarePlus,
+  CalendarClock,
+  BellRing,
+  AlertOctagon,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -36,7 +39,11 @@ const PUBLIC_SITE_URL =
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app";
 
 const PRIMARY_ITEMS = [
-  { to: "/dashboard", label: "Company Dashboard", icon: LayoutDashboard },
+  { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
+  { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
+  { to: "/grc/schedules", label: "Compliance Schedules", icon: CalendarClock },
+  { to: "/grc/notices", label: "Compliance Related Notices", icon: BellRing },
+  { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
   { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
 ];
 
