@@ -47,7 +47,10 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "GET") {
-      const checklistRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
+      let checklistRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
+      if (!checklistRaw && effectiveCompanyId !== user.userId) {
+        checklistRaw = await redis.get(KEYS.checklist(user.userId));
+      }
       if (!checklistRaw) {
         return res.status(404).json({
           success: false,

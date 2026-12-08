@@ -75,7 +75,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
 
   const handleLogout = async () => {
     await logout();
-    window.location.href = PUBLIC_SITE_URL;
+    window.location.href = `${PUBLIC_SITE_URL}/login?logged_out=1`;
   };
 
   const renderNavLink = (item: { to: string; label: string; icon: any }) => {
