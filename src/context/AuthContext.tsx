@@ -30,6 +30,7 @@ export interface CompanyProfile {
   city?: string;
   industrySector: string;
   subIndustry?: string;
+  employeeCount?: number | string | null;
   companySize: string;
   businessOperations: string[];
   businessRegistrationType?: string;
@@ -49,6 +50,7 @@ export interface RegisterData {
   city?: string;
   industrySector: string;
   subIndustry?: string;
+  employeeCount?: number | string | null;
   companySize: string;
   businessOperations: string[];
   businessRegistrationType?: string;

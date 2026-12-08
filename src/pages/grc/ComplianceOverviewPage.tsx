@@ -9,9 +9,10 @@ import { ComplianceRadarChart } from "@/components/grc/ComplianceRadarChart";
 import { ComplianceBarChart } from "@/components/grc/ComplianceBarChart";
 import { RiskMatrix } from "@/components/grc/RiskMatrix";
 import { EmptyState } from "@/components/grc/EmptyState";
+import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import {
   ShieldCheck, AlertTriangle, TrendingUp, FileText, ClipboardCheck,
-  CheckCircle2, XCircle, Clock, BarChart3, ArrowRight, RefreshCw
+  CheckCircle2, XCircle, Clock, BarChart3, ArrowRight, RefreshCw, MessageSquarePlus
 } from "lucide-react";
 
 interface DashboardStats {
@@ -62,6 +63,7 @@ export default function ComplianceOverviewPage() {
     <Layout>
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50/30 py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto space-y-8">
+          <OrganizationProfileBanner onProfileUpdated={fetchStats} />
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -72,6 +74,9 @@ export default function ComplianceOverviewPage() {
               <button onClick={fetchStats} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors shadow-sm">
                 <RefreshCw size={14} />Refresh
               </button>
+              <Link to="/grc/enquiries" className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-blue-200 text-[#0C2D9C] text-sm font-medium rounded-lg hover:bg-blue-50 transition-colors shadow-sm">
+                <MessageSquarePlus size={14} />Expert Assistance
+              </Link>
               <Link to="/grc/reports" className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">
                 <BarChart3 size={14} />Reports
               </Link>

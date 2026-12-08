@@ -1,9 +1,9 @@
 // api/_handlers/compliance/generate.js
-// POST /api/compliance/generate — Generate compliance checklist for authenticated user's company
+// POST /api/compliance/generate — ICP-Specific Intelligent Compliance Checklist Generator
 
 import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
-import { matchRules } from "../../_lib/regulatoryRules.js";
+import { evaluateIcpObligations } from "../../_lib/icpComplianceEngine.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 
 export function buildChecklistSummary(items = [], generatedAt = new Date().toISOString()) {
@@ -11,12 +11,18 @@ export function buildChecklistSummary(items = [], generatedAt = new Date().toISO
   const getStatus = (i) => i.status || i.completionStatus || "Not Started";
   const completedItems = items.filter((i) => getStatus(i) === "Completed").length;
   const inProgressItems = items.filter((i) => getStatus(i) === "In Progress").length;
+  const overdueItems = items.filter((i) => getStatus(i) === "Overdue").length;
+  const underReviewItems = items.filter((i) => getStatus(i) === "Under Review").length;
   const notStartedItems = items.filter((i) => getStatus(i) === "Not Started").length;
+
+  const criticalPriorityItems = items.filter((i) => i.priority === "Critical");
+  const criticalPriorityTotal = criticalPriorityItems.length;
   const highPriorityItems = items.filter((i) => i.priority === "High" || i.priority === "Critical");
   const highPriorityTotal = highPriorityItems.length;
   const highPriorityCompleted = highPriorityItems.filter((i) => getStatus(i) === "Completed").length;
+
   const applicableCount = items.filter((i) => getStatus(i) !== "Not Applicable").length;
-  const weightedScore = completedItems + inProgressItems * 0.5;
+  const weightedScore = completedItems + inProgressItems * 0.5 + underReviewItems * 0.75;
   const completionPercentage =
     applicableCount > 0 ? Math.round((weightedScore / applicableCount) * 100) : 0;
 
@@ -24,7 +30,10 @@ export function buildChecklistSummary(items = [], generatedAt = new Date().toISO
     totalItems,
     completedItems,
     inProgressItems,
+    overdueItems,
+    underReviewItems,
     notStartedItems,
+    criticalPriorityTotal,
     highPriorityTotal,
     highPriorityCompleted,
     completionPercentage,
@@ -47,7 +56,7 @@ export default async function handler(req, res) {
     const effectiveCompanyId = user.companyId || user.userId;
     const body = req.body || {};
 
-    // Fetch or auto-bootstrap company profile so stateless/incomplete sessions can still generate
+    // Fetch or auto-bootstrap company profile
     let company = null;
     const companyRaw = await redis.get(KEYS.company(effectiveCompanyId));
     if (companyRaw) {
@@ -62,9 +71,10 @@ export default async function handler(req, res) {
         country: body.country || "India",
         state: body.state || "",
         city: body.city || "",
-        industrySector: body.industrySector || user.industry || "Enterprise",
+        industrySector: body.industrySector || user.industry || "",
         subIndustry: body.subIndustry || "",
-        companySize: body.companySize || "50-249",
+        employeeCount: body.employeeCount || null,
+        companySize: body.companySize || "",
         businessOperations: Array.isArray(body.businessOperations) ? body.businessOperations : [],
         businessRegistrationType: body.businessRegistrationType || "",
         createdAt: now,
@@ -72,7 +82,6 @@ export default async function handler(req, res) {
       };
       await redis.set(KEYS.company(effectiveCompanyId), JSON.stringify(company));
 
-      // Link companyId back to user record if present
       const userRaw = await redis.get(KEYS.user(user.userId));
       if (userRaw) {
         const storedUser = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
@@ -83,30 +92,50 @@ export default async function handler(req, res) {
       }
     }
 
-    // Validate company ownership when ownerId is explicitly set
     if (company.ownerId && company.ownerId !== user.userId) {
       return errorResponse(res, 403, "Not authorised to generate checklist for this company.");
     }
 
-    // ─── Run Matching Engine ──────────────────────────────────────────────
-    const matchedRules = matchRules({
-      country: company.country || "India",
-      state: company.state || null,
-      industry: company.industrySector || "",
-      subIndustry: company.subIndustry || "",
-      companySize: company.companySize || "",
-      businessOperations: company.businessOperations || [],
+    // Merge any verified/edited profile fields sent from the generator panel
+    const effectiveProfile = {
+      designation: body.designation || user.designation || user.role || "Compliance Lead",
+      companyName: body.companyName || company.companyName,
+      country: body.country || company.country || "India",
+      state: body.state ?? company.state ?? "",
+      city: body.city ?? company.city ?? "",
+      industrySector: body.industrySector || company.industrySector || "",
+      subIndustry: body.subIndustry ?? company.subIndustry ?? "",
+      employeeCount: body.employeeCount ?? company.employeeCount ?? null,
+      companySize: body.companySize || company.companySize || "",
+      businessRegistrationType: body.businessRegistrationType || company.businessRegistrationType || "",
+      businessOperations: Array.isArray(body.businessOperations)
+        ? body.businessOperations
+        : company.businessOperations || [],
+      businessActivities: body.businessActivities || "",
+      operationType: body.operationType || "",
+      hasManufacturing: body.hasManufacturing,
+      handlesHazardousMaterials: body.handlesHazardousMaterials,
+      multiStateOperations: body.multiStateOperations,
+      importExport: body.importExport,
+      multipleBranches: body.multipleBranches,
+    };
+
+    // ─── Run ICP-Specific Compliance Intelligence Engine ──────────────────
+    const { icp, activeCategories, assessmentScope, obligations } = evaluateIcpObligations({
+      profileInput: effectiveProfile,
+      selectedCategories: Array.isArray(body.selectedCategories) ? body.selectedCategories : [],
+      assessmentScope: body.assessmentScope || "Complete Compliance Assessment",
+      customRequirement: body.customRequirement || "",
     });
 
-    // ─── Check for existing checklist ─────────────────────────────────────
+    // ─── Preserve existing item statuses & notes on regeneration ──────────
     const existingRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
     let existingChecklist = null;
     if (existingRaw) {
       existingChecklist = typeof existingRaw === "string" ? JSON.parse(existingRaw) : existingRaw;
     }
 
-    // Merge existing statuses into newly generated items (keep both status & completionStatus in sync)
-    const checklistItems = matchedRules.map((rule) => {
+    const checklistItems = obligations.map((rule) => {
       const existing = existingChecklist?.items?.find((i) => i.ruleId === rule.ruleId);
       const currentStatus = existing?.status || existing?.completionStatus || "Not Started";
       return {
@@ -127,42 +156,62 @@ export default async function handler(req, res) {
       companyId: effectiveCompanyId,
       generatedAt,
       generatedBy: user.userId,
+      icpProfile: {
+        icpKey: icp.icpKey,
+        icpLabel: icp.icpLabel,
+        designation: icp.designation,
+        industrySector: icp.industry,
+        subIndustry: icp.subIndustry,
+        employeeCount: icp.employeeCount,
+        location: [icp.city, icp.state, icp.country].filter(Boolean).join(", "),
+        recommendedDomains: icp.recommendedDomains,
+      },
+      selectedCategories: activeCategories,
+      assessmentScope,
       profileSnapshot: {
-        country: company.country || "India",
-        state: company.state || "",
-        industrySector: company.industrySector || "",
-        subIndustry: company.subIndustry || "",
-        companySize: company.companySize || "",
-        businessOperations: company.businessOperations || [],
+        country: effectiveProfile.country,
+        state: effectiveProfile.state,
+        city: effectiveProfile.city,
+        industrySector: effectiveProfile.industrySector,
+        subIndustry: effectiveProfile.subIndustry,
+        companySize: effectiveProfile.companySize,
+        employeeCount: icp.employeeCount,
+        designation: icp.designation,
+        businessRegistrationType: effectiveProfile.businessRegistrationType,
+        businessOperations: effectiveProfile.businessOperations,
       },
       items: checklistItems,
       totalItems: checklistItems.length,
       summary,
       disclaimer:
-        "This checklist is generated by a rules-based matching engine for informational purposes only. It is not a legal opinion or guarantee of compliance. Always consult qualified legal and compliance professionals for advice specific to your jurisdiction and circumstances.",
+        "This checklist is calibrated by the GOVENICS ICP Compliance Intelligence Engine from verified regulatory references. Items marked 'Requires Expert Validation' should be reviewed with qualified legal counsel for final applicability.",
     };
 
-    // ─── Persist Checklist ────────────────────────────────────────────────
+    // ─── Persist Checklist & Sync Across GRC Modules ──────────────────────
     await redis.set(KEYS.checklist(effectiveCompanyId), JSON.stringify(checklist));
 
-    // Sync into GRC Assessments store so /grc/assessments, /grc/overview, scorecards & reports reflect it
     const syncAssessmentId = "checklist-sync";
     const statusToGrc = (st) => {
       if (st === "Completed") return "Compliant";
       if (st === "In Progress") return "In Progress";
+      if (st === "Under Review") return "Under Review";
+      if (st === "Overdue") return "Non-Compliant";
       if (st === "Not Applicable") return "Not Applicable";
       return "Not Assessed";
     };
     const syncedAssessment = {
       assessmentId: syncAssessmentId,
       companyId: effectiveCompanyId,
-      company: company.companyName || "",
+      company: effectiveProfile.companyName || "",
       businessUnit: "Enterprise",
       department: "Compliance & Legal",
-      complianceCategory: "Statutory Compliance Checklist",
-      regulation: company.country || "India",
+      complianceCategory: `ICP Checklist (${icp.icpLabel})`,
+      regulation: effectiveProfile.country || "India",
       assessmentPeriod: `${new Date().getFullYear()}`,
-      status: checklistItems.filter((i) => i.status === "Completed").length === checklistItems.length && checklistItems.length > 0 ? "Approved" : "In Progress",
+      status:
+        summary.completedItems === checklistItems.length && checklistItems.length > 0
+          ? "Approved"
+          : "In Progress",
       items: checklistItems.map((it) => ({
         ruleId: it.ruleId,
         requirement: it.title,
@@ -175,22 +224,26 @@ export default async function handler(req, res) {
         evidenceRefs: it.uploadedDocuments || [],
         riskRating: it.priority || "Medium",
         comments: it.notes || "",
-        correctiveActionRequired: false,
+        correctiveActionRequired: it.status === "Overdue",
         targetCompletionDate: it.internalDeadline || it.deadline || "",
       })),
       createdBy: user.userId,
       createdByName: user.fullName || user.email || "",
       createdAt: existingChecklist?.generatedAt || generatedAt,
       updatedAt: generatedAt,
-      auditTrail: [{ action: "CHECKLIST_SYNCED", by: user.userId, at: generatedAt }],
+      auditTrail: [{ action: "ICP_CHECKLIST_SYNCED", by: user.userId, at: generatedAt }],
     };
-    await redis.set(`grc:assessment:${effectiveCompanyId}:${syncAssessmentId}`, JSON.stringify(syncedAssessment));
+    await redis.set(
+      `grc:assessment:${effectiveCompanyId}:${syncAssessmentId}`,
+      JSON.stringify(syncedAssessment)
+    );
     if (redis.sadd) {
       await redis.sadd(`grc:assessment:list:${effectiveCompanyId}`, syncAssessmentId);
     }
 
-    await auditLog(user.userId, "CHECKLIST_GENERATED", {
+    await auditLog(user.userId, "ICP_CHECKLIST_GENERATED", {
       companyId: effectiveCompanyId,
+      icpKey: icp.icpKey,
       totalItems: checklistItems.length,
     });
 

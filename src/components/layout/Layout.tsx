@@ -23,6 +23,7 @@ import {
   Menu,
   X,
   Clock,
+  MessageSquarePlus,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -53,6 +54,7 @@ const COMPLIANCE_MANAGEMENT_ITEMS = [
   { to: "/grc/company-scorecards", label: "Company Scorecards", icon: Briefcase },
   { to: "/grc/reports", label: "Reports & Analytics", icon: BarChart3 },
   { to: "/grc/audit-trail", label: "Audit Trail", icon: FileSearch },
+  { to: "/grc/enquiries", label: "Expert Assistance", icon: MessageSquarePlus },
 ];
 
 export function Layout({ children, hideHeaderFooter = false, noPadding = false }: LayoutProps) {

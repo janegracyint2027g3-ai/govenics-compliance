@@ -2,10 +2,21 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { Layout } from "@/components/layout/Layout";
-import { 
-  Sparkles, Search, RefreshCw, CheckCircle2,
-  ExternalLink, ChevronDown, ChevronUp,
-  Printer, ArrowLeft, ShieldAlert
+import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
+import { IcpChecklistGeneratorPanel } from "@/components/compliance/IcpChecklistGeneratorPanel";
+import { ComplianceEnquirySection } from "@/components/compliance/ComplianceEnquirySection";
+import {
+  Sparkles,
+  Search,
+  RefreshCw,
+  CheckCircle2,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  Printer,
+  ArrowLeft,
+  ShieldAlert,
+  MessageSquarePlus,
 } from "lucide-react";
 
 interface ChecklistItem {
@@ -18,11 +29,15 @@ interface ChecklistItem {
   whyApplies: string;
   description: string;
   documentation: string;
+  recommendedAction?: string;
   frequency: string;
   deadline: string;
   officialUrl?: string;
-  priority: "High" | "Medium" | "Low";
-  status: "Not Started" | "In Progress" | "Completed" | "Needs Review" | "Not Applicable";
+  sourceUrl?: string;
+  regulatoryReference?: string;
+  requirementType?: string;
+  priority: "Critical" | "High" | "Medium" | "Low";
+  status: "Not Started" | "In Progress" | "Completed" | "Overdue" | "Not Applicable" | "Under Review";
   notes?: string;
   internalDeadline?: string;
   updatedAt?: string;
@@ -32,7 +47,10 @@ interface ChecklistSummary {
   totalItems: number;
   completedItems: number;
   inProgressItems: number;
+  overdueItems?: number;
+  underReviewItems?: number;
   notStartedItems: number;
+  criticalPriorityTotal?: number;
   highPriorityTotal: number;
   highPriorityCompleted: number;
   completionPercentage: number;
@@ -44,9 +62,10 @@ export default function ComplianceAssessmentPage() {
 
   const [items, setItems] = useState<ChecklistItem[]>([]);
   const [summary, setSummary] = useState<ChecklistSummary | null>(null);
+  const [icpLabel, setIcpLabel] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [showGeneratorPanel, setShowGeneratorPanel] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
   // Filters & Search
@@ -55,18 +74,17 @@ export default function ComplianceAssessmentPage() {
   const [selectedStatus, setSelectedStatus] = useState<string>("All");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Expanded items state (for viewing notes & docs)
+  // Expanded items state (for viewing notes, docs & "Why this applies")
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+  const [whyExpanded, setWhyExpanded] = useState<Record<string, boolean>>({});
 
-  // Track pending unsaved edits { ruleId: { status, notes, internalDeadline } }
+  // Track pending unsaved edits { ruleId: { notes, internalDeadline } }
   const [pendingEdits, setPendingEdits] = useState<Record<string, Partial<ChecklistItem>>>({});
 
-  // Set document title
   useEffect(() => {
     document.title = "Intelligent Statutory Compliance Checklist | GOVENICS";
   }, []);
 
-  // Fetch checklist on mount
   const fetchChecklist = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -75,9 +93,11 @@ export default function ComplianceAssessmentPage() {
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
         setSummary(json.checklist.summary || null);
+        setIcpLabel(json.checklist.icpProfile?.icpLabel || null);
       } else {
         setItems([]);
         setSummary(null);
+        setIcpLabel(null);
       }
     } catch (err) {
       console.error("Failed to load checklist", err);
@@ -90,39 +110,26 @@ export default function ComplianceAssessmentPage() {
     fetchChecklist();
   }, [fetchChecklist]);
 
-  // Generate / Regenerate checklist
-  const handleGenerate = async () => {
-    setIsGenerating(true);
-    try {
-      const res = await fetch("/api/compliance/generate", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      const json = await res.json();
-      if (json.success && json.checklist) {
-        setItems(json.checklist.items || []);
-        setSummary(json.checklist.summary || null);
-        setPendingEdits({});
-        setSaveToast("Checklist successfully generated from your latest profile.");
-        setTimeout(() => setSaveToast(null), 3000);
-      }
-    } catch (err) {
-      console.error("Failed to generate checklist", err);
-    } finally {
-      setIsGenerating(false);
-    }
+  const handleGenerated = (checklist: any) => {
+    setItems(checklist.items || []);
+    setSummary(checklist.summary || null);
+    setIcpLabel(checklist.icpProfile?.icpLabel || null);
+    setPendingEdits({});
+    setShowGeneratorPanel(false);
+    setSaveToast("Personalized ICP compliance checklist generated and synced across all GRC modules.");
+    setTimeout(() => setSaveToast(null), 4000);
   };
 
-  // Toggle item expanded view
   const toggleExpanded = (ruleId: string) => {
     setExpandedItems((prev) => ({ ...prev, [ruleId]: !prev[ruleId] }));
   };
 
+  const toggleWhyExpanded = (ruleId: string) => {
+    setWhyExpanded((prev) => ({ ...prev, [ruleId]: !prev[ruleId] }));
+  };
+
   // Handle status change (auto-saves immediately so dashboard & GRC pages stay in sync)
   const handleStatusChange = async (ruleId: string, newStatus: ChecklistItem["status"]) => {
-    // Optimistic UI update
     setItems((prev) =>
       prev.map((it) => (it.ruleId === ruleId ? { ...it, status: newStatus } : it))
     );
@@ -155,7 +162,6 @@ export default function ComplianceAssessmentPage() {
     }
   };
 
-  // Handle notes change
   const handleNotesChange = (ruleId: string, notes: string) => {
     setItems((prev) =>
       prev.map((it) => (it.ruleId === ruleId ? { ...it, notes } : it))
@@ -166,7 +172,6 @@ export default function ComplianceAssessmentPage() {
     }));
   };
 
-  // Handle internal deadline change
   const handleDeadlineChange = (ruleId: string, internalDeadline: string) => {
     setItems((prev) =>
       prev.map((it) => (it.ruleId === ruleId ? { ...it, internalDeadline } : it))
@@ -177,13 +182,11 @@ export default function ComplianceAssessmentPage() {
     }));
   };
 
-  // Batch save pending updates to Redis
   const handleSaveChanges = async () => {
     const updates = Object.entries(pendingEdits).map(([ruleId, edit]) => ({
       ruleId,
       ...edit,
     }));
-
     if (updates.length === 0) return;
 
     setIsSaving(true);
@@ -199,7 +202,7 @@ export default function ComplianceAssessmentPage() {
         setItems(json.checklist.items || []);
         setSummary(json.checklist.summary || null);
         setPendingEdits({});
-        setSaveToast("Changes saved to Upstash Redis.");
+        setSaveToast("Notes & target deadlines saved.");
         setTimeout(() => setSaveToast(null), 3000);
       }
     } catch (err) {
@@ -209,14 +212,12 @@ export default function ComplianceAssessmentPage() {
     }
   };
 
-  // Categories list extracted dynamically
   const categories = useMemo(() => {
     const set = new Set<string>();
     items.forEach((it) => set.add(it.category));
     return ["All", ...Array.from(set)];
   }, [items]);
 
-  // Filtered items
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
       if (selectedCategory !== "All" && item.category !== selectedCategory) return false;
@@ -235,12 +236,19 @@ export default function ComplianceAssessmentPage() {
   }, [items, selectedCategory, selectedPriority, selectedStatus, searchQuery]);
 
   const hasPendingChanges = Object.keys(pendingEdits).length > 0;
+  const criticalCount = summary?.criticalPriorityTotal ?? items.filter((i) => i.priority === "Critical").length;
+  const overdueCount = summary?.overdueItems ?? items.filter((i) => i.status === "Overdue").length;
 
   return (
     <Layout>
-      <div className="min-h-screen bg-slate-50/70 pt-24 pb-16 print:bg-white print:pt-4 print:pb-4">
+      <div className="min-h-screen bg-slate-50/70 pt-6 pb-16 print:bg-white print:pt-4 print:pb-4">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-          
+
+          {/* ─── Organization & Compliance Profile Section ─── */}
+          <div className="print:hidden">
+            <OrganizationProfileBanner onProfileUpdated={fetchChecklist} />
+          </div>
+
           {/* ─── Breadcrumb & Header ─── */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-left border-b border-slate-200 pb-5 print:border-none">
             <div className="space-y-1">
@@ -250,13 +258,19 @@ export default function ComplianceAssessmentPage() {
                   <span>Dashboard</span>
                 </Link>
                 <span className="text-slate-300">/</span>
-                <span className="text-xs font-bold text-blue-600">Compliance Assessment</span>
+                <span className="text-xs font-bold text-blue-600">ICP Compliance Checklist</span>
+                {icpLabel && (
+                  <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-bold text-[#0C2D9C]">
+                    ICP: {icpLabel}
+                  </span>
+                )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-black font-heading text-slate-900">
-                Let's Understand Your Compliance Requirements
+                Statutory Compliance Assessment &amp; Checklist
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                Statutory obligations calibrated for <span className="text-slate-800 font-bold">{company?.companyName || "Your Organisation"}</span> ({company?.industrySector}, {company?.country || "India"}).
+                Personalized obligations calibrated for{" "}
+                <span className="text-slate-800 font-bold">{company?.companyName || "Your Organisation"}</span>.
               </p>
             </div>
 
@@ -269,19 +283,27 @@ export default function ComplianceAssessmentPage() {
                   className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 transition-all flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{isSaving ? "Saving..." : `Save Changes (${Object.keys(pendingEdits).length})`}</span>
+                  <span>{isSaving ? "Saving..." : `Save Notes (${Object.keys(pendingEdits).length})`}</span>
                 </button>
               )}
 
-              <button
-                onClick={handleGenerate}
-                disabled={isGenerating}
-                className="px-4 py-2.5 bg-white border border-slate-250 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
-                title="Regenerate based on latest profile data"
+              {items.length > 0 && (
+                <button
+                  onClick={() => setShowGeneratorPanel((prev) => !prev)}
+                  className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-blue-50 text-[#0C2D9C] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{showGeneratorPanel ? "Hide Configuration" : "Configure & Regenerate"}</span>
+                </button>
+              )}
+
+              <a
+                href="#compliance-enquiry"
+                className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-[#0C2D9C] border border-blue-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isGenerating ? "animate-spin" : ""}`} />
-                <span>{isGenerating ? "Regenerating..." : "Regenerate Checklist"}</span>
-              </button>
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+                <span>Need Expert Assistance?</span>
+              </a>
 
               <button
                 onClick={() => window.print()}
@@ -295,77 +317,52 @@ export default function ComplianceAssessmentPage() {
 
           {/* Toast Notification */}
           {saveToast && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2 animate-fade-in text-left">
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2 text-left">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>{saveToast}</span>
             </div>
           )}
 
-          {/* ─── Empty State / Generation Hero ─── */}
-          {!isLoading && items.length === 0 && (
-            <div className="p-10 bg-white border border-slate-200 rounded-3xl text-center space-y-4 shadow-sm max-w-xl mx-auto my-12">
-              <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-                <Sparkles className="w-8 h-8" />
-              </div>
-              <h3 className="text-xl font-black text-slate-900 font-heading">
-                Ready to Generate Your Checklist
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                Click below to evaluate your company profile against our database of 20+ statutory rules, including the Companies Act, DPDP Act 2023, GST, EPF, and CERT-In mandates.
-              </p>
-              <button
-                onClick={handleGenerate}
-                disabled={isGenerating}
-                className="px-8 py-3.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold tracking-wide shadow-lg shadow-blue-500/20 transition-all flex items-center gap-2 mx-auto"
-              >
-                {isGenerating ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Analyzing Regulations...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4" />
-                    <span>Generate Compliance Checklist</span>
-                  </>
-                )}
-              </button>
+          {/* ─── Intelligent Compliance Requirement Configuration Panel ─── */}
+          {!isLoading && (items.length === 0 || showGeneratorPanel) && (
+            <div className="print:hidden">
+              <IcpChecklistGeneratorPanel onGenerated={handleGenerated} />
             </div>
           )}
 
-          {/* ─── Overview KPI Bar ─── */}
-          {summary && (
-            <div className="p-5 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-3 text-left">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Statutory Compliance Maturity
-                  </span>
-                  <div className="text-xl font-black text-slate-900 font-heading">
-                    {summary.completionPercentage}% Completed
-                  </div>
+          {/* ─── ICP-Specific Dashboard Metrics ─── */}
+          {summary && items.length > 0 && (
+            <div className="p-5 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-4 text-left">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Applicable</span>
+                  <div className="text-2xl font-black text-slate-900 mt-0.5">{summary.totalItems}</div>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold">
-                    {summary.totalItems} Applicable Obligations
-                  </span>
-                  <span className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-bold">
-                    {summary.completedItems} Completed
-                  </span>
-                  <span className="px-3 py-1 bg-blue-50 text-blue-700 rounded-lg text-xs font-bold">
-                    {summary.inProgressItems} In Progress
-                  </span>
-                  <span className="px-3 py-1 bg-rose-50 text-rose-700 rounded-lg text-xs font-bold">
-                    {summary.highPriorityTotal} High Priority
-                  </span>
+                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Completed</span>
+                  <div className="text-2xl font-black text-emerald-700 mt-0.5">{summary.completedItems}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">In Progress</span>
+                  <div className="text-2xl font-black text-blue-700 mt-0.5">{summary.inProgressItems}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Overdue</span>
+                  <div className="text-2xl font-black text-amber-800 mt-0.5">{overdueCount}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Critical Priority</span>
+                  <div className="text-2xl font-black text-rose-700 mt-0.5">{criticalCount}</div>
+                </div>
+                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0C2D9C]">Compliance Maturity</span>
+                  <div className="text-2xl font-black text-[#0C2D9C] mt-0.5">{summary.completionPercentage}%</div>
                 </div>
               </div>
 
-              {/* Progress Bar */}
-              <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                 <div
-                  className="bg-emerald-500 h-full rounded-full transition-all duration-500"
+                  className="bg-[#2563EB] h-full rounded-full transition-all duration-500"
                   style={{ width: `${summary.completionPercentage}%` }}
                 />
               </div>
@@ -376,8 +373,6 @@ export default function ComplianceAssessmentPage() {
           {items.length > 0 && (
             <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-3 print:hidden">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                
-                {/* Search */}
                 <div className="relative">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                   <input
@@ -389,7 +384,6 @@ export default function ComplianceAssessmentPage() {
                   />
                 </div>
 
-                {/* Category Filter */}
                 <div>
                   <select
                     value={selectedCategory}
@@ -397,12 +391,11 @@ export default function ComplianceAssessmentPage() {
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-blue-500"
                   >
                     {categories.map((c) => (
-                      <option key={c} value={c}>{c === "All" ? "All Categories" : c}</option>
+                      <option key={c} value={c}>{c === "All" ? "All Compliance Categories" : c}</option>
                     ))}
                   </select>
                 </div>
 
-                {/* Priority Filter */}
                 <div>
                   <select
                     value={selectedPriority}
@@ -410,13 +403,13 @@ export default function ComplianceAssessmentPage() {
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-blue-500"
                   >
                     <option value="All">All Priorities</option>
+                    <option value="Critical">Critical Priority</option>
                     <option value="High">High Priority</option>
                     <option value="Medium">Medium Priority</option>
                     <option value="Low">Low Priority</option>
                   </select>
                 </div>
 
-                {/* Status Filter */}
                 <div>
                   <select
                     value={selectedStatus}
@@ -427,15 +420,15 @@ export default function ComplianceAssessmentPage() {
                     <option value="Not Started">Not Started</option>
                     <option value="In Progress">In Progress</option>
                     <option value="Completed">Completed</option>
-                    <option value="Needs Review">Needs Review</option>
+                    <option value="Overdue">Overdue</option>
+                    <option value="Under Review">Under Review</option>
                     <option value="Not Applicable">Not Applicable</option>
                   </select>
                 </div>
-
               </div>
 
               <div className="flex justify-between items-center text-[11px] text-slate-500 pt-1">
-                <span>Showing {filteredItems.length} of {items.length} obligations</span>
+                <span>Showing {filteredItems.length} of {items.length} applicable obligations</span>
                 {(selectedCategory !== "All" || selectedPriority !== "All" || selectedStatus !== "All" || searchQuery) && (
                   <button
                     onClick={() => {
@@ -458,19 +451,21 @@ export default function ComplianceAssessmentPage() {
             <div className="space-y-4 text-left">
               {filteredItems.map((item) => {
                 const isExpanded = expandedItems[item.ruleId];
+                const isWhyOpen = whyExpanded[item.ruleId] ?? false;
+                const refUrl = item.sourceUrl || item.officialUrl;
                 return (
                   <div
                     key={item.ruleId}
-                    className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs transition-all space-y-4 hover:border-slate-350"
+                    className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs transition-all space-y-4 hover:border-blue-200"
                   >
-                    
                     {/* Header Row */}
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          {/* Priority Badge */}
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                            item.priority === "High"
+                            item.priority === "Critical"
+                              ? "bg-rose-100 text-rose-800 border border-rose-300"
+                              : item.priority === "High"
                               ? "bg-rose-50 text-rose-700 border border-rose-200"
                               : item.priority === "Medium"
                               ? "bg-amber-50 text-amber-700 border border-amber-200"
@@ -479,9 +474,19 @@ export default function ComplianceAssessmentPage() {
                             {item.priority} Priority
                           </span>
 
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 text-blue-700 border border-blue-100">
+                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 text-[#0C2D9C] border border-blue-100">
                             {item.category}
                           </span>
+
+                          {item.requirementType && (
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                              item.requirementType === "Requires Expert Validation"
+                                ? "bg-amber-50 text-amber-800 border border-amber-200"
+                                : "bg-slate-100 text-slate-700"
+                            }`}>
+                              {item.requirementType}
+                            </span>
+                          )}
 
                           <span className="text-[11px] font-bold text-slate-400">
                             {item.legislation}
@@ -493,7 +498,7 @@ export default function ComplianceAssessmentPage() {
                         </h3>
                       </div>
 
-                      {/* Status Selector & Save Trigger */}
+                      {/* Status Selector & Expand */}
                       <div className="flex items-center gap-2.5 shrink-0 print:hidden">
                         <select
                           value={item.status}
@@ -503,17 +508,20 @@ export default function ComplianceAssessmentPage() {
                               ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                               : item.status === "In Progress"
                               ? "bg-blue-50 text-blue-800 border-blue-300"
-                              : item.status === "Needs Review"
+                              : item.status === "Overdue"
+                              ? "bg-rose-50 text-rose-800 border-rose-300"
+                              : item.status === "Under Review"
                               ? "bg-amber-50 text-amber-800 border-amber-300"
                               : item.status === "Not Applicable"
-                              ? "bg-slate-100 text-slate-500 border-slate-250"
-                              : "bg-slate-50 text-slate-700 border-slate-250"
+                              ? "bg-slate-100 text-slate-500 border-slate-200"
+                              : "bg-slate-50 text-slate-700 border-slate-200"
                           }`}
                         >
                           <option value="Not Started">Not Started</option>
                           <option value="In Progress">In Progress</option>
                           <option value="Completed">Completed</option>
-                          <option value="Needs Review">Needs Review</option>
+                          <option value="Overdue">Overdue</option>
+                          <option value="Under Review">Under Review</option>
                           <option value="Not Applicable">Not Applicable</option>
                         </select>
 
@@ -521,6 +529,7 @@ export default function ComplianceAssessmentPage() {
                           type="button"
                           onClick={() => toggleExpanded(item.ruleId)}
                           className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-colors"
+                          title="View required documents, recommended action & notes"
                         >
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
@@ -547,49 +556,70 @@ export default function ComplianceAssessmentPage() {
                       </div>
                     </div>
 
-                    {/* Description & Trigger */}
-                    <p className="text-xs text-slate-600 leading-relaxed">
-                      {item.description}
-                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
 
-                    <div className="p-2.5 bg-blue-50/60 border border-blue-100 rounded-xl text-xs text-blue-900 flex items-start gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
-                      <div>
-                        <span className="font-bold">Why this applies: </span>
-                        <span>{item.whyApplies}</span>
-                      </div>
+                    {/* Collapsible "Why this applies to your organization" */}
+                    <div className="border border-blue-100 rounded-xl bg-blue-50/50 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => toggleWhyExpanded(item.ruleId)}
+                        className="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-[#0C2D9C] hover:bg-blue-50 transition-colors"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                          <span>Why this applies to your organization</span>
+                        </span>
+                        {isWhyOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                      {isWhyOpen && (
+                        <div className="px-3 pb-2.5 text-xs text-blue-900 leading-relaxed">
+                          {item.whyApplies}
+                        </div>
+                      )}
                     </div>
 
-                    {/* Expandable Details (Documentation, Notes, Internal Deadline) */}
+                    {/* Expandable Details */}
                     {isExpanded && (
-                      <div className="pt-3 border-t border-slate-150 space-y-3 animate-fade-in">
-                        
-                        {/* Required Documentation */}
-                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                            Required Artifacts &amp; Evidences
-                          </span>
-                          <p className="text-xs text-slate-700 font-medium">
-                            {item.documentation}
-                          </p>
+                      <div className="pt-3 border-t border-slate-100 space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                              Required Documents / Evidence
+                            </span>
+                            <p className="text-xs text-slate-700 font-medium">{item.documentation}</p>
+                          </div>
+
+                          {item.recommendedAction && (
+                            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                                Recommended Action
+                              </span>
+                              <p className="text-xs text-slate-700 font-medium">{item.recommendedAction}</p>
+                            </div>
+                          )}
                         </div>
 
-                        {/* Official URL */}
-                        {item.officialUrl && (
-                          <div className="text-xs">
-                            <a
-                              href={item.officialUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:text-blue-800 font-bold inline-flex items-center gap-1"
-                            >
-                              <span>Official Regulatory Gazette / Portal</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </a>
+                        {(item.regulatoryReference || refUrl) && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            {item.regulatoryReference && (
+                              <span className="text-slate-500 font-medium">
+                                Reference: <span className="text-slate-800 font-semibold">{item.regulatoryReference}</span>
+                              </span>
+                            )}
+                            {refUrl && (
+                              <a
+                                href={refUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-blue-600 hover:text-blue-800 font-bold inline-flex items-center gap-1"
+                              >
+                                <span>Verified Regulatory Source</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            )}
                           </div>
                         )}
 
-                        {/* Internal Notes & Target Date */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                           <div>
                             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
@@ -599,11 +629,10 @@ export default function ComplianceAssessmentPage() {
                               rows={2}
                               value={item.notes || ""}
                               onChange={(e) => handleNotesChange(item.ruleId, e.target.value)}
-                              placeholder="e.g., Assigned to CA Sharma. Board resolution drafted on 12th Oct."
+                              placeholder="Add compliance owner notes or filing reference..."
                               className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 font-medium"
                             />
                           </div>
-
                           <div>
                             <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
                               Internal Target Date
@@ -616,25 +645,27 @@ export default function ComplianceAssessmentPage() {
                             />
                           </div>
                         </div>
-
                       </div>
                     )}
-
                   </div>
                 );
               })}
             </div>
           )}
 
-          {/* ─── Legal Disclaimer ─── */}
-          <div className="p-5 bg-slate-100 border border-slate-200 rounded-2xl text-left text-xs text-slate-500 space-y-1.5">
-            <div className="flex items-center gap-1.5 font-bold text-slate-700">
-              <ShieldAlert className="w-4 h-4 text-amber-600" />
-              <span>Regulatory Advisory &amp; Legal Disclaimer</span>
+          {/* Disclaimer */}
+          {items.length > 0 && (
+            <div className="p-4 bg-slate-100/80 border border-slate-200 rounded-2xl text-[11px] text-slate-600 flex items-start gap-2.5 text-left">
+              <ShieldAlert className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+              <p>
+                <strong>Regulatory Accuracy Notice:</strong> Obligations are calibrated from verified statutory frameworks. Items marked <em>Requires Expert Validation</em> should be confirmed with qualified legal counsel for your specific facility licences and thresholds.
+              </p>
             </div>
-            <p className="text-[11px] leading-relaxed">
-              This compliance checklist is automatically generated based on the geographical footprint, industry sector, and operational parameters supplied during company profiling. It serves as an informative governance tool to aid risk calibration and audit preparedness, and does not constitute formal legal counsel or statutory advice. Entities should consult qualified advocates, company secretaries, or chartered accountants for formal opinions on jurisdictional applicability.
-            </p>
+          )}
+
+          {/* ─── Dedicated Compliance Enquiry Section ─── */}
+          <div className="print:hidden">
+            <ComplianceEnquirySection />
           </div>
 
         </div>

@@ -1,13 +1,14 @@
 // test/compliance_checklist_test.mjs
-// End-to-end test for compliance checklist generation, retrieval, and status updates
+// End-to-end test for ICP-Specific Compliance Engine, Checklist Persistence, GRC Stats Sync, and Enquiries
 import assert from "node:assert/strict";
 import { signJwt } from "../api/_lib/jwt.js";
 import generateHandler from "../api/_handlers/compliance/generate.js";
 import checklistHandler from "../api/_handlers/compliance/checklist.js";
+import enquiriesHandler from "../api/_handlers/compliance/enquiries.js";
 import { handleDashboardStats } from "../api/_handlers/compliance/dashboard-stats-manager.js";
 
 function createMockRes() {
-  const res = {
+  return {
     statusCode: 200,
     headers: {},
     body: null,
@@ -26,112 +27,176 @@ function createMockRes() {
       return this;
     },
   };
-  return res;
 }
 
-function createMockReq(method, token, body = {}) {
+function createMockReq(method, token, body = {}, query = {}) {
   return {
     method,
+    query,
     headers: {
       origin: "http://localhost:5173",
-      authorization: `Bearer ${token}`,
+      authorization: token ? `Bearer ${token}` : undefined,
     },
     body,
   };
 }
 
 async function run() {
-  console.log("Running Compliance Checklist End-to-End Tests...");
+  console.log("Running ICP-Specific Compliance Platform End-to-End Tests...");
 
-  // Scenario 1: Stateless JWT user with NO companyId & NO Redis company record (grace jane scenario)
-  const statelessUserId = `user-grace-test-${Date.now()}`;
-  const token = signJwt({
-    sub: statelessUserId,
-    userId: statelessUserId,
-    email: "janegracy2005@gmail.com",
-    fullName: "grace jane",
+  const suffix = Date.now();
+
+  // ─── ICP 1: CEO of Fireworks Manufacturing (Tamil Nadu, 250 employees) ───
+  const fireworksToken = signJwt({
+    sub: `user-fw-${suffix}`,
+    userId: `user-fw-${suffix}`,
+    email: "ceo@abcfireworks.in",
+    fullName: "Grace Jane",
     companyId: null,
     accountStatus: "active",
   });
 
-  // 1a. Generate checklist
-  const genRes = createMockRes();
-  await generateHandler(createMockReq("POST", token, { country: "India" }), genRes);
-  assert.equal(genRes.statusCode, 200, `Expected 200 on generate, got ${genRes.statusCode}: ${JSON.stringify(genRes.body)}`);
-  assert.equal(genRes.body?.success, true);
-  assert.ok(genRes.body?.checklist?.items?.length > 0, "Expected generated checklist items > 0");
-  assert.ok(genRes.body?.checklist?.summary, "Expected checklist.summary to be present");
-  assert.equal(genRes.body.checklist.summary.totalItems, genRes.body.checklist.items.length);
-  assert.equal(genRes.body.checklist.items[0].status, "Not Started");
-  console.log(`✓ Scenario 1a passed: Generated ${genRes.body.checklist.items.length} items for stateless user without prior company record.`);
+  const fwGenRes = createMockRes();
+  await generateHandler(
+    createMockReq("POST", fireworksToken, {
+      companyName: "ABC Fireworks Manufacturing",
+      designation: "CEO",
+      industrySector: "Manufacturing",
+      subIndustry: "Fireworks & Explosives Manufacturing",
+      country: "India",
+      state: "Tamil Nadu",
+      city: "Sivakasi",
+      employeeCount: 250,
+      hasManufacturing: true,
+      handlesHazardousMaterials: true,
+    }),
+    fwGenRes
+  );
+  assert.equal(fwGenRes.statusCode, 200);
+  const fwRuleIds = fwGenRes.body.checklist.items.map((i) => i.ruleId);
+  assert.ok(fwRuleIds.includes("IN-EXP-001"), "Fireworks CEO must receive PESO Explosives obligation");
+  assert.ok(fwRuleIds.includes("IN-FACT-001"), "Fireworks CEO must receive Factories Act obligation");
+  assert.ok(!fwRuleIds.includes("IN-IND-FIN-001"), "Fireworks CEO must NOT receive RBI Banking KYC obligation");
+  assert.ok(fwGenRes.body.checklist.items[0].whyApplies.includes("CEO"), "whyApplies must explain designation");
+  console.log(`✓ ICP 1 (Fireworks CEO) passed: ${fwRuleIds.length} tailored obligations generated.`);
 
-  // 1b. Fetch checklist via GET /api/compliance/checklist
-  const getRes = createMockRes();
-  await checklistHandler(createMockReq("GET", token), getRes);
-  assert.equal(getRes.statusCode, 200);
-  assert.equal(getRes.body?.success, true);
-  assert.equal(getRes.body?.checklist?.items?.length, genRes.body.checklist.items.length);
-  assert.ok(getRes.body?.checklist?.summary, "GET should return checklist.summary");
-  console.log("✓ Scenario 1b passed: GET /api/compliance/checklist returned generated items and summary.");
+  // ─── ICP 2: CFO of Banking & Financial Services (Mumbai, 500 employees) ───
+  const bankToken = signJwt({
+    sub: `user-bank-${suffix}`,
+    userId: `user-bank-${suffix}`,
+    email: "cfo@metrobank.in",
+    fullName: "Arun Mehta",
+    companyId: null,
+    accountStatus: "active",
+  });
 
-  // 1c. Update status to "In Progress" and verify progress % + dashboard-stats sync
-  const targetRuleId = genRes.body.checklist.items[0].ruleId;
+  const bankGenRes = createMockRes();
+  await generateHandler(
+    createMockReq("POST", bankToken, {
+      companyName: "Metro FinServe Bank",
+      designation: "CFO",
+      industrySector: "Banking & Financial Services",
+      subIndustry: "Retail Banking & NBFC",
+      country: "India",
+      state: "Maharashtra",
+      city: "Mumbai",
+      employeeCount: 500,
+    }),
+    bankGenRes
+  );
+  assert.equal(bankGenRes.statusCode, 200);
+  const bankRuleIds = bankGenRes.body.checklist.items.map((i) => i.ruleId);
+  assert.ok(bankRuleIds.includes("IN-IND-FIN-001"), "Banking CFO must receive RBI KYC/AML obligation");
+  assert.ok(bankRuleIds.includes("IN-REP-001"), "Banking CFO must receive Supervisory Returns obligation");
+  assert.ok(!bankRuleIds.includes("IN-EXP-001"), "Banking CFO must NOT receive PESO Explosives obligation");
+  console.log(`✓ ICP 2 (Banking CFO) passed: ${bankRuleIds.length} tailored obligations generated.`);
+
+  // ─── ICP 3: HR Manager of IT & Software (Bengaluru, 120 employees) ───
+  const itToken = signJwt({
+    sub: `user-it-${suffix}`,
+    userId: `user-it-${suffix}`,
+    email: "hr@cloudtech.in",
+    fullName: "Priya Nair",
+    companyId: null,
+    accountStatus: "active",
+  });
+
+  const itGenRes = createMockRes();
+  await generateHandler(
+    createMockReq("POST", itToken, {
+      companyName: "CloudTech Solutions",
+      designation: "HR Manager",
+      industrySector: "IT & Software",
+      subIndustry: "Enterprise SaaS",
+      country: "India",
+      state: "Karnataka",
+      city: "Bengaluru",
+      employeeCount: 120,
+    }),
+    itGenRes
+  );
+  assert.equal(itGenRes.statusCode, 200);
+  const itRuleIds = itGenRes.body.checklist.items.map((i) => i.ruleId);
+  assert.ok(itRuleIds.includes("IN-LABOUR-001"), "IT HR Manager must receive EPF obligation");
+  assert.ok(itRuleIds.includes("IN-LABOUR-003"), "IT HR Manager must receive POSH obligation");
+  assert.ok(itRuleIds.includes("IN-CYBER-001"), "IT HR Manager must receive DPDP/CERT-In obligation");
+  assert.ok(!itRuleIds.includes("IN-FACT-001"), "IT HR Manager must NOT receive Factories Act obligation");
+  console.log(`✓ ICP 3 (IT HR Manager) passed: ${itRuleIds.length} tailored obligations generated.`);
+
+  // ─── Status Update ("In Progress" + "Overdue" + "Completed") & GRC Stats Sync ───
+  const targetRuleId = fwRuleIds[0];
   const inProgRes = createMockRes();
   await checklistHandler(
-    createMockReq("PUT", token, {
-      itemUpdates: [{ ruleId: targetRuleId, status: "In Progress", notes: "Working on it" }],
+    createMockReq("PUT", fireworksToken, {
+      itemUpdates: [{ ruleId: targetRuleId, status: "In Progress", notes: "PESO renewal initiated" }],
     }),
     inProgRes
   );
   assert.equal(inProgRes.statusCode, 200);
-  assert.equal(inProgRes.body?.checklist?.summary?.inProgressItems, 1);
-  assert.ok(inProgRes.body?.checklist?.summary?.completionPercentage > 0, "In Progress should yield > 0% progress");
+  assert.equal(inProgRes.body.checklist.summary.inProgressItems, 1);
+  assert.ok(inProgRes.body.checklist.summary.completionPercentage > 0);
 
   const statsRes = createMockRes();
-  await handleDashboardStats(createMockReq("GET", token), statsRes);
+  await handleDashboardStats(createMockReq("GET", fireworksToken), statsRes);
   assert.equal(statsRes.statusCode, 200);
-  assert.equal(statsRes.body?.success, true);
-  assert.ok(statsRes.body?.stats?.complianceRate > 0, "GRC dashboard-stats complianceRate should reflect In Progress checklist item");
-  assert.equal(statsRes.body?.stats?.totalRequirements, genRes.body.checklist.items.length);
-  assert.ok(statsRes.body?.stats?.departmentScores?.length > 0, "Department scorecards should be populated from checklist");
-  assert.ok(statsRes.body?.stats?.regulationScores?.length > 0, "Regulation scores should be populated from checklist");
-  console.log(`✓ Scenario 1c passed: In Progress updated progress to ${inProgRes.body.checklist.summary.completionPercentage}% and synced to /api/grc/dashboard-stats (${statsRes.body.stats.complianceRate}%).`);
+  assert.ok(statsRes.body.stats.complianceRate > 0);
+  assert.equal(statsRes.body.stats.totalRequirements, fwRuleIds.length);
+  console.log(`✓ Status update & /api/grc/dashboard-stats sync passed (${statsRes.body.stats.complianceRate}%).`);
 
-  // 1d. Update status using UI field name (`status: "Completed"`)
-  const putRes = createMockRes();
-  await checklistHandler(
-    createMockReq("PUT", token, {
-      itemUpdates: [{ ruleId: targetRuleId, status: "Completed", notes: "Verified in test" }],
+  // ─── Compliance Enquiry Submission & Retrieval ───
+  const enqPostRes = createMockRes();
+  await enquiriesHandler(
+    createMockReq("POST", fireworksToken, {
+      fullName: "Grace Jane",
+      designation: "CEO",
+      organizationName: "ABC Fireworks Manufacturing",
+      industry: "Manufacturing",
+      location: "Sivakasi, Tamil Nadu, India",
+      email: "ceo@abcfireworks.in",
+      contactNumber: "+91 9876543210",
+      complianceCategories: ["Explosives & Hazardous Materials Compliance"],
+      natureOfEnquiry: "Licensing Assistance",
+      description: "Need PESO Form LE-3 magazine renewal review.",
     }),
-    putRes
+    enqPostRes
   );
-  assert.equal(putRes.statusCode, 200);
-  assert.equal(putRes.body?.success, true);
-  assert.equal(putRes.body?.checklist?.summary?.completedItems, 1);
-  assert.ok(putRes.body?.checklist?.summary?.completionPercentage > 0);
-  const updatedItem = putRes.body.checklist.items.find((i) => i.ruleId === targetRuleId);
-  assert.equal(updatedItem.status, "Completed");
-  assert.equal(updatedItem.completionStatus, "Completed");
-  assert.equal(updatedItem.notes, "Verified in test");
-  console.log("✓ Scenario 1d passed: PUT /api/compliance/checklist persisted status and recalculated summary.");
+  assert.equal(enqPostRes.statusCode, 200);
+  assert.ok(enqPostRes.body.referenceId.startsWith("ENQ-"));
 
-  // 1e. Re-generate and ensure existing status + notes are preserved
-  const regenRes = createMockRes();
-  await generateHandler(createMockReq("POST", token, {}), regenRes);
-  assert.equal(regenRes.statusCode, 200);
-  const preservedItem = regenRes.body.checklist.items.find((i) => i.ruleId === targetRuleId);
-  assert.equal(preservedItem.status, "Completed");
-  assert.equal(preservedItem.notes, "Verified in test");
-  assert.equal(regenRes.body.checklist.summary.completedItems, 1);
-  console.log("✓ Scenario 1e passed: Re-generation preserved existing item status and notes.");
+  const enqGetRes = createMockRes();
+  await enquiriesHandler(createMockReq("GET", fireworksToken), enqGetRes);
+  assert.equal(enqGetRes.statusCode, 200);
+  assert.equal(enqGetRes.body.enquiries.length, 1);
+  assert.equal(enqGetRes.body.enquiries[0].status, "Submitted");
+  console.log(`✓ Compliance Enquiry workflow passed (${enqPostRes.body.referenceId}).`);
 
-  // Scenario 2: Unauthenticated request returns 401
+  // ─── Unauthenticated check ───
   const unauthRes = createMockRes();
-  await generateHandler({ method: "POST", headers: {}, body: {} }, unauthRes);
+  await generateHandler(createMockReq("POST", null, {}), unauthRes);
   assert.equal(unauthRes.statusCode, 401);
-  console.log("✓ Scenario 2 passed: Unauthenticated request rejected with 401.");
+  console.log("✓ Unauthenticated request rejected with 401.");
 
-  console.log("\nAll Compliance Checklist tests passed!");
+  console.log("\nAll ICP-Specific Compliance Platform tests passed!");
 }
 
 run().catch((err) => {

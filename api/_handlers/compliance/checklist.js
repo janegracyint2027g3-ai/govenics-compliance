@@ -76,7 +76,15 @@ export default async function handler(req, res) {
       const checklist =
         typeof checklistRaw === "string" ? JSON.parse(checklistRaw) : checklistRaw;
 
-      const VALID_STATUSES = ["Not Started", "In Progress", "Completed", "Needs Review", "Not Applicable"];
+      const VALID_STATUSES = [
+        "Not Started",
+        "In Progress",
+        "Completed",
+        "Overdue",
+        "Not Applicable",
+        "Under Review",
+        "Needs Review",
+      ];
 
       // Apply updates
       let updatedCount = 0;

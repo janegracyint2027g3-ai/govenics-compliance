@@ -10,6 +10,7 @@ import {
 import { CustomerPortalWorkspace } from "@/components/portals/CustomerPortalWorkspace";
 import { ConsultantPortalWorkspace } from "@/components/portals/ConsultantPortalWorkspace";
 import { SessionManagementPanel } from "@/components/auth/SessionManagementPanel";
+import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 
 interface ChecklistSummary {
   totalItems: number;
@@ -212,6 +213,9 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
+
+          {/* ─── Organization & Compliance Profile ─── */}
+          <OrganizationProfileBanner onProfileUpdated={fetchChecklist} />
 
           {/* ─── Compliance Management Quick Navigation ─── */}
           <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">

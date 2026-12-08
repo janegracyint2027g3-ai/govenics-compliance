@@ -13,6 +13,7 @@ import companyProfile from './_handlers/company/profile.js';
 
 import complianceChecklist from './_handlers/compliance/checklist.js';
 import complianceGenerate from './_handlers/compliance/generate.js';
+import complianceEnquiries from './_handlers/compliance/enquiries.js';
 import complianceRegister from './_handlers/compliance/register.js';
 import complianceCalendar from './_handlers/compliance/calendar.js';
 import complianceTasks from './_handlers/compliance/tasks.js';
@@ -102,6 +103,7 @@ const exactRoutes = {
 
   '/api/compliance/checklist': complianceChecklist,
   '/api/compliance/generate': complianceGenerate,
+  '/api/compliance/enquiries': complianceEnquiries,
   '/api/compliance/register': complianceRegister,
   '/api/compliance/calendar': complianceCalendar,
   '/api/compliance/tasks': complianceTasks,

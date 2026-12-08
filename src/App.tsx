@@ -19,6 +19,7 @@ import CompanyScorecardsPage from "@/pages/grc/CompanyScorecardsPage";
 import ReportsAnalyticsPage from "@/pages/grc/ReportsAnalyticsPage";
 import AuditTrailPage from "@/pages/grc/AuditTrailPage";
 import SgrceLibraryPage from "@/pages/SgrceLibraryPage";
+import ComplianceEnquiryPage from "@/pages/ComplianceEnquiryPage";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -164,6 +165,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <AuditTrailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/enquiries"
+            element={
+              <ProtectedRoute>
+                <ComplianceEnquiryPage />
               </ProtectedRoute>
             }
           />

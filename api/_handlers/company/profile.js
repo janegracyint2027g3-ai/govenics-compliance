@@ -18,12 +18,10 @@ export default async function handler(req, res) {
     const user = await getAuthenticatedUser(req);
     if (!user) return errorResponse(res, 401, "Not authenticated.");
 
-    if (!user.companyId) {
-      return errorResponse(res, 404, "No company profile found for this account.");
-    }
+    const effectiveCompanyId = user.companyId || user.userId;
 
     if (req.method === "GET") {
-      const companyRaw = await redis.get(KEYS.company(user.companyId));
+      const companyRaw = await redis.get(KEYS.company(effectiveCompanyId));
       if (!companyRaw) {
         return errorResponse(res, 404, "Company profile not found.");
       }
@@ -32,14 +30,21 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "PUT") {
-      const companyRaw = await redis.get(KEYS.company(user.companyId));
-      if (!companyRaw) {
-        return errorResponse(res, 404, "Company profile not found.");
-      }
-      const existing = typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw;
+      const companyRaw = await redis.get(KEYS.company(effectiveCompanyId));
+      const existing = companyRaw
+        ? typeof companyRaw === "string"
+          ? JSON.parse(companyRaw)
+          : companyRaw
+        : {
+            companyId: effectiveCompanyId,
+            ownerId: user.userId,
+            companyName: user.companyName || `${user.fullName || "Enterprise"} Organisation`,
+            country: "India",
+            createdAt: new Date().toISOString(),
+          };
 
       // Validate ownership — company must belong to authenticated user
-      if (existing.ownerId !== user.userId) {
+      if (existing.ownerId && existing.ownerId !== user.userId) {
         return errorResponse(res, 403, "Not authorised to update this company profile.");
       }
 
@@ -51,9 +56,11 @@ export default async function handler(req, res) {
         city,
         industrySector,
         subIndustry,
+        employeeCount,
         companySize,
         businessOperations,
         businessRegistrationType,
+        designation,
       } = req.body || {};
 
       // Validation
@@ -64,22 +71,38 @@ export default async function handler(req, res) {
       const updated = {
         ...existing,
         companyName: companyName?.trim() || existing.companyName,
-        officialWebsite: officialWebsite?.trim() ?? existing.officialWebsite,
-        country: country?.trim() || existing.country,
-        state: state?.trim() ?? existing.state,
-        city: city?.trim() ?? existing.city,
-        industrySector: industrySector || existing.industrySector,
-        subIndustry: subIndustry ?? existing.subIndustry,
-        companySize: companySize || existing.companySize,
+        officialWebsite: officialWebsite?.trim() ?? existing.officialWebsite ?? "",
+        country: country?.trim() || existing.country || "India",
+        state: state?.trim() ?? existing.state ?? "",
+        city: city?.trim() ?? existing.city ?? "",
+        industrySector: industrySector ?? existing.industrySector ?? "",
+        subIndustry: subIndustry ?? existing.subIndustry ?? "",
+        employeeCount:
+          employeeCount !== undefined && employeeCount !== ""
+            ? Number(employeeCount) || employeeCount
+            : existing.employeeCount ?? null,
+        companySize: companySize ?? existing.companySize ?? "",
         businessOperations: Array.isArray(businessOperations)
           ? businessOperations
-          : existing.businessOperations,
-        businessRegistrationType: businessRegistrationType ?? existing.businessRegistrationType,
+          : existing.businessOperations || [],
+        businessRegistrationType:
+          businessRegistrationType ?? existing.businessRegistrationType ?? "",
         updatedAt: new Date().toISOString(),
       };
 
-      await redis.set(KEYS.company(user.companyId), JSON.stringify(updated));
-      await auditLog(user.userId, "COMPANY_PROFILE_UPDATED", { companyId: user.companyId });
+      await redis.set(KEYS.company(effectiveCompanyId), JSON.stringify(updated));
+
+      if (designation !== undefined || !user.companyId) {
+        const userRaw = await redis.get(KEYS.user(user.userId));
+        if (userRaw) {
+          const storedUser = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
+          if (designation !== undefined) storedUser.designation = String(designation).trim();
+          if (!storedUser.companyId) storedUser.companyId = effectiveCompanyId;
+          await redis.set(KEYS.user(user.userId), JSON.stringify(storedUser));
+        }
+      }
+
+      await auditLog(user.userId, "COMPANY_PROFILE_UPDATED", { companyId: effectiveCompanyId });
 
       return successResponse(res, { company: updated, message: "Company profile updated." });
     }
