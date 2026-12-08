@@ -118,9 +118,22 @@ for (const c of DEFAULT_CONNECTORS) {
 
 export async function getIntegrations(orgId) {
   const targetOrg = orgId || "ORG-GOVENICS-DEMO";
+  if (targetOrg === "ORG-GOVENICS-DEMO") {
+    return Array.from(IN_MEMORY_INTEGRATIONS.values()).map(item => ({
+      ...item,
+      orgId: targetOrg
+    }));
+  }
+
   return Array.from(IN_MEMORY_INTEGRATIONS.values()).map(item => ({
     ...item,
-    orgId: targetOrg
+    orgId: targetOrg,
+    connectionStatus: "Not Connected",
+    lastSync: null,
+    lastSuccessfulSync: null,
+    lastFailure: null,
+    isConfigured: false,
+    maskedCredentialHint: null
   }));
 }
 

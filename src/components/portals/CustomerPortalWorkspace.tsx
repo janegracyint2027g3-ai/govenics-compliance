@@ -1,8 +1,9 @@
 // src/components/portals/CustomerPortalWorkspace.tsx
 // Phase 6, 7 & 8 — GOVENICS Unified Customer Workspace
-// Features: Compliance Register, Calendar, Audits, CAPA, Evidence, Integrations, Subscription Sandbox, Team RBAC
+// Real-time tenant workspace backed by live GRC & Compliance APIs
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import {
   ShieldCheck,
   Calendar,
@@ -14,167 +15,223 @@ import {
   CreditCard,
   Users,
   Search,
-  Download,
-  PlusCircle,
-  ShieldAlert
+  RefreshCw,
+  ShieldAlert,
+  ArrowRight
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { SecurityControllerConsole } from "@/components/security/SecurityControllerConsole";
 
+interface ObligationItem {
+  id: string;
+  title: string;
+  act: string;
+  section: string;
+  department: string;
+  dueDate: string;
+  status: string;
+  risk: string;
+}
+
+interface AuditItem {
+  id: string;
+  title: string;
+  scope: string;
+  auditor: string;
+  step: string;
+}
+
+interface CapaItem {
+  id: string;
+  finding: string;
+  rootCause: string;
+  action: string;
+  owner: string;
+  status: string;
+  dueDate?: string;
+}
+
+interface IntegrationItem {
+  integrationId: string;
+  provider: string;
+  category: string;
+  connectionStatus: string;
+  syncSchedule: string;
+  supportedFeatures: string[];
+}
+
+interface EvidenceItem {
+  evidenceId?: string;
+  id?: string;
+  title?: string;
+  fileName?: string;
+  category?: string;
+  uploadedAt?: string;
+}
+
 export const CustomerPortalWorkspace: React.FC = () => {
+  const { user, company } = useAuth();
+  const orgId = company?.companyId || user?.companyId || user?.userId || "";
+  const tenantName = company?.companyName || user?.companyName || user?.fullName || "Your Organisation";
+
   const [activeTab, setActiveTab] = useState<
     "overview" | "register" | "calendar" | "audits" | "capa" | "evidence" | "integrations" | "billing" | "team" | "security"
   >("overview");
 
   const [registerFilter, setRegisterFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
-  const [isSandboxModalOpen, setIsSandboxModalOpen] = useState(false);
-  const [selectedPlan, setSelectedPlan] = useState("Professional");
-  const [sandboxMessage, setSandboxMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Seed compliance obligations
-  const obligations = [
-    {
-      id: "OBL-2026-001",
-      title: "Mandatory Certified Safety Officer Appointment",
-      act: "Factories Act 1948 & MH Factories Rules 1963",
-      section: "Section 40-B / Rule 68",
-      department: "Health, Safety & Environment (HSE)",
-      dueDate: "2026-12-31",
-      status: "Compliant",
-      risk: "Critical",
-      owner: "ehs.lead@acme-ind.com"
-    },
-    {
-      id: "OBL-2026-002",
-      title: "DPDP Act Consent Management & Breach Escalation Drill",
-      act: "Digital Personal Data Protection Act, 2023",
-      section: "Section 6 & 8(6)",
-      department: "Information Security (IT/SOC)",
-      dueDate: "2026-11-30",
-      status: "In Progress",
-      risk: "Critical",
-      owner: "ciso@acme-ind.com"
-    },
-    {
-      id: "OBL-2026-003",
-      title: "Annual Financial Statement ROC Filing (Form AOC-4)",
-      act: "The Companies Act, 2013",
-      section: "Section 137",
-      department: "Legal & Secretarial",
-      dueDate: "2026-10-30",
-      status: "Compliant",
-      risk: "High",
-      owner: "compliance@acme-ind.com"
-    },
-    {
-      id: "OBL-2026-004",
-      title: "Reverse Charge Mechanism (RCM) GST Cash Settlement",
-      act: "Central Goods and Services Tax Act, 2017",
-      section: "Section 9(3)",
-      department: "Finance & Accounts",
-      dueDate: "2026-11-20",
-      status: "Compliant",
-      risk: "High",
-      owner: "tax.lead@acme-ind.com"
-    },
-    {
-      id: "OBL-2026-005",
-      title: "Fixed-Term Worker Gratuity Pro-Rata Disbursement",
-      act: "Code on Social Security, 2020",
-      section: "Section 53 Proviso",
-      department: "Human Resources",
-      dueDate: "2026-11-25",
-      status: "In Progress",
-      risk: "Medium",
-      owner: "hr.ops@acme-ind.com"
+  const [complianceIndex, setComplianceIndex] = useState<number>(0);
+  const [activeObligationsCount, setActiveObligationsCount] = useState<number>(0);
+  const [completedObligationsCount, setCompletedObligationsCount] = useState<number>(0);
+  const [obligations, setObligations] = useState<ObligationItem[]>([]);
+  const [audits, setAudits] = useState<AuditItem[]>([]);
+  const [capas, setCapas] = useState<CapaItem[]>([]);
+  const [evidenceItems, setEvidenceItems] = useState<EvidenceItem[]>([]);
+  const [integrations, setIntegrations] = useState<IntegrationItem[]>([]);
+
+  const loadWorkspaceData = useCallback(async () => {
+    if (!orgId) {
+      setIsLoading(false);
+      return;
     }
-  ];
+    setIsLoading(true);
 
-  // Seed calendar events
-  const calendarEvents = [
-    { title: "Monthly GST RCM Cash Settlement (GSTR-3B)", date: "2026-11-20", type: "Tax Filing", status: "Upcoming", dept: "Finance" },
-    { title: "Fixed-Term Gratuity Milestone Review", date: "2026-11-25", type: "Labour Mandate", status: "Upcoming", dept: "HR" },
-    { title: "DPDP Act CMP Consent Verification Drill", date: "2026-11-30", type: "Data Privacy", status: "Critical", dept: "IT/SOC" },
-    { title: "Maharashtra Factory Licence Renewal (Form 4)", date: "2026-12-15", type: "Licence Expiry", status: "Licence", dept: "HSE" }
-  ];
+    try {
+      const [statsRes, checklistRes, auditsRes, capaRes, evidenceRes, integRes] = await Promise.allSettled([
+        fetch("/api/grc/dashboard-stats", { credentials: "include" }),
+        fetch("/api/compliance/checklist", { credentials: "include" }),
+        fetch(`/api/compliance/audits?orgId=${encodeURIComponent(orgId)}`, { credentials: "include" }),
+        fetch("/api/grc/remediation", { credentials: "include" }),
+        fetch("/api/grc/evidence-repo", { credentials: "include" }),
+        fetch(`/api/integrations/registry?orgId=${encodeURIComponent(orgId)}`, { credentials: "include" })
+      ]);
 
-  // Seed audits
-  const audits = [
-    {
-      id: "AUD-2026-001",
-      title: "Q4 Statutory Labour & Factory Safety Audit",
-      type: "Factory compliance audit",
-      scope: "Pune Plant workforce registers & DISH approvals",
-      period: "FY 2026-27 Q3-Q4",
-      auditor: "Adv. R. Deshmukh (Lead Auditor)",
-      step: "16. Management Review",
-      findingsCount: 2,
-      risk: "Medium"
-    },
-    {
-      id: "AUD-2026-002",
-      title: "DPDP Act Data Fiduciary Information Security Audit",
-      type: "Cybersecurity audit",
-      scope: "ERP & HRMS endpoints",
-      period: "FY 2026-27 Annual",
-      auditor: "V. Menon (CERT-In Empaneled)",
-      step: "18. Final Report Published",
-      findingsCount: 0,
-      risk: "Low"
+      let statsData: any = null;
+      if (statsRes.status === "fulfilled" && statsRes.value.ok) {
+        const json = await statsRes.value.json();
+        if (json.success) statsData = json.stats;
+      }
+
+      let checklistItems: any[] = [];
+      let checklistSummary: any = null;
+      if (checklistRes.status === "fulfilled" && checklistRes.value.ok) {
+        const json = await checklistRes.value.json();
+        if (json.success && json.checklist) {
+          checklistItems = json.checklist.items || [];
+          checklistSummary = json.checklist.summary || null;
+        }
+      }
+
+      const mappedObligations: ObligationItem[] = checklistItems.map((item: any, idx: number) => ({
+        id: item.id || item.obligationId || `OBL-${idx + 1}`,
+        title: item.title || item.requirementTitle || item.obligation || "Statutory Obligation",
+        act: item.act || item.actName || item.law || "Applicable Regulation",
+        section: item.section || item.rule || "General",
+        department: item.department || item.category || "Compliance",
+        dueDate: item.dueDate || item.deadline || "Ongoing",
+        status: item.status === "Completed" || item.status === "Compliant" ? "Compliant" : item.status || "Not Started",
+        risk: item.priority || item.riskLevel || "Medium"
+      }));
+      setObligations(mappedObligations);
+
+      if (statsData && statsData.totalRequirements > 0) {
+        setComplianceIndex(statsData.complianceRate ?? 0);
+        setActiveObligationsCount(statsData.totalRequirements);
+        setCompletedObligationsCount(statsData.compliantRequirements ?? 0);
+      } else if (checklistItems.length > 0) {
+        setComplianceIndex(checklistSummary?.completionPercentage ?? 0);
+        setActiveObligationsCount(checklistItems.length);
+        setCompletedObligationsCount(checklistSummary?.completedItems ?? 0);
+      } else {
+        setComplianceIndex(0);
+        setActiveObligationsCount(0);
+        setCompletedObligationsCount(0);
+      }
+
+      if (auditsRes.status === "fulfilled" && auditsRes.value.ok) {
+        const json = await auditsRes.value.json();
+        const rawAudits = Array.isArray(json.data) ? json.data : [];
+        setAudits(
+          rawAudits.map((a: any) => ({
+            id: a.auditId || a.id,
+            title: a.auditTitle || a.title,
+            scope: a.scope || "Organization Scope",
+            auditor: a.leadAuditor || a.auditor || "Assigned Auditor",
+            step: a.currentStage || a.status || "In Progress"
+          }))
+        );
+      } else {
+        setAudits([]);
+      }
+
+      if (capaRes.status === "fulfilled" && capaRes.value.ok) {
+        const json = await capaRes.value.json();
+        const rawCapas = Array.isArray(json.capas) ? json.capas : [];
+        setCapas(
+          rawCapas.map((c: any) => ({
+            id: c.capaId || c.id,
+            finding: c.title || c.gapTitle || c.description || "Remediation Action",
+            rootCause: c.rootCause || "Root cause analysis pending",
+            action: c.correctiveAction || c.actionPlan || "Action plan in progress",
+            owner: c.assignedTo || c.owner || user?.email || "Unassigned",
+            status: c.stage || c.status || "Initiated",
+            dueDate: c.targetCompletionDate
+          }))
+        );
+      } else {
+        setCapas([]);
+      }
+
+      if (evidenceRes.status === "fulfilled" && evidenceRes.value.ok) {
+        const json = await evidenceRes.value.json();
+        setEvidenceItems(Array.isArray(json.evidence) ? json.evidence : []);
+      } else {
+        setEvidenceItems([]);
+      }
+
+      if (integRes.status === "fulfilled" && integRes.value.ok) {
+        const json = await integRes.value.json();
+        setIntegrations(Array.isArray(json.data) ? json.data : []);
+      } else {
+        setIntegrations([]);
+      }
+    } catch (err) {
+      console.error("Failed to load workspace data", err);
+    } finally {
+      setIsLoading(false);
     }
-  ];
+  }, [orgId, user?.email]);
 
-  // Seed CAPA
-  const capas = [
-    {
-      id: "CAPA-2026-001",
-      finding: "Contractor Manpower PF ECR Reconciliation Lag",
-      rootCause: "5-Whys: Invoicing was not gated on digital PF scroll upload.",
-      action: "Mandate Form 12A PF challan before invoice release.",
-      owner: "hr.ops@acme-ind.com",
-      status: "Under Execution",
-      dueDate: "2026-11-20"
-    },
-    {
-      id: "CAPA-2026-002",
-      finding: "ETP Continuous Sensor Calibration Drift",
-      rootCause: "Fishbone: Shift turnover led to manual logging omissions.",
-      action: "Linked sensors to CPCB OCEMS with automated drift alert.",
-      owner: "ehs.lead@acme-ind.com",
-      status: "Verification Pending",
-      dueDate: "2026-11-10"
-    }
-  ];
+  useEffect(() => {
+    loadWorkspaceData();
+  }, [loadWorkspaceData]);
 
-  // Seed integrations
-  const integrations = [
-    { name: "Google Workspace", category: "Productivity", status: "Connected", sync: "Daily at 02:00 UTC", features: "Drive Evidence Sync, Sheets Export" },
-    { name: "Microsoft 365", category: "Productivity", status: "Connected", sync: "Daily at 04:00 UTC", features: "SharePoint Vault, Outlook Reminders" },
-    { name: "Atlassian Jira", category: "Project Management", status: "Connected", sync: "Hourly", features: "Audit Findings & CAPA Sync" },
-    { name: "Slack", category: "Communication", status: "Connected", sync: "Real-time", features: "Critical Risk & Escalation Alerts" },
-    { name: "SAP S/4HANA", category: "ERP and HRMS", status: "Configuration Required", sync: "Scheduled", features: "Vendor Tax Master Validation" }
-  ];
+  const connectedIntegrations = integrations.filter(i => i.connectionStatus === "Connected");
+  const openCapas = capas.filter(c => c.status !== "Closed" && c.status !== "Verified");
+  const publishedAuditsCount = audits.filter(a => a.step.toLowerCase().includes("publish")).length;
+  const reviewAuditsCount = audits.length - publishedAuditsCount;
 
-  // Seed team members
-  const teamMembers = [
-    { name: "Rajesh V. Patil", email: "admin@acme-ind.com", role: "Organization Administrator", dept: "Executive", status: "Active" },
-    { name: "Sunil Deshpande", email: "compliance@acme-ind.com", role: "Compliance Officer", dept: "Legal & Secretarial", status: "Active" },
-    { name: "Vikram Sen", email: "ciso@acme-ind.com", role: "Department Manager", dept: "IT/SOC", status: "Active" },
-    { name: "Meera Kulkarni", email: "ehs.lead@acme-ind.com", role: "Department Manager", dept: "Health & Safety (HSE)", status: "Active" },
-    { name: "Adv. Rajesh Kumar", email: "rajesh.kumar@govenics-advisory.com", role: "Consultant", dept: "External Legal Counsel", status: "Verified" }
-  ];
-
-  const handleSimulatePayment = () => {
-    setSandboxMessage(`Sandbox order created for ${selectedPlan} tier! Invoice INV-2026-${Date.now().toString().slice(-4)} generated in sandbox mode.`);
-    setTimeout(() => {
-      setIsSandboxModalOpen(false);
-      setSandboxMessage(null);
-    }, 2000);
-  };
+  const calendarEvents = obligations
+    .filter(o => o.dueDate && o.dueDate !== "Ongoing")
+    .map(o => ({
+      title: o.title,
+      date: o.dueDate,
+      type: o.act,
+      status: o.status,
+      dept: o.department
+    }));
 
   const filteredObligations = obligations.filter(o => {
     if (registerFilter !== "All" && o.status !== registerFilter) return false;
-    if (searchQuery && !o.title.toLowerCase().includes(searchQuery.toLowerCase()) && !o.act.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+    if (
+      searchQuery &&
+      !o.title.toLowerCase().includes(searchQuery.toLowerCase()) &&
+      !o.act.toLowerCase().includes(searchQuery.toLowerCase())
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -187,12 +244,20 @@ export const CustomerPortalWorkspace: React.FC = () => {
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30">
               Enterprise Customer Workspace
             </span>
-            <span className="text-xs text-slate-400">Tenant: Acme Industrial Technologies Ltd</span>
+            <span className="text-xs text-slate-400">Tenant: {tenantName}</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black font-heading tracking-tight">
             Comprehensive GRC Operations &amp; Intelligence Hub
           </h2>
         </div>
+        <button
+          onClick={loadWorkspaceData}
+          disabled={isLoading}
+          className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 border border-slate-700 transition-colors"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+          <span>{isLoading ? "Syncing..." : "Refresh Live Data"}</span>
+        </button>
       </div>
 
       {/* Tabs Bar */}
@@ -234,30 +299,54 @@ export const CustomerPortalWorkspace: React.FC = () => {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Compliance Index</span>
-                <div className="text-2xl font-black text-emerald-600 mt-1">94.8%</div>
-                <span className="text-[11px] text-slate-500">5 of 5 statutory obligations active</span>
+                <div className="text-2xl font-black text-emerald-600 mt-1">
+                  {isLoading ? "—" : `${complianceIndex}%`}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {activeObligationsCount > 0
+                    ? `${completedObligationsCount} of ${activeObligationsCount} statutory obligations verified`
+                    : "No statutory obligations generated yet"}
+                </span>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Active Audits</span>
-                <div className="text-2xl font-black text-blue-600 mt-1">2 Audits</div>
-                <span className="text-[11px] text-slate-500">1 Review, 1 Published</span>
+                <div className="text-2xl font-black text-blue-600 mt-1">
+                  {isLoading ? "—" : `${audits.length} ${audits.length === 1 ? "Audit" : "Audits"}`}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {audits.length > 0
+                    ? `${reviewAuditsCount} Active, ${publishedAuditsCount} Published`
+                    : "No active audit programmes"}
+                </span>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">CAPA Actions</span>
-                <div className="text-2xl font-black text-amber-600 mt-1">2 Actions</div>
-                <span className="text-[11px] text-slate-500">Under execution with evidence</span>
+                <div className="text-2xl font-black text-amber-600 mt-1">
+                  {isLoading ? "—" : `${openCapas.length} ${openCapas.length === 1 ? "Action" : "Actions"}`}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {openCapas.length > 0 ? "Under execution with evidence" : "No open remediation actions"}
+                </span>
               </div>
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200">
                 <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Connected Connectors</span>
-                <div className="text-2xl font-black text-indigo-600 mt-1">4 Active</div>
-                <span className="text-[11px] text-slate-500">Google, M365, Jira, Slack</span>
+                <div className="text-2xl font-black text-indigo-600 mt-1">
+                  {isLoading ? "—" : `${connectedIntegrations.length} Active`}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {connectedIntegrations.length > 0
+                    ? connectedIntegrations.map(i => i.provider).join(", ")
+                    : "No connectors configured"}
+                </span>
               </div>
             </div>
 
             <div className="border border-slate-200 rounded-xl p-5 bg-gradient-to-r from-blue-50/50 via-indigo-50/30 to-white">
               <h3 className="font-bold text-slate-900 text-sm">Regulatory Health &amp; Trust Gate Status</h3>
               <p className="text-xs text-slate-600 mt-1">
-                All applicable obligations are cryptographically mapped to verified primary source records in the GOVENICS Regulatory Intelligence Engine.
+                {activeObligationsCount > 0
+                  ? "Applicable obligations are mapped to primary source records in the GOVENICS Regulatory Intelligence Engine."
+                  : "Generate your intelligent compliance checklist or create an assessment to begin tracking live regulatory obligations for your organisation."}
               </p>
             </div>
           </div>
@@ -268,7 +357,7 @@ export const CustomerPortalWorkspace: React.FC = () => {
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div className="flex gap-2">
-                {["All", "Compliant", "In Progress"].map(st => (
+                {["All", "Compliant", "In Progress", "Not Started"].map(st => (
                   <button
                     key={st}
                     onClick={() => setRegisterFilter(st)}
@@ -292,47 +381,65 @@ export const CustomerPortalWorkspace: React.FC = () => {
               </div>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
-                  <tr>
-                    <th className="p-3">Obligation ID</th>
-                    <th className="p-3">Title &amp; Act Reference</th>
-                    <th className="p-3">Department</th>
-                    <th className="p-3">Due Date</th>
-                    <th className="p-3">Risk</th>
-                    <th className="p-3 text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredObligations.map(ob => (
-                    <tr key={ob.id} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-mono font-bold text-slate-500">{ob.id}</td>
-                      <td className="p-3">
-                        <div className="font-bold text-slate-900">{ob.title}</div>
-                        <div className="text-[11px] text-slate-500">{ob.act} · {ob.section}</div>
-                      </td>
-                      <td className="p-3 text-slate-600">{ob.department}</td>
-                      <td className="p-3 font-medium text-slate-800">{ob.dueDate}</td>
-                      <td className="p-3">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          ob.risk === "Critical" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"
-                        }`}>
-                          {ob.risk}
-                        </span>
-                      </td>
-                      <td className="p-3 text-right">
-                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                          ob.status === "Compliant" ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"
-                        }`}>
-                          {ob.status}
-                        </span>
-                      </td>
+            {filteredObligations.length === 0 ? (
+              <div className="border border-slate-200 rounded-xl p-8 text-center bg-slate-50/50">
+                <p className="text-sm font-bold text-slate-800">No statutory obligations found</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Generate your compliance checklist to populate your live Compliance Register.
+                </p>
+                <Link
+                  to="/compliance-assessment"
+                  className="inline-flex items-center gap-1.5 mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-500"
+                >
+                  <span>Go to Compliance Checklist</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ) : (
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                    <tr>
+                      <th className="p-3">Obligation ID</th>
+                      <th className="p-3">Title &amp; Act Reference</th>
+                      <th className="p-3">Department</th>
+                      <th className="p-3">Due Date</th>
+                      <th className="p-3">Risk</th>
+                      <th className="p-3 text-right">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredObligations.map(ob => (
+                      <tr key={ob.id} className="hover:bg-slate-50/50">
+                        <td className="p-3 font-mono font-bold text-slate-500">{ob.id}</td>
+                        <td className="p-3">
+                          <div className="font-bold text-slate-900">{ob.title}</div>
+                          <div className="text-[11px] text-slate-500">{ob.act} · {ob.section}</div>
+                        </td>
+                        <td className="p-3 text-slate-600">{ob.department}</td>
+                        <td className="p-3 font-medium text-slate-800">{ob.dueDate}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            ob.risk === "Critical" || ob.risk === "High"
+                              ? "bg-rose-100 text-rose-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}>
+                            {ob.risk}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            ob.status === "Compliant" ? "bg-emerald-100 text-emerald-800" : "bg-blue-100 text-blue-800"
+                          }`}>
+                            {ob.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 
@@ -340,20 +447,26 @@ export const CustomerPortalWorkspace: React.FC = () => {
         {activeTab === "calendar" && (
           <div className="space-y-4">
             <h3 className="font-bold text-slate-900 text-sm">Upcoming Statutory Deadlines &amp; Filings</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {calendarEvents.map((evt, idx) => (
-                <div key={idx} className="border border-slate-200 rounded-xl p-4 bg-white flex justify-between items-start">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600">{evt.type}</span>
-                    <h4 className="font-bold text-slate-900 text-sm mt-0.5">{evt.title}</h4>
-                    <p className="text-xs text-slate-500 mt-1">Department: {evt.dept} · Due: {evt.date}</p>
+            {calendarEvents.length === 0 ? (
+              <div className="border border-slate-200 rounded-xl p-8 text-center bg-slate-50/50 text-xs text-slate-500">
+                No dated statutory filings scheduled yet. Deadlines appear automatically once your checklist or assessments have due dates.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {calendarEvents.map((evt, idx) => (
+                  <div key={idx} className="border border-slate-200 rounded-xl p-4 bg-white flex justify-between items-start">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600">{evt.type}</span>
+                      <h4 className="font-bold text-slate-900 text-sm mt-0.5">{evt.title}</h4>
+                      <p className="text-xs text-slate-500 mt-1">Department: {evt.dept} · Due: {evt.date}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                      {evt.status}
+                    </span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                    {evt.status}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -362,67 +475,79 @@ export const CustomerPortalWorkspace: React.FC = () => {
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-slate-900 text-sm">Active &amp; Completed Audit Programmes</h3>
-              <button
-                onClick={() => alert("Audit creation modal launched.")}
+              <Link
+                to="/grc/assessments"
                 className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 hover:bg-blue-500"
               >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>Create Audit</span>
-              </button>
+                <span>Open Assessments</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
-            <div className="space-y-3">
-              {audits.map(aud => (
-                <div key={aud.id} className="border border-slate-200 rounded-xl p-4 bg-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div>
-                    <span className="text-[10px] font-mono font-bold text-slate-400">{aud.id}</span>
-                    <h4 className="font-bold text-slate-900 text-sm">{aud.title}</h4>
-                    <p className="text-xs text-slate-500">{aud.scope} · Lead: {aud.auditor}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
+            {audits.length === 0 ? (
+              <div className="border border-slate-200 rounded-xl p-8 text-center bg-slate-50/50 text-xs text-slate-500">
+                No active audit programmes for {tenantName} yet.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {audits.map(aud => (
+                  <div key={aud.id} className="border border-slate-200 rounded-xl p-4 bg-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div>
+                      <span className="text-[10px] font-mono font-bold text-slate-400">{aud.id}</span>
+                      <h4 className="font-bold text-slate-900 text-sm">{aud.title}</h4>
+                      <p className="text-xs text-slate-500">{aud.scope} · Lead: {aud.auditor}</p>
+                    </div>
                     <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
                       {aud.step}
                     </span>
-                    <button
-                      onClick={() => alert(`Downloading audit report for ${aud.id}...`)}
-                      className="p-2 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50"
-                      title="Download Audit Report"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {/* TAB 5: CAPA */}
         {activeTab === "capa" && (
           <div className="space-y-4">
-            <h3 className="font-bold text-slate-900 text-sm">Corrective &amp; Preventive Actions (Root-Cause 5-Whys)</h3>
-            <div className="space-y-3">
-              {capas.map(c => (
-                <div key={c.id} className="border border-slate-200 rounded-xl p-4 bg-white space-y-2">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <span className="text-[10px] font-mono font-bold text-slate-400">{c.id}</span>
-                      <h4 className="font-bold text-slate-900 text-sm">{c.finding}</h4>
-                    </div>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
-                      {c.status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 italic bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                    {c.rootCause}
-                  </p>
-                  <div className="flex justify-between items-center text-xs text-slate-500 pt-1">
-                    <span>Action: {c.action}</span>
-                    <span>Owner: {c.owner}</span>
-                  </div>
-                </div>
-              ))}
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-slate-900 text-sm">Corrective &amp; Preventive Actions (CAPA)</h3>
+              <Link
+                to="/grc/remediation"
+                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 hover:bg-blue-500"
+              >
+                <span>Manage CAPA</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
             </div>
+            {capas.length === 0 ? (
+              <div className="border border-slate-200 rounded-xl p-8 text-center bg-slate-50/50 text-xs text-slate-500">
+                No CAPA remediation actions recorded for {tenantName}.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {capas.map(c => (
+                  <div key={c.id} className="border border-slate-200 rounded-xl p-4 bg-white space-y-2">
+                    <div className="flex justify-between items-start">
+                      <div>
+                        <span className="text-[10px] font-mono font-bold text-slate-400">{c.id}</span>
+                        <h4 className="font-bold text-slate-900 text-sm">{c.finding}</h4>
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                        {c.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 italic bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                      {c.rootCause}
+                    </p>
+                    <div className="flex justify-between items-center text-xs text-slate-500 pt-1">
+                      <span>Action: {c.action}</span>
+                      <span>Owner: {c.owner}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -431,16 +556,18 @@ export const CustomerPortalWorkspace: React.FC = () => {
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-slate-900 text-sm">Evidence Document Vault (KRM Integrated)</h3>
-              <button
-                onClick={() => alert("Upload evidence dialog launched.")}
+              <Link
+                to="/grc/evidence"
                 className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 hover:bg-blue-500"
               >
                 <Upload className="w-3.5 h-3.5" />
-                <span>Submit Evidence</span>
-              </button>
+                <span>Open Evidence Repository</span>
+              </Link>
             </div>
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 text-xs text-slate-600">
-              Evidence files uploaded here are hashed with SHA-256 for cryptographic immutability and mapped directly to statutory compliance requirements.
+              {evidenceItems.length === 0
+                ? "No evidence files uploaded yet. Upload compliance evidence in the Evidence Repository to link records to statutory obligations."
+                : `${evidenceItems.length} evidence ${evidenceItems.length === 1 ? "record" : "records"} stored in your Evidence Repository.`}
             </div>
           </div>
         )}
@@ -449,56 +576,45 @@ export const CustomerPortalWorkspace: React.FC = () => {
         {activeTab === "integrations" && (
           <div className="space-y-4">
             <h3 className="font-bold text-slate-900 text-sm">Enterprise Integrations &amp; Connectors</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {integrations.map((integ, idx) => (
-                <div key={idx} className="border border-slate-200 rounded-xl p-4 bg-white flex justify-between items-start">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{integ.category}</span>
-                    <h4 className="font-bold text-slate-900 text-sm mt-0.5">{integ.name}</h4>
-                    <p className="text-xs text-slate-500 mt-1">{integ.features}</p>
-                    <p className="text-[11px] text-slate-400 mt-1">Sync: {integ.sync}</p>
+            {integrations.length === 0 ? (
+              <div className="border border-slate-200 rounded-xl p-8 text-center bg-slate-50/50 text-xs text-slate-500">
+                No integrations configured for {tenantName}.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {integrations.map(integ => (
+                  <div key={integ.integrationId} className="border border-slate-200 rounded-xl p-4 bg-white flex justify-between items-start">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{integ.category}</span>
+                      <h4 className="font-bold text-slate-900 text-sm mt-0.5">{integ.provider}</h4>
+                      <p className="text-xs text-slate-500 mt-1">{integ.supportedFeatures.join(", ")}</p>
+                      <p className="text-[11px] text-slate-400 mt-1">Sync: {integ.syncSchedule}</p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                      integ.connectionStatus === "Connected"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-slate-100 text-slate-700"
+                    }`}>
+                      {integ.connectionStatus}
+                    </span>
                   </div>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                    integ.status === "Connected" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                  }`}>
-                    {integ.status}
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
         {/* TAB 8: BILLING */}
         {activeTab === "billing" && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm">Current Subscription &amp; Billing Sandbox</h3>
-                <p className="text-xs text-slate-500">Plan: Enterprise Tier · Billed Annually</p>
-              </div>
-              <button
-                onClick={() => setIsSandboxModalOpen(true)}
-                className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5"
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>Test Sandbox Checkout</span>
-              </button>
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm">Subscription &amp; Billing</h3>
+              <p className="text-xs text-slate-500">
+                Organisation: {tenantName} · Active Workspace Session
+              </p>
             </div>
-
-            {sandboxMessage && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-semibold text-emerald-800">
-                {sandboxMessage}
-              </div>
-            )}
-
-            <div className="border border-slate-200 rounded-xl p-4 bg-white">
-              <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider text-slate-400 mb-2">Past Invoices</h4>
-              <div className="flex justify-between items-center text-xs py-2 border-b border-slate-100">
-                <span className="font-mono font-bold text-slate-700">INV-2026-0042</span>
-                <span className="text-slate-600">Enterprise Plan Annual (₹35,39,988.20 incl GST)</span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Paid</span>
-              </div>
+            <div className="border border-slate-200 rounded-xl p-6 bg-slate-50/50 text-xs text-slate-500">
+              No billing invoices have been issued for this workspace yet.
             </div>
           </div>
         )}
@@ -507,14 +623,7 @@ export const CustomerPortalWorkspace: React.FC = () => {
         {activeTab === "team" && (
           <div className="space-y-4">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-slate-900 text-sm">Organization Users &amp; 11-Role Access Control</h3>
-              <button
-                onClick={() => alert("Invite user dialog opened.")}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 hover:bg-blue-500"
-              >
-                <PlusCircle className="w-3.5 h-3.5" />
-                <span>Invite Member</span>
-              </button>
+              <h3 className="font-bold text-slate-900 text-sm">Organization Users &amp; Access Control</h3>
             </div>
 
             <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -524,24 +633,30 @@ export const CustomerPortalWorkspace: React.FC = () => {
                     <th className="p-3">User</th>
                     <th className="p-3">Email</th>
                     <th className="p-3">Assigned Role</th>
-                    <th className="p-3">Department</th>
+                    <th className="p-3">Organisation</th>
                     <th className="p-3 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {teamMembers.map((tm, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50/50">
-                      <td className="p-3 font-bold text-slate-900">{tm.name}</td>
-                      <td className="p-3 text-slate-600">{tm.email}</td>
-                      <td className="p-3 font-medium text-blue-700">{tm.role}</td>
-                      <td className="p-3 text-slate-600">{tm.dept}</td>
+                  {user ? (
+                    <tr className="hover:bg-slate-50/50">
+                      <td className="p-3 font-bold text-slate-900">{user.fullName}</td>
+                      <td className="p-3 text-slate-600">{user.email}</td>
+                      <td className="p-3 font-medium text-blue-700">{user.designation || "Enterprise Lead"}</td>
+                      <td className="p-3 text-slate-600">{tenantName}</td>
                       <td className="p-3 text-right">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                          {tm.status}
+                          {user.accountStatus || "Active"}
                         </span>
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="p-6 text-center text-slate-500">
+                        No active user session found.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -553,47 +668,6 @@ export const CustomerPortalWorkspace: React.FC = () => {
           <SecurityControllerConsole />
         )}
       </div>
-
-      {/* Sandbox Checkout Modal */}
-      {isSandboxModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-            <h3 className="font-bold text-slate-900 text-base">Simulate Sandbox Checkout</h3>
-            <p className="text-xs text-slate-500">
-              Test subscription creation and sandbox payment gateway simulation without any actual credit card charge.
-            </p>
-
-            <div className="space-y-2">
-              {["Starter", "Professional", "Business", "Enterprise"].map(plan => (
-                <label key={plan} className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-50">
-                  <input
-                    type="radio"
-                    name="plan"
-                    checked={selectedPlan === plan}
-                    onChange={() => setSelectedPlan(plan)}
-                  />
-                  <span>{plan} Tier</span>
-                </label>
-              ))}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setIsSandboxModalOpen(false)}
-                className="px-3.5 py-1.5 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSimulatePayment}
-                className="px-3.5 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold hover:bg-blue-500"
-              >
-                Simulate Payment
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
