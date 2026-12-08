@@ -167,7 +167,11 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
               <span>Employees &amp; Size</span>
             </div>
             <div className="text-xs font-bold text-slate-900 mt-1 truncate">
-              {company?.employeeCount != null ? `${company.employeeCount} Employees` : missingBadge}
+              {company?.employeeCount != null
+                ? `${company.employeeCount} Employees`
+                : company?.companySize
+                ? `${company.companySize} Employees`
+                : missingBadge}
             </div>
             <div className="text-[11px] text-slate-500 truncate mt-0.5">
               {company?.companySize || missingBadge}

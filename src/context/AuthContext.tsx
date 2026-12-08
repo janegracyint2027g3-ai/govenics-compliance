@@ -170,10 +170,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const enrich = (u: UserProfile, c?: CompanyProfile | null): UserProfile => ({
     ...u,
-    companyName: c?.companyName || u.companyName || "Organization",
-    industry: c?.industrySector || u.industry || "General Industry",
-    geoFootprint: c?.country || u.geoFootprint || "India",
-    designation: u.designation || "Enterprise Lead",
+    companyName: c?.companyName || u.companyName || "",
+    industry: c?.industrySector || u.industry || "",
+    geoFootprint: c?.country || u.geoFootprint || "",
+    designation: u.designation || "",
   });
 
   const refreshUser = useCallback(async () => {

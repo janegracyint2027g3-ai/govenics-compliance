@@ -3,6 +3,7 @@
 
 import { redis, KEYS } from "../../_lib/redis.js";
 import { createSession, signJwt, verifyJwt, JWT_EXPIRY_SECONDS } from "../../_lib/auth.js";
+import { hydrateCompanyFromSupabase } from "./me.js";
 import { setCorsHeaders, handleOptions, errorResponse, successResponse } from "../../_lib/cors.js";
 
 export default async function handler(req, res) {
@@ -91,6 +92,11 @@ export default async function handler(req, res) {
         ownerId: user.userId,
       };
       await redis.set(KEYS.company(company.companyId), JSON.stringify(company)).catch(() => {});
+    }
+
+    if (!company || !company.companyName) {
+      const hydrated = await hydrateCompanyFromSupabase(user);
+      if (hydrated) company = hydrated;
     }
 
     const sessionId = (await import("uuid")).v4();
