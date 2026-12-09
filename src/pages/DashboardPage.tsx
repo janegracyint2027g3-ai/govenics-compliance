@@ -19,6 +19,7 @@ import { AiComplianceIntelligencePanel } from "@/components/dashboard/AiComplian
 import { ComplianceOperationsCentre } from "@/components/dashboard/ComplianceOperationsCentre";
 import { RegulatoryAndRiskSection } from "@/components/dashboard/RegulatoryAndRiskSection";
 import { QuickActionsAndReports } from "@/components/dashboard/QuickActionsAndReports";
+import { PeriodicityOverviewSection } from "@/components/dashboard/PeriodicityOverviewSection";
 import type {
   DashboardDataBundle,
   DashboardSection,
@@ -347,6 +348,7 @@ export default function DashboardPage() {
                 isLoading={isLoading}
                 onSelectOperationsView={handleSelectOperationsView}
               />
+              <PeriodicityOverviewSection />
               <AiComplianceIntelligencePanel data={bundle} />
               <QuickActionsAndReports data={bundle} />
             </div>

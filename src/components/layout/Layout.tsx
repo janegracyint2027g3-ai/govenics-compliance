@@ -73,6 +73,12 @@ const HLS_CORE_ITEMS = [
 const COMPLIANCE_MANAGEMENT_ITEMS = [
   { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
   { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
+  { to: "/grc/periodicity", label: "Periodicity Overview", icon: CalendarClock },
+  { to: "/grc/periodicity/register", label: "Compliance Register", icon: ClipboardCheck },
+  { to: "/grc/periodicity/calendar", label: "Periodicity Calendar", icon: CalendarClock },
+  { to: "/grc/periodicity/upcoming", label: "Upcoming Deadlines", icon: Clock },
+  { to: "/grc/periodicity/overdue", label: "Overdue Compliance", icon: AlertOctagon },
+  { to: "/grc/periodicity/history", label: "Compliance History", icon: History },
   { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
   { to: "/grc/notices", label: "Compliance Notices", icon: BellRing },
   { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },

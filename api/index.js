@@ -26,6 +26,7 @@ import complianceGapAssessment from './_handlers/compliance/gap-assessment.js';
 import complianceDocumentIntelligence from './_handlers/compliance/document-intelligence.js';
 import compliancePolicies from './_handlers/compliance/policies.js';
 import complianceActions from './_handlers/compliance/actions.js';
+import compliancePeriodicity from './_handlers/compliance/periodicity.js';
 
 import knowledgeOrchestrate from './_handlers/knowledge/orchestrate.js';
 import knowledgeDocuments from './_handlers/knowledge/documents.js';
@@ -120,6 +121,7 @@ const exactRoutes = {
   '/api/compliance/document-intelligence': complianceDocumentIntelligence,
   '/api/compliance/policies': compliancePolicies,
   '/api/compliance/actions': complianceActions,
+  '/api/compliance/periodicity': compliancePeriodicity,
 
   '/api/knowledge/orchestrate': knowledgeOrchestrate,
   '/api/knowledge/documents': knowledgeDocuments,

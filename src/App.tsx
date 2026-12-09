@@ -29,6 +29,7 @@ import FcoWorkspacePage from "@/pages/grc/FcoWorkspacePage";
 import IndustryClassificationPage from "@/pages/grc/IndustryClassificationPage";
 import HslCorePage from "@/pages/grc/HslCorePage";
 import HslClausePage from "@/pages/grc/HslClausePage";
+import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -259,6 +260,12 @@ function App() {
           <Route path="/grc/hsl-core/documents" element={<ProtectedRoute><HslClausePage section="documents" /></ProtectedRoute>} />
           <Route path="/grc/hsl-core/audits" element={<ProtectedRoute><HslClausePage section="audits" /></ProtectedRoute>} />
           <Route path="/grc/hsl-core/reports" element={<ProtectedRoute><HslClausePage section="reports" /></ProtectedRoute>} />
+          <Route path="/grc/periodicity" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="overview" /></ProtectedRoute>} />
+          <Route path="/grc/periodicity/register" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="register" /></ProtectedRoute>} />
+          <Route path="/grc/periodicity/calendar" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="calendar" /></ProtectedRoute>} />
+          <Route path="/grc/periodicity/upcoming" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="upcoming" /></ProtectedRoute>} />
+          <Route path="/grc/periodicity/overdue" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="overdue" /></ProtectedRoute>} />
+          <Route path="/grc/periodicity/history" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="history" /></ProtectedRoute>} />
           <Route
             path="/sgrc/e-library"
             element={
