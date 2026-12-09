@@ -74,11 +74,6 @@ const COMPLIANCE_MANAGEMENT_ITEMS = [
   { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
   { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
   { to: "/grc/periodicity", label: "Periodicity Overview", icon: CalendarClock },
-  { to: "/grc/periodicity/register", label: "Compliance Register", icon: ClipboardCheck },
-  { to: "/grc/periodicity/calendar", label: "Periodicity Calendar", icon: CalendarClock },
-  { to: "/grc/periodicity/upcoming", label: "Upcoming Deadlines", icon: Clock },
-  { to: "/grc/periodicity/overdue", label: "Overdue Compliance", icon: AlertOctagon },
-  { to: "/grc/periodicity/history", label: "Compliance History", icon: History },
   { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
   { to: "/grc/notices", label: "Compliance Notices", icon: BellRing },
   { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
@@ -137,6 +132,13 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
   }, []);
 
   const currentModule = useMemo(() => {
+    if (location.pathname.startsWith("/grc/periodicity")) {
+      return {
+        label: "Periodicity Overview",
+        group: "Compliance Operations",
+        icon: CalendarClock,
+      };
+    }
     return (
       ALL_NAV_ITEMS.find((item) => item.to === location.pathname) || {
         label: "Compliance Workspace",
