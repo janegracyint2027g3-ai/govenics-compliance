@@ -1,8 +1,136 @@
 // src/components/compliance/IcpChecklistGeneratorPanel.tsx
 import React, { useState, useEffect, useMemo } from "react";
-import { Sparkles, Search, CheckSquare, Square, RefreshCw, AlertCircle, SlidersHorizontal } from "lucide-react";
+import { Sparkles, Search, CheckSquare, Square, RefreshCw, AlertCircle, SlidersHorizontal, ChevronDown } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { COMPLIANCE_DOMAIN_OPTIONS } from "./ComplianceEnquirySection";
+
+interface ComplianceDomainGroup {
+  groupId: string;
+  groupTitle: string;
+  groupSubtitle: string;
+  domains: Array<{
+    name: string;
+    subDomains: string[];
+  }>;
+}
+
+const COMPLIANCE_DOMAIN_GROUPS: ComplianceDomainGroup[] = [
+  {
+    groupId: "corporate-financial",
+    groupTitle: "Corporate, Governance & Financial Compliance",
+    groupSubtitle: "Entity secretarial, board governance, taxation, and internal financial controls",
+    domains: [
+      {
+        name: "Corporate & Business Compliance",
+        subDomains: ["MCA & ROC Filings (AOC-4, MGT-7)", "Statutory Registers & Minutes", "Entity Incorporation & Secretarial"],
+      },
+      {
+        name: "Corporate Governance & Board Compliance",
+        subDomains: ["Board & Committee Meetings", "Director Disclosures (MBP-1 / DIR-8)", "Related Party Transactions"],
+      },
+      {
+        name: "Tax & Financial Compliance",
+        subDomains: ["GST (GSTR-1 / 3B / 2B / 9)", "Income Tax & Advance Tax", "TDS / TCS & Statutory Audit"],
+      },
+      {
+        name: "Risk Management & Internal Controls",
+        subDomains: ["Enterprise Risk Register", "Internal Financial Controls (IFC)", "Maker-Checker & Segregation of Duties"],
+      },
+    ],
+  },
+  {
+    groupId: "workforce-factory-ehs",
+    groupTitle: "Workforce, Factory & EHS Compliance",
+    groupSubtitle: "Employment statutes, industrial operations, environmental permissions, and safety",
+    domains: [
+      {
+        name: "Labour & Employment Compliance",
+        subDomains: ["EPF & ESIC Contributions", "Minimum Wages, Bonus & Gratuity", "POSH Act & Shops/Establishments"],
+      },
+      {
+        name: "Factory & Industrial Compliance",
+        subDomains: ["Factories Act Licence & Renewals", "Boiler & Machinery Inspection", "Shift, Overtime & Adult Worker Registers"],
+      },
+      {
+        name: "Environmental Compliance",
+        subDomains: ["CPCB / SPCB CTE & CTO Consents", "Hazardous & E-Waste Authorization", "Water & Air Pollution Monitoring"],
+      },
+      {
+        name: "Health & Safety Compliance (EHS)",
+        subDomains: ["Occupational Health Checkups", "PPE & Workplace Ergonomics", "Incident & Near-Miss Reporting"],
+      },
+      {
+        name: "Fire & Emergency Safety Compliance",
+        subDomains: ["Fire NOC & Hydrant Inspection", "Emergency Evacuation Drills", "Electrical Safety Audit"],
+      },
+    ],
+  },
+  {
+    groupId: "sector-hazardous-quality",
+    groupTitle: "Industry-Specific, Hazardous & Quality Compliance",
+    groupSubtitle: "Sector regulators, explosives/chemicals, licensing, and product standards",
+    domains: [
+      {
+        name: "Licensing, Registration & Certifications",
+        subDomains: ["Trade, FSSAI & Drug Licences", "BIS / ISO Certifications", "MSME Udyam & Shop Act"],
+      },
+      {
+        name: "Industry-Specific Regulatory Compliance",
+        subDomains: ["RBI / SEBI / IRDAI (BFSI)", "CDSCO / GMP (Pharma & Healthcare)", "PESO (Explosives) / DoT (Telecom)"],
+      },
+      {
+        name: "Explosives & Hazardous Materials Compliance",
+        subDomains: ["Explosives Act 1884 & PESO Rules", "Magazine Storage & Blast Safety", "MSDS & Chemical Handling"],
+      },
+      {
+        name: "Product Quality & Standards Compliance",
+        subDomains: ["BIS / ISI Product Standards", "Legal Metrology & Packaging", "Quality Management & Recalls"],
+      },
+      {
+        name: "Sector-Specific Regulatory Reporting",
+        subDomains: ["Periodic Regulator Returns", "Statutory Inspection Disclosures", "Compliance Certificates"],
+      },
+    ],
+  },
+  {
+    groupId: "digital-ip-esg",
+    groupTitle: "Digital, IP & Sustainability Compliance",
+    groupSubtitle: "Data protection, cybersecurity, ESG disclosures, and intellectual property",
+    domains: [
+      {
+        name: "Cybersecurity & Data Privacy Compliance",
+        subDomains: ["DPDP Act 2023 Consent & Data", "CERT-In 6-Hour Incident Reporting", "IT Act 2000 & ISO 27001 Controls"],
+      },
+      {
+        name: "ESG & Sustainability Compliance",
+        subDomains: ["BRSR Sustainability Reporting", "Carbon & Energy Disclosures", "EPR Plastic & Battery Waste"],
+      },
+      {
+        name: "Intellectual Property Compliance",
+        subDomains: ["Trademarks & Copyrights", "Patents & Industrial Designs", "Software & IP Licensing"],
+      },
+    ],
+  },
+  {
+    groupId: "trade-supply-local",
+    groupTitle: "Trade, Supply Chain & Local Authority Compliance",
+    groupSubtitle: "Cross-border customs/DGFT, vendor governance, and municipal permits",
+    domains: [
+      {
+        name: "Import, Export & International Trade Compliance",
+        subDomains: ["IEC, Customs & DGFT Filings", "FEMA & Export Proceeds", "SCOMET & Trade Sanctions"],
+      },
+      {
+        name: "Supply Chain Compliance",
+        subDomains: ["Vendor Due Diligence & KYC", "E-Way Bills & Transport Permits", "Ethical Sourcing & Vendor SLAs"],
+      },
+      {
+        name: "Local Authority & Municipal Compliance",
+        subDomains: ["Municipal Trade Licence", "Property & Profession Tax", "Signage & Local Body Permits"],
+      },
+    ],
+  },
+];
 
 const ASSESSMENT_SCOPES = [
   "Complete Compliance Assessment",
@@ -111,11 +239,37 @@ export const IcpChecklistGeneratorPanel: React.FC<IcpChecklistGeneratorPanelProp
     );
   }, [industrySector, subIndustry, businessActivities, hasManufacturing, handlesHazardousMaterials, selectedCategories]);
 
-  const filteredDomains = useMemo(() => {
-    if (!domainSearch.trim()) return COMPLIANCE_DOMAIN_OPTIONS;
-    const q = domainSearch.toLowerCase();
-    return COMPLIANCE_DOMAIN_OPTIONS.filter((d) => d.toLowerCase().includes(q));
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
+    "corporate-financial": true,
+    "workforce-factory-ehs": true,
+    "sector-hazardous-quality": true,
+    "digital-ip-esg": true,
+    "trade-supply-local": true,
+  });
+
+  const filteredGroups = useMemo(() => {
+    const q = domainSearch.trim().toLowerCase();
+    if (!q) return COMPLIANCE_DOMAIN_GROUPS;
+    return COMPLIANCE_DOMAIN_GROUPS.map((grp) => ({
+      ...grp,
+      domains: grp.domains.filter(
+        (d) =>
+          d.name.toLowerCase().includes(q) ||
+          grp.groupTitle.toLowerCase().includes(q) ||
+          d.subDomains.some((s) => s.toLowerCase().includes(q))
+      ),
+    })).filter((grp) => grp.domains.length > 0);
   }, [domainSearch]);
+
+  const toggleGroupSelection = (group: ComplianceDomainGroup, selectAll: boolean) => {
+    const names = group.domains.map((d) => d.name);
+    setSelectedCategories((prev) => {
+      if (selectAll) {
+        return Array.from(new Set([...prev, ...names]));
+      }
+      return prev.filter((item) => !names.includes(item));
+    });
+  };
 
   const toggleDomain = (domain: string) => {
     setSelectedCategories((prev) =>
@@ -328,27 +482,100 @@ export const IcpChecklistGeneratorPanel: React.FC<IcpChecklistGeneratorPanelProp
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-          {filteredDomains.map((domain) => {
-            const checked = selectedCategories.includes(domain);
+        <div className="space-y-3">
+          {filteredGroups.map((group) => {
+            const isExpanded = expandedGroups[group.groupId] ?? true;
+            const groupNames = group.domains.map((d) => d.name);
+            const selectedInGroup = groupNames.filter((n) => selectedCategories.includes(n)).length;
+            const allInGroupSelected = selectedInGroup === groupNames.length && groupNames.length > 0;
+
             return (
-              <button
-                key={domain}
-                type="button"
-                onClick={() => toggleDomain(domain)}
-                className={`flex items-start gap-2 p-2.5 rounded-xl border text-left text-xs transition-all ${
-                  checked
-                    ? "bg-blue-50/80 border-blue-300 text-[#0C2D9C] font-bold"
-                    : "bg-white border-slate-200 text-slate-700 hover:border-blue-200"
-                }`}
+              <div
+                key={group.groupId}
+                className="rounded-2xl border border-slate-200/80 bg-slate-50/50 overflow-hidden"
               >
-                {checked ? (
-                  <CheckSquare className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                ) : (
-                  <Square className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
+                <div className="px-4 py-3 bg-white border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedGroups((prev) => ({ ...prev, [group.groupId]: !isExpanded }))
+                    }
+                    className="flex items-center gap-2.5 text-left"
+                  >
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#0C2D9C] transition-transform ${
+                        isExpanded ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-[#0C1B3A]">
+                          {group.groupTitle}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0C2D9C] border border-blue-100 tabular-nums">
+                          {selectedInGroup} / {groupNames.length}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">{group.groupSubtitle}</p>
+                    </div>
+                  </button>
+
+                  <div className="flex items-center gap-2 self-end sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => toggleGroupSelection(group, !allInGroupSelected)}
+                      className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#0C2D9C] text-[11px] font-bold transition-colors"
+                    >
+                      {allInGroupSelected ? "Clear Group" : "Select Group"}
+                    </button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="p-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {group.domains.map((domain) => {
+                      const checked = selectedCategories.includes(domain.name);
+                      return (
+                        <button
+                          key={domain.name}
+                          type="button"
+                          onClick={() => toggleDomain(domain.name)}
+                          className={`flex items-start gap-2.5 p-3 rounded-xl border text-left transition-all ${
+                            checked
+                              ? "bg-blue-50/90 border-blue-300 text-[#0C2D9C] shadow-2xs"
+                              : "bg-white border-slate-200 text-slate-700 hover:border-blue-200"
+                          }`}
+                        >
+                          {checked ? (
+                            <CheckSquare className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className={`text-xs leading-snug ${checked ? "font-bold text-[#0C1B3A]" : "font-semibold"}`}>
+                              {domain.name}
+                            </div>
+                            <div className="flex flex-wrap gap-1">
+                              {domain.subDomains.map((sub) => (
+                                <span
+                                  key={sub}
+                                  className={`px-1.5 py-0.5 rounded-md text-[10px] leading-tight ${
+                                    checked
+                                      ? "bg-white/90 text-[#0C2D9C] border border-blue-200/80 font-medium"
+                                      : "bg-slate-100 text-slate-500 border border-slate-200/60"
+                                  }`}
+                                >
+                                  {sub}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-                <span className="leading-snug">{domain}</span>
-              </button>
+              </div>
             );
           })}
         </div>
