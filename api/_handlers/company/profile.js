@@ -1,10 +1,10 @@
 // api/company/profile.js
 // GET & PUT /api/company/profile — Company profile management
 
-import { getAuthenticatedUser } from "../../_lib/auth.js";
+import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
+import { getSupabaseAdmin } from "../../_lib/supabase.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
-import { auditLog } from "../../_lib/auth.js";
 
 export default async function handler(req, res) {
   setCorsHeaders(res, req.headers.origin);
@@ -92,17 +92,45 @@ export default async function handler(req, res) {
 
       await redis.set(KEYS.company(effectiveCompanyId), JSON.stringify(updated));
 
-      if (designation !== undefined || !user.companyId) {
-        const userRaw = await redis.get(KEYS.user(user.userId));
-        if (userRaw) {
-          const storedUser = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
-          if (designation !== undefined) storedUser.designation = String(designation).trim();
-          if (!storedUser.companyId) storedUser.companyId = effectiveCompanyId;
-          await redis.set(KEYS.user(user.userId), JSON.stringify(storedUser));
-        }
+      const userRaw = await redis.get(KEYS.user(user.userId));
+      if (userRaw) {
+        const storedUser = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
+        if (designation !== undefined) storedUser.designation = String(designation).trim();
+        if (updated.companyName) storedUser.companyName = updated.companyName;
+        if (updated.industrySector) storedUser.industry = updated.industrySector;
+        if (!storedUser.companyId) storedUser.companyId = effectiveCompanyId;
+        await redis.set(KEYS.user(user.userId), JSON.stringify(storedUser));
       }
 
-      await auditLog(user.userId, "COMPANY_PROFILE_UPDATED", { companyId: effectiveCompanyId });
+      // Best-effort sync back to Supabase registrations table so future hydrations keep edits
+      try {
+        const sb = getSupabaseAdmin();
+        if (sb && user.email) {
+          await sb
+            .from("registrations")
+            .update({
+              company_name: updated.companyName,
+              industry_sector: updated.industrySector,
+              sub_industry: updated.subIndustry,
+              country: updated.country,
+              state_region: updated.state,
+              city: updated.city,
+              company_size: updated.companySize,
+              registration_type: updated.businessRegistrationType,
+              ...(designation !== undefined ? { designation: String(designation).trim() } : {}),
+            })
+            .ilike("business_email", user.email.trim());
+        }
+      } catch {
+        // Non-blocking best-effort sync
+      }
+
+      await auditLog({
+        action: "COMPANY_PROFILE_UPDATED",
+        userId: user.userId,
+        companyId: effectiveCompanyId,
+        details: { companyName: updated.companyName },
+      });
 
       return successResponse(res, { company: updated, message: "Company profile updated." });
     }

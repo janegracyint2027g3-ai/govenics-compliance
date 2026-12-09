@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   RefreshCw,
 } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, getStoredToken } from "@/context/AuthContext";
 import { Layout } from "@/components/layout/Layout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { ExecutiveKpiGrid } from "@/components/dashboard/ExecutiveKpiGrid";
@@ -208,10 +208,14 @@ export default function DashboardPage() {
     setIsSavingProfile(true);
     setSaveSuccessMsg(null);
     try {
+      const token = getStoredToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
       const res = await fetch("/api/company/profile", {
         method: "PUT",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           companyName: editCompanyName,
           officialWebsite: editWebsite,

@@ -1,7 +1,7 @@
 // src/components/compliance/OrganizationProfileBanner.tsx
 import React, { useState, useEffect } from "react";
 import { Building2, Edit3, MapPin, Users, Briefcase, UserCheck, X, CheckCircle2 } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { useAuth, getStoredToken } from "@/context/AuthContext";
 
 interface OrganizationProfileBannerProps {
   onProfileUpdated?: () => void;
@@ -50,10 +50,14 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
     setErrorMsg(null);
     setSaveMsg(null);
     try {
+      const token = getStoredToken();
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
       const res = await fetch("/api/company/profile", {
         method: "PUT",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           ...form,
           employeeCount: form.employeeCount ? Number(form.employeeCount) : null,
@@ -186,7 +190,7 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
 
       {/* Edit Profile Modal */}
       {isEditing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 text-left max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-black text-slate-900 font-heading">Edit Organization &amp; Role Profile</h3>
