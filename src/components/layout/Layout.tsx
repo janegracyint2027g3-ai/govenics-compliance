@@ -53,6 +53,20 @@ const PRIMARY_ITEMS = [
   { to: "/grc/hsl-core", label: "HSL Core", icon: Cpu },
 ];
 
+const HLS_CORE_ITEMS = [
+  { to: "/grc/hsl-core", label: "HLS Overview", icon: Cpu },
+  { to: "/grc/hsl-core/clause-04", label: "Clause 04 – Context", icon: Building2 },
+  { to: "/grc/hsl-core/clause-05", label: "Clause 05 – Leadership", icon: Briefcase },
+  { to: "/grc/hsl-core/clause-06", label: "Clause 06 – Planning", icon: ShieldAlert },
+  { to: "/grc/hsl-core/clause-07", label: "Clause 07 – Support", icon: FolderLock },
+  { to: "/grc/hsl-core/clause-08", label: "Clause 08 – Operation", icon: CheckSquare },
+  { to: "/grc/hsl-core/clause-09", label: "Clause 09 – Performance", icon: BarChart3 },
+  { to: "/grc/hsl-core/clause-10", label: "Clause 10 – Improvement", icon: Wrench },
+  { to: "/grc/hsl-core/documents", label: "HLS Document Repository", icon: FileSearch },
+  { to: "/grc/hsl-core/audits", label: "HLS Audit Management", icon: ClipboardCheck },
+  { to: "/grc/hsl-core/reports", label: "HLS Compliance Reports", icon: History },
+];
+
 const COMPLIANCE_MANAGEMENT_ITEMS = [
   { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
   { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
@@ -149,6 +163,13 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
         <div className="space-y-1">{PRIMARY_ITEMS.map(renderNavLink)}</div>
+
+        <div>
+          <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            HLS Core (ISO Framework)
+          </div>
+          <div className="space-y-1">{HLS_CORE_ITEMS.map(renderNavLink)}</div>
+        </div>
 
         <div>
           <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">

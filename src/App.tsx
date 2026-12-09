@@ -28,6 +28,7 @@ import CcoWorkspacePage from "@/pages/grc/CcoWorkspacePage";
 import FcoWorkspacePage from "@/pages/grc/FcoWorkspacePage";
 import IndustryClassificationPage from "@/pages/grc/IndustryClassificationPage";
 import HslCorePage from "@/pages/grc/HslCorePage";
+import HslClausePage from "@/pages/grc/HslClausePage";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -248,6 +249,16 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/grc/hsl-core/clause-04" element={<ProtectedRoute><HslClausePage section="clause-04" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/clause-05" element={<ProtectedRoute><HslClausePage section="clause-05" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/clause-06" element={<ProtectedRoute><HslClausePage section="clause-06" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/clause-07" element={<ProtectedRoute><HslClausePage section="clause-07" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/clause-08" element={<ProtectedRoute><HslClausePage section="clause-08" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/clause-09" element={<ProtectedRoute><HslClausePage section="clause-09" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/clause-10" element={<ProtectedRoute><HslClausePage section="clause-10" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/documents" element={<ProtectedRoute><HslClausePage section="documents" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/audits" element={<ProtectedRoute><HslClausePage section="audits" /></ProtectedRoute>} />
+          <Route path="/grc/hsl-core/reports" element={<ProtectedRoute><HslClausePage section="reports" /></ProtectedRoute>} />
           <Route
             path="/sgrc/e-library"
             element={
