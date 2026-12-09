@@ -94,8 +94,11 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
   }
 
   const handleLogout = async () => {
+    try {
+      sessionStorage.setItem("gov_logging_out", "1");
+    } catch { /* ignore */ }
     await logout();
-    window.location.href = `${PUBLIC_SITE_URL}/login?logged_out=1`;
+    window.location.replace(`${PUBLIC_SITE_URL}/`);
   };
 
   const renderNavLink = (item: { to: string; label: string; icon: any }) => {

@@ -333,6 +333,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const establishSession = useCallback(
     (newToken: string, expiresAt: string, newUser: UserProfile, newCompany?: CompanyProfile | null) => {
+      try {
+        sessionStorage.removeItem("gov_logging_out");
+      } catch { /* ignore */ }
       if (newToken && expiresAt) {
         setStoredToken(newToken, expiresAt);
         setToken(newToken);
