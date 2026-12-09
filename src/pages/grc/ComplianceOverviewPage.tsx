@@ -65,19 +65,24 @@ export default function ComplianceOverviewPage() {
         <div className="max-w-7xl mx-auto space-y-8">
           <OrganizationProfileBanner onProfileUpdated={fetchStats} />
           {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">Compliance Overview</h1>
-              <p className="text-gray-500 text-sm mt-1">{company?.companyName} — Executive Dashboard</p>
+              <div className="text-[11px] font-bold uppercase tracking-widest text-[#2563EB]">
+                Executive Governance Hub
+              </div>
+              <h1 className="text-2xl font-extrabold text-[#0C1B3A] mt-0.5">Compliance Overview</h1>
+              <p className="text-slate-500 text-xs sm:text-sm mt-1">
+                {company?.companyName || "Enterprise Workspace"} — Real-time Regulatory &amp; Risk Posture
+              </p>
             </div>
-            <div className="flex gap-2">
-              <button onClick={fetchStats} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm font-medium rounded-lg hover:bg-gray-50 transition-colors shadow-sm">
+            <div className="flex flex-wrap gap-2">
+              <button onClick={fetchStats} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl hover:bg-slate-50 transition-colors shadow-2xs">
                 <RefreshCw size={14} />Refresh
               </button>
-              <Link to="/grc/enquiries" className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-blue-200 text-[#0C2D9C] text-sm font-medium rounded-lg hover:bg-blue-50 transition-colors shadow-sm">
+              <Link to="/grc/enquiries" className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50/70 border border-blue-200 text-[#0C2D9C] text-xs font-bold rounded-xl hover:bg-blue-100/70 transition-colors">
                 <MessageSquarePlus size={14} />Expert Assistance
               </Link>
-              <Link to="/grc/reports" className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-sm">
+              <Link to="/grc/reports" className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-[#0C2D9C] to-[#2563EB] text-white text-xs font-bold rounded-xl hover:shadow-md hover:shadow-blue-600/20 transition-all">
                 <BarChart3 size={14} />Reports
               </Link>
             </div>
@@ -85,7 +90,7 @@ export default function ComplianceOverviewPage() {
 
           {loading && (
             <div className="flex items-center justify-center py-20">
-              <div className="animate-spin w-8 h-8 border-4 border-indigo-200 border-t-indigo-600 rounded-full" />
+              <div className="animate-spin w-8 h-8 border-4 border-blue-200 border-t-[#0C2D9C] rounded-full" />
             </div>
           )}
 

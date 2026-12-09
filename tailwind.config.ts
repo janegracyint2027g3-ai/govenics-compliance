@@ -17,20 +17,20 @@ export default {
     extend: {
       colors: {
         border: "#E2E8F0", // Slate-200 / crisp borders
-        input: "#F4F1ED", // Soft Beige tint
-        ring: "#166534", // Deep Green Ring
-        background: "#FAF9F6", // Off-white / soft beige background
-        foreground: "#171717", // Dark Charcoal text
+        input: "#F1F5F9", // Cool slate tint
+        ring: "#2563EB", // Electric blue ring
+        background: "#F3F6FB", // Executive cool slate-blue canvas
+        foreground: "#0C1B3A", // GOVENICS primary navy
         primary: {
-          DEFAULT: "#166534", // Deep Green
+          DEFAULT: "#0C2D9C", // GOVENICS royal blue
           foreground: "#FFFFFF",
         },
         secondary: {
-          DEFAULT: "#F5F0E6", // Soft Beige
-          foreground: "#171717",
+          DEFAULT: "#EFF4FF", // Soft sapphire tint
+          foreground: "#0C1B3A",
         },
         accent: {
-          DEFAULT: "#0D9488", // Muted Teal
+          DEFAULT: "#2563EB", // Electric blue
           foreground: "#FFFFFF",
         },
         muted: {

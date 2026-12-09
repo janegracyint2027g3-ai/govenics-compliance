@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
   LayoutDashboard,
@@ -29,6 +29,9 @@ import {
   AlertOctagon,
   Landmark,
   Cpu,
+  ChevronDown,
+  Search,
+  Sparkles,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -84,13 +87,69 @@ const COMPLIANCE_MANAGEMENT_ITEMS = [
   { to: "/grc/enquiries", label: "Expert Assistance", icon: MessageSquarePlus },
 ];
 
+const ALL_NAV_ITEMS = [
+  ...PRIMARY_ITEMS.map((i) => ({ ...i, group: "Executive Workspaces" })),
+  ...HLS_CORE_ITEMS.map((i) => ({ ...i, group: "HLS Core (ISO)" })),
+  ...COMPLIANCE_MANAGEMENT_ITEMS.map((i) => ({ ...i, group: "Compliance Operations" })),
+  { to: "/sgrc/e-library", label: "My e-Library Portal", icon: BookOpen, group: "Knowledge" },
+];
+
 export function Layout({ children, hideHeaderFooter = false, noPadding = false }: LayoutProps) {
   const { user, company, remainingMinutes, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Quick module switcher state
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState("");
+  const quickRef = useRef<HTMLDivElement>(null);
+
+  // Collapsible sidebar groups (auto-open active group)
+  const isInHls = location.pathname.startsWith("/grc/hsl-core");
+  const isInOps = COMPLIANCE_MANAGEMENT_ITEMS.some((i) => i.to === location.pathname);
+
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    primary: true,
+    hls: isInHls,
+    ops: isInOps || !isInHls,
+  });
+
+  useEffect(() => {
+    if (isInHls) setOpenGroups((g) => ({ ...g, hls: true }));
+    if (isInOps) setOpenGroups((g) => ({ ...g, ops: true }));
+  }, [isInHls, isInOps]);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (quickRef.current && !quickRef.current.contains(e.target as Node)) {
+        setQuickOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const currentModule = useMemo(() => {
+    return (
+      ALL_NAV_ITEMS.find((item) => item.to === location.pathname) || {
+        label: "Compliance Workspace",
+        group: "GOVENICS GRC",
+        icon: ShieldCheck,
+      }
+    );
+  }, [location.pathname]);
+
+  const filteredQuickItems = useMemo(() => {
+    const q = quickQuery.trim().toLowerCase();
+    if (!q) return ALL_NAV_ITEMS.slice(0, 10);
+    return ALL_NAV_ITEMS.filter(
+      (i) => i.label.toLowerCase().includes(q) || i.group.toLowerCase().includes(q)
+    ).slice(0, 12);
+  }, [quickQuery]);
+
   if (hideHeaderFooter) {
-    return <div className="min-h-screen bg-[#F8FAFC] text-[#111827]">{children}</div>;
+    return <div className="min-h-screen bg-[#F3F6FB] text-[#0C1B3A]">{children}</div>;
   }
 
   const handleLogout = async () => {
@@ -101,6 +160,10 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
     window.location.replace(`${PUBLIC_SITE_URL}/`);
   };
 
+  const toggleGroup = (key: string) => {
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const renderNavLink = (item: { to: string; label: string; icon: any }) => {
     const Icon = item.icon;
     const active = location.pathname === item.to;
@@ -109,34 +172,50 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
         key={item.to}
         to={item.to}
         onClick={() => setSidebarOpen(false)}
-        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+        className={`group relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12px] font-medium transition-all duration-150 ${
           active
-            ? "bg-gradient-to-r from-[#0C2D9C] to-[#2563EB] text-white shadow-sm"
-            : "text-slate-700 hover:bg-blue-50/70 hover:text-[#0C2D9C]"
+            ? "bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-semibold shadow-[0_6px_18px_-4px_rgba(37,99,235,0.55)]"
+            : "text-slate-300/90 hover:bg-white/[0.07] hover:text-white"
         }`}
       >
-        <Icon className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-[#2563EB]"}`} />
+        <Icon
+          className={`w-4 h-4 shrink-0 transition-colors ${
+            active ? "text-white" : "text-blue-400/80 group-hover:text-blue-300"
+          }`}
+        />
         <span className="truncate">{item.label}</span>
+        {active && (
+          <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90 shadow-sm shrink-0" />
+        )}
       </Link>
     );
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-[#E2E8F0]">
+    <div className="grc-sidebar flex flex-col h-full text-white">
       {/* Brand Header */}
-      <div className="px-4 py-4 border-b border-[#E2E8F0] flex items-center justify-between">
-        <Link to="/grc/overview" className="flex items-center gap-2.5">
-          <img src="/logo.png" alt="GOVENICS GRC" className="h-8 w-auto" />
+      <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between">
+        <Link to="/grc/overview" className="flex items-center gap-3 group">
+          <div className="w-9 h-9 rounded-xl bg-white/95 p-1.5 shadow-md ring-1 ring-white/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+            <img src="/logo.png" alt="GOVENICS GRC" className="h-full w-auto object-contain" />
+          </div>
           <div>
-            <div className="text-xs font-extrabold tracking-tight text-[#0C2D9C]">GOVENICS</div>
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-              Compliance Portal
+            <div className="flex items-center gap-1.5">
+              <span className="text-sm font-extrabold tracking-tight text-white font-heading">
+                GOVENICS
+              </span>
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-blue-500/25 text-blue-200 border border-blue-400/30">
+                GRC
+              </span>
+            </div>
+            <div className="text-[10px] font-medium tracking-wide text-slate-400">
+              Compliance Intelligence
             </div>
           </div>
         </Link>
         <button
           onClick={() => setSidebarOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+          className="lg:hidden p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
           aria-label="Close sidebar"
         >
           <X className="w-4 h-4" />
@@ -145,62 +224,107 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
 
       {/* Active GRC Session Card */}
       {user && (
-        <div className="mx-3 mt-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
-            <span>Active GRC Session</span>
+        <div className="mx-3 mt-3 p-3 rounded-xl bg-white/[0.06] border border-white/10 backdrop-blur-sm">
+          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-blue-300">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Active Session
+            </span>
             {remainingMinutes !== null && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-50 text-[#0C2D9C] border border-blue-100">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/20 text-blue-100 border border-blue-400/25 tabular-nums">
                 <Clock className="w-2.5 h-2.5" />
-                JWT: {remainingMinutes}m
+                {remainingMinutes}m
               </span>
             )}
           </div>
-          <div className="mt-1.5 text-xs font-bold text-[#111827] truncate">{user.fullName}</div>
-          <div className="text-[11px] text-slate-600 truncate">
+          <div className="mt-1.5 text-xs font-bold text-white truncate">{user.fullName}</div>
+          <div className="text-[11px] text-slate-300 truncate">
             {company?.companyName || user.companyName || "Enterprise Workspace"}
           </div>
-          <div className="text-[10px] text-slate-400 truncate">{user.email}</div>
+          <div className="text-[10px] text-slate-400 truncate mt-0.5">{user.email}</div>
         </div>
       )}
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-        <div className="space-y-1">{PRIMARY_ITEMS.map(renderNavLink)}</div>
-
+      <nav className="grc-sidebar-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3">
+        {/* Executive Workspaces */}
         <div>
-          <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            HLS Core (ISO Framework)
-          </div>
-          <div className="space-y-1">{HLS_CORE_ITEMS.map(renderNavLink)}</div>
+          <button
+            type="button"
+            onClick={() => toggleGroup("primary")}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-slate-200 transition-colors"
+          >
+            <span>Executive Workspaces</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                openGroups.primary ? "rotate-0" : "-rotate-90"
+              }`}
+            />
+          </button>
+          {openGroups.primary && (
+            <div className="mt-1 space-y-0.5">{PRIMARY_ITEMS.map(renderNavLink)}</div>
+          )}
         </div>
 
-        <div>
-          <div className="px-3 pb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Compliance Management
-          </div>
-          <div className="space-y-1">{COMPLIANCE_MANAGEMENT_ITEMS.map(renderNavLink)}</div>
+        {/* HLS Core */}
+        <div className="pt-1 border-t border-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => toggleGroup("hls")}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-slate-200 transition-colors"
+          >
+            <span>HLS Core (ISO Framework)</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                openGroups.hls ? "rotate-0" : "-rotate-90"
+              }`}
+            />
+          </button>
+          {openGroups.hls && (
+            <div className="mt-1 space-y-0.5">{HLS_CORE_ITEMS.map(renderNavLink)}</div>
+          )}
         </div>
 
-        <div className="pt-2 border-t border-[#E2E8F0] space-y-1">
-          <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Knowledge &amp; Resources
+        {/* Compliance Management */}
+        <div className="pt-1 border-t border-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => toggleGroup("ops")}
+            className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-slate-200 transition-colors"
+          >
+            <span>Compliance Operations</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                openGroups.ops ? "rotate-0" : "-rotate-90"
+              }`}
+            />
+          </button>
+          {openGroups.ops && (
+            <div className="mt-1 space-y-0.5">{COMPLIANCE_MANAGEMENT_ITEMS.map(renderNavLink)}</div>
+          )}
+        </div>
+
+        {/* Knowledge & Resources */}
+        <div className="pt-2 border-t border-white/[0.08] space-y-0.5">
+          <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+            Knowledge &amp; Portal
           </div>
           {renderNavLink({ to: "/sgrc/e-library", label: "My e-Library Portal", icon: BookOpen })}
           <a
             href={PUBLIC_SITE_URL}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[#0C2D9C] transition-colors"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12px] font-medium text-slate-300/90 hover:bg-white/[0.07] hover:text-white transition-colors"
           >
-            <ExternalLink className="w-4 h-4 text-slate-400" />
+            <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
             <span>Back to Govenics Site</span>
           </a>
         </div>
       </nav>
 
       {/* Logout Footer */}
-      <div className="p-3 border-t border-[#E2E8F0]">
+      <div className="p-3 border-t border-white/10">
         <button
           onClick={handleLogout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50/70 hover:bg-rose-100 border border-rose-200/70 transition-colors"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 transition-all"
         >
           <LogOut className="w-4 h-4" />
           <span>Log Out</span>
@@ -209,56 +333,151 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
     </div>
   );
 
+  const CurrentIcon = currentModule.icon;
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#111827] flex">
+    <div className="min-h-screen bg-[#F3F6FB] text-[#0C1B3A] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-[268px] shrink-0 sticky top-0 h-screen z-40">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-900/40" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative w-72 max-w-[85vw] h-full z-10">{sidebarContent}</aside>
+          <div
+            className="fixed inset-0 bg-[#071229]/60 backdrop-blur-xs"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
+            {sidebarContent}
+          </aside>
         </div>
       )}
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#E2E8F0] px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <header className="grc-topbar sticky top-0 z-30 px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg border border-[#E2E8F0] text-slate-600 hover:bg-slate-50"
+              className="lg:hidden p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-xs"
               aria-label="Open menu"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <span className="font-bold text-[#0C2D9C]">GOVENICS Compliance</span>
-              <span>•</span>
-              <span className="truncate max-w-[200px] sm:max-w-none">
-                {company?.industrySector || "Enterprise GRC"} ({company?.country || "India"})
-              </span>
+
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="hidden sm:flex w-8 h-8 rounded-xl bg-blue-50 border border-blue-100 text-[#0C2D9C] items-center justify-center shrink-0">
+                <CurrentIcon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs sm:text-sm font-extrabold text-[#0C1B3A] truncate font-heading">
+                    {currentModule.label}
+                  </span>
+                  <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0C2D9C] border border-blue-100">
+                    {currentModule.group}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
+                  <span className="font-semibold text-[#2563EB]">
+                    {company?.companyName || "GOVENICS Enterprise"}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    {company?.industrySector || "Enterprise GRC"} ({company?.country || "India"})
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            {/* Quick Module Jumper */}
+            <div ref={quickRef} className="relative hidden md:block">
+              <button
+                type="button"
+                onClick={() => setQuickOpen((v) => !v)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100/80 hover:bg-slate-100 border border-slate-200/80 text-xs text-slate-500 transition-colors w-52 justify-between"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Search className="w-3.5 h-3.5 text-slate-400" />
+                  <span>Jump to module...</span>
+                </span>
+                <Sparkles className="w-3 h-3 text-[#2563EB]" />
+              </button>
+
+              {quickOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 z-50 animate-fade-in">
+                  <div className="flex items-center gap-2 px-2.5 py-2 border-b border-slate-100">
+                    <Search className="w-3.5 h-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      value={quickQuery}
+                      onChange={(e) => setQuickQuery(e.target.value)}
+                      placeholder="Filter GRC modules..."
+                      autoFocus
+                      className="w-full text-xs text-[#0C1B3A] placeholder:text-slate-400 bg-transparent focus:outline-none"
+                    />
+                  </div>
+                  <div className="max-h-72 overflow-y-auto py-1 space-y-0.5">
+                    {filteredQuickItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = location.pathname === item.to;
+                      return (
+                        <button
+                          key={`${item.group}-${item.to}`}
+                          type="button"
+                          onClick={() => {
+                            navigate(item.to);
+                            setQuickOpen(false);
+                            setQuickQuery("");
+                          }}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left text-xs transition-colors ${
+                            active
+                              ? "bg-blue-50 text-[#0C2D9C] font-bold"
+                              : "text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-semibold">{item.label}</div>
+                            <div className="text-[10px] text-slate-400 truncate">{item.group}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {filteredQuickItems.length === 0 && (
+                      <div className="py-6 text-center text-xs text-slate-400">
+                        No matching module found
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             {user && (
-              <div className="hidden sm:flex items-center gap-2 text-xs">
-                <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#0C2D9C] to-[#4F46E5] text-white font-bold flex items-center justify-center text-[11px]">
-                  {user.fullName?.slice(0, 2).toUpperCase() || "GR"}
+              <div className="hidden sm:flex items-center gap-2.5 pl-2 border-l border-slate-200/80 text-xs">
+                <div className="relative">
+                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0C2D9C] to-[#2563EB] text-white font-bold flex items-center justify-center text-[11px] shadow-xs">
+                    {user.fullName?.slice(0, 2).toUpperCase() || "GR"}
+                  </div>
+                  <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
                 </div>
                 <div className="leading-tight">
-                  <div className="font-bold text-[#111827]">{user.fullName}</div>
-                  <div className="text-[10px] text-slate-500">{user.designation || "Enterprise Lead"}</div>
+                  <div className="font-bold text-[#0C1B3A]">{user.fullName}</div>
+                  <div className="text-[10px] font-medium text-slate-500">
+                    {user.designation || "Enterprise Lead"}
+                  </div>
                 </div>
               </div>
             )}
+
             <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-all shadow-2xs"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Log Out</span>
@@ -266,9 +485,12 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
           </div>
         </header>
 
-        <main className={`flex-1 ${noPadding ? "" : "p-4 sm:p-6"} max-w-[1440px] w-full mx-auto`}>{children}</main>
+        <main
+          className={`grc-main flex-1 ${noPadding ? "" : "p-4 sm:p-6 lg:p-7"} max-w-[1460px] w-full mx-auto`}
+        >
+          {children}
+        </main>
       </div>
     </div>
   );
 }
-export default Layout;
