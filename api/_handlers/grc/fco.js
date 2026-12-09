@@ -6,6 +6,7 @@ import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { hasPermission } from "../../_lib/security/rbacService.js";
 import { evaluateMcaAndGstApplicability } from "../../_lib/mcaNicClassificationEngine.js";
+import { buildVerifiedFinancialCompliances } from "../../_lib/financialComplianceCatalog.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 
 const FCO_STORE_KEY = (companyId) => `govenics:fco:workspace:${companyId}`;
@@ -56,7 +57,7 @@ export default async function handler(req, res) {
         return errorResponse(res, 403, "Insufficient permissions for FCO Workspace.");
       }
 
-      const [store, companyRaw] = await Promise.all([
+      let [store, companyRaw] = await Promise.all([
         getStore(companyId),
         redis.get(KEYS.company(companyId)),
       ]);
@@ -65,6 +66,25 @@ export default async function handler(req, res) {
           ? JSON.parse(companyRaw)
           : companyRaw
         : null;
+
+      // Auto-populate verified financial compliance obligations on first visit
+      if (
+        store.gstReturns.length === 0 &&
+        store.taxRecords.length === 0 &&
+        store.mcaFilings.length === 0
+      ) {
+        const defaults = buildVerifiedFinancialCompliances(company || {});
+        store = {
+          ...store,
+          gstReturns: defaults.gstReturns,
+          taxRecords: defaults.taxRecords,
+          mcaFilings: defaults.mcaFilings,
+          statutoryAudits: store.statutoryAudits.length ? store.statutoryAudits : defaults.statutoryAudits,
+          internalAudits: store.internalAudits.length ? store.internalAudits : defaults.internalAudits,
+          financialControls: store.financialControls.length ? store.financialControls : defaults.financialControls,
+        };
+        await redis.set(FCO_STORE_KEY(companyId), JSON.stringify(store));
+      }
 
       const applicability = evaluateMcaAndGstApplicability({
         entityType: company?.businessRegistrationType || "Private Limited",

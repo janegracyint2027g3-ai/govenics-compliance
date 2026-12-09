@@ -116,6 +116,18 @@ export default function FcoWorkspacePage() {
     }
   };
 
+  const updateStatus = async (collection: string, id: string, status: string) => {
+    const res = await fetch("/api/grc/fco", {
+      method: "PATCH",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ collection, id, updates: { status } }),
+    });
+    if (res.ok) {
+      await loadFcoData();
+    }
+  };
+
   const exportReport = (title: string) => {
     const rows = [
       ...fcoData.gstReturns.map((r: any) => `"${title}","GST","${r.returnType}","${r.gstin}","${r.taxPeriod}","${r.status}"`),
@@ -382,10 +394,23 @@ export default function FcoWorkspacePage() {
                       </button>
                     </div>
                     {fcoData.gstReturns.map((r: any) => (
-                      <div key={r.id} className="p-3 rounded-xl border border-slate-200 flex justify-between text-xs">
-                        <span className="font-bold">{r.returnType} · {r.taxPeriod}</span>
-                        <span>GSTIN: {r.gstin || "Primary"}</span>
-                        <span className="font-bold text-[#0C2D9C]">{r.status}</span>
+                      <div key={r.id} className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <div className="font-bold text-slate-900">{r.returnType} · {r.taxPeriod}</div>
+                          <div className="text-[11px] text-slate-500">
+                            {r.legislation || "CGST Act"} · Due: {r.dueDate || "Monthly"} · GSTIN: {r.gstin || "Primary"}
+                          </div>
+                        </div>
+                        <select
+                          value={r.status}
+                          onChange={(e) => updateStatus("gstReturns", r.id, e.target.value)}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-[#0C2D9C] bg-blue-50 self-start sm:self-auto"
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="Filed">Filed</option>
+                          <option value="Overdue">Overdue</option>
+                          <option value="Not Applicable">Not Applicable</option>
+                        </select>
                       </div>
                     ))}
                   </div>
@@ -431,10 +456,23 @@ export default function FcoWorkspacePage() {
                 </button>
               </div>
               {fcoData.taxRecords.map((t: any) => (
-                <div key={t.id} className="p-3 rounded-xl border border-slate-200 flex justify-between text-xs">
-                  <span className="font-bold">{t.taxType} (FY {t.financialYear})</span>
-                  <span>Due: {t.dueDate || "Statutory"}</span>
-                  <span className="font-bold text-[#0C2D9C]">{t.status}</span>
+                <div key={t.id} className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-bold text-slate-900">{t.taxType} (FY {t.financialYear})</div>
+                    <div className="text-[11px] text-slate-500">
+                      {t.legislation || "Income-tax Act, 1961"} · Due: {t.dueDate || "Statutory"}
+                    </div>
+                  </div>
+                  <select
+                    value={t.status}
+                    onChange={(e) => updateStatus("taxRecords", t.id, e.target.value)}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-[#0C2D9C] bg-blue-50 self-start sm:self-auto"
+                  >
+                    <option value="Pending">Pending</option>
+                    <option value="Filed">Filed</option>
+                    <option value="Overdue">Overdue</option>
+                    <option value="Not Applicable">Not Applicable</option>
+                  </select>
                 </div>
               ))}
             </div>
@@ -498,10 +536,23 @@ export default function FcoWorkspacePage() {
                   </button>
                 </div>
                 {fcoData.mcaFilings.map((m: any) => (
-                  <div key={m.id} className="p-3 rounded-xl border border-slate-200 flex justify-between text-xs">
-                    <span className="font-bold">{m.formName} (FY {m.financialYear})</span>
-                    <span>SRN: {m.srn || "Pending"}</span>
-                    <span className="font-bold text-[#0C2D9C]">{m.status}</span>
+                  <div key={m.id} className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-bold text-slate-900">{m.formName} (FY {m.financialYear})</div>
+                      <div className="text-[11px] text-slate-500">
+                        {m.legislation || "Companies Act, 2013"} · Due: {m.dueDate || "Statutory"} · SRN: {m.srn || "Pending"}
+                      </div>
+                    </div>
+                    <select
+                      value={m.status}
+                      onChange={(e) => updateStatus("mcaFilings", m.id, e.target.value)}
+                      className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-[#0C2D9C] bg-blue-50 self-start sm:self-auto"
+                    >
+                      <option value="Pending">Pending</option>
+                      <option value="Filed">Filed</option>
+                      <option value="Overdue">Overdue</option>
+                      <option value="Not Applicable">Not Applicable</option>
+                    </select>
                   </div>
                 ))}
               </div>

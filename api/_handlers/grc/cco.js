@@ -5,6 +5,7 @@ import crypto from "crypto";
 import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { hasPermission } from "../../_lib/security/rbacService.js";
+import { evaluateIcpObligations, COMPLIANCE_DOMAINS } from "../../_lib/icpComplianceEngine.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 
 const CCO_STORE_KEY = (companyId) => `govenics:cco:workspace:${companyId}`;
@@ -52,13 +53,36 @@ export default async function handler(req, res) {
         return errorResponse(res, 403, "Insufficient permissions for CCO Workspace.");
       }
 
-      const [store, chkRaw] = await Promise.all([
+      const [store, chkRaw, companyRaw] = await Promise.all([
         getStore(companyId),
         redis.get(KEYS.checklist(companyId)),
+        redis.get(KEYS.company(companyId)),
       ]);
 
       const checklist = chkRaw ? (typeof chkRaw === "string" ? JSON.parse(chkRaw) : chkRaw) : null;
-      const obligations = checklist?.items || [];
+      const company = companyRaw ? (typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw) : null;
+      let obligations = checklist?.items || [];
+
+      if (obligations.length === 0) {
+        const evaluated = evaluateIcpObligations({
+          profileInput: {
+            designation: user.designation || "Chief Compliance Officer",
+            companyName: company?.companyName || user.companyName || "",
+            country: company?.country || "India",
+            state: company?.state || "",
+            city: company?.city || "",
+            industrySector: company?.industrySector || user.industry || "",
+            subIndustry: company?.subIndustry || "",
+            employeeCount: company?.employeeCount ?? null,
+            companySize: company?.companySize || "",
+            businessRegistrationType: company?.businessRegistrationType || "",
+            businessOperations: company?.businessOperations || [],
+          },
+          selectedCategories: COMPLIANCE_DOMAINS,
+          assessmentScope: "Complete Compliance Assessment",
+        });
+        obligations = evaluated.obligations;
+      }
 
       const compliant = obligations.filter((o) => o.status === "Completed").length;
       const overdue = obligations.filter((o) => o.status === "Overdue").length;
