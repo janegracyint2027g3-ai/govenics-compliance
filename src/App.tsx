@@ -24,6 +24,10 @@ import ComplianceAnalyticsPage from "@/pages/grc/ComplianceAnalyticsPage";
 import ComplianceSchedulesPage from "@/pages/grc/ComplianceSchedulesPage";
 import ComplianceNoticesPage from "@/pages/grc/ComplianceNoticesPage";
 import PenaltyMonitorPage from "@/pages/grc/PenaltyMonitorPage";
+import CcoWorkspacePage from "@/pages/grc/CcoWorkspacePage";
+import FcoWorkspacePage from "@/pages/grc/FcoWorkspacePage";
+import IndustryClassificationPage from "@/pages/grc/IndustryClassificationPage";
+import HslCorePage from "@/pages/grc/HslCorePage";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -209,6 +213,38 @@ function App() {
             element={
               <ProtectedRoute>
                 <PenaltyMonitorPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/cco"
+            element={
+              <ProtectedRoute>
+                <CcoWorkspacePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/fco"
+            element={
+              <ProtectedRoute>
+                <FcoWorkspacePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/industry-classification"
+            element={
+              <ProtectedRoute>
+                <IndustryClassificationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/hsl-core"
+            element={
+              <ProtectedRoute>
+                <HslCorePage />
               </ProtectedRoute>
             }
           />

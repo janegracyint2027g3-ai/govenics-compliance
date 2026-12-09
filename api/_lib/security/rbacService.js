@@ -6,6 +6,8 @@ export const ENTERPRISE_ROLES = [
   "Super Administrator",
   "Platform Administrator",
   "Organization Administrator",
+  "Chief Compliance Officer",
+  "Financial Compliance Officer",
   "GRC Manager",
   "Compliance Officer",
   "Legal Reviewer",
@@ -19,8 +21,10 @@ export const ENTERPRISE_ROLES = [
 // Comprehensive permission matrix
 export const ROLE_PERMISSIONS = {
   "Super Administrator": ["*"],
-  "Platform Administrator": ["admin:*", "security:*", "compliance:*", "reports:*"],
-  "Organization Administrator": ["org:*", "compliance:*", "audits:*", "risk:*", "users:*", "billing:*"],
+  "Platform Administrator": ["admin:*", "security:*", "compliance:*", "cco:*", "fco:*", "reports:*"],
+  "Organization Administrator": ["org:*", "compliance:*", "cco:*", "fco:*", "audits:*", "risk:*", "users:*", "billing:*"],
+  "Chief Compliance Officer": ["cco:*", "compliance:*", "risk:*", "incidents:*", "policies:*", "capa:*", "regulatory:*", "reports:*", "audits:read"],
+  "Financial Compliance Officer": ["fco:*", "gst:*", "tax:*", "mca:*", "audits:*", "controls:*", "reports:*", "compliance:read"],
   "GRC Manager": ["compliance:*", "audits:*", "risk:*", "capa:*", "reports:read", "reports:write"],
   "Compliance Officer": ["compliance:read", "compliance:write", "tasks:manage", "evidence:upload", "reports:read"],
   "Legal Reviewer": ["regulatory:verify", "compliance:read", "contracts:review", "evidence:approve"],

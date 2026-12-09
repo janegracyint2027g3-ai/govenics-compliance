@@ -84,6 +84,10 @@ import { handleDashboardStats } from './_handlers/compliance/dashboard-stats-man
 import { handleRemediationManager } from './_handlers/compliance/remediation-manager.js';
 import { handleAuditTrailManager } from './_handlers/compliance/audit-trail-manager.js';
 import { handleEvidenceRepoManager } from './_handlers/compliance/evidence-repo-manager.js';
+import grcCco from './_handlers/grc/cco.js';
+import grcFco from './_handlers/grc/fco.js';
+import grcIndustryClassification from './_handlers/grc/industry-classification.js';
+import grcHslCore from './_handlers/grc/hsl-core.js';
 import handleSupabaseSubmit from './_handlers/supabase/submit.js';
 import handleSupabaseAnalytics from './_handlers/supabase/analytics.js';
 import handleSupabaseReports from './_handlers/supabase/reports.js';
@@ -212,6 +216,10 @@ const exactRoutes = {
   '/api/grc/remediation': handleRemediationManager,
   '/api/grc/audit-trail': handleAuditTrailManager,
   '/api/grc/evidence-repo': handleEvidenceRepoManager,
+  '/api/grc/cco': grcCco,
+  '/api/grc/fco': grcFco,
+  '/api/grc/industry-classification': grcIndustryClassification,
+  '/api/grc/hsl-core': grcHslCore,
 
   '/api/supabase/submit': handleSupabaseSubmit,
   '/api/supabase/track': handleSupabaseAnalytics,

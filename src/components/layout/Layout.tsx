@@ -27,6 +27,8 @@ import {
   CalendarClock,
   BellRing,
   AlertOctagon,
+  Landmark,
+  Cpu,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -39,27 +41,31 @@ const PUBLIC_SITE_URL =
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app";
 
 const PRIMARY_ITEMS = [
-  { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
-  { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
-  { to: "/grc/schedules", label: "Compliance Schedules", icon: CalendarClock },
-  { to: "/grc/notices", label: "Compliance Related Notices", icon: BellRing },
-  { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
-  { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
+  { to: "/grc/overview", label: "Compliance Overview", icon: ShieldCheck },
+  { to: "/grc/cco", label: "Chief Compliance Officer", icon: Briefcase },
+  { to: "/grc/fco", label: "Financial Compliance Officer", icon: Landmark },
+  { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
+  { to: "/grc/regulatory-monitoring", label: "Regulatory Intelligence", icon: Radar },
+  { to: "/grc/schedules", label: "Compliance Calendar", icon: CalendarClock },
+  { to: "/grc/risk-register", label: "Compliance Risk Register", icon: ShieldAlert },
+  { to: "/grc/assessments", label: "Audit & Assurance", icon: ClipboardCheck },
+  { to: "/grc/reports", label: "Compliance Reports", icon: BarChart3 },
+  { to: "/grc/hsl-core", label: "HSL Core", icon: Cpu },
 ];
 
 const COMPLIANCE_MANAGEMENT_ITEMS = [
-  { to: "/grc/overview", label: "Compliance Overview", icon: ShieldCheck },
-  { to: "/grc/assessments", label: "Assessments", icon: ClipboardCheck },
+  { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
+  { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
+  { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
+  { to: "/grc/notices", label: "Compliance Notices", icon: BellRing },
+  { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
   { to: "/grc/gap-analysis", label: "Gap Analysis", icon: GitCompare },
-  { to: "/grc/risk-register", label: "Risk Assessment", icon: ShieldAlert },
   { to: "/grc/remediation", label: "Remediation & CAPA", icon: Wrench },
   { to: "/grc/evidence", label: "Evidence Repository", icon: FolderLock },
-  { to: "/grc/regulatory-monitoring", label: "Regulatory Monitoring", icon: Radar },
   { to: "/grc/version-intelligence", label: "Version Intelligence", icon: History },
   { to: "/grc/automation-monitoring", label: "Automation Monitor", icon: Activity },
   { to: "/grc/department-scorecards", label: "Department Scorecards", icon: Building2 },
   { to: "/grc/company-scorecards", label: "Company Scorecards", icon: Briefcase },
-  { to: "/grc/reports", label: "Reports & Analytics", icon: BarChart3 },
   { to: "/grc/audit-trail", label: "Audit Trail", icon: FileSearch },
   { to: "/grc/enquiries", label: "Expert Assistance", icon: MessageSquarePlus },
 ];
