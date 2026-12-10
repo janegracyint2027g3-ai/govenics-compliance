@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import type { DashboardDataBundle, OperationsSubTab } from "./types";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 
 interface ComplianceOperationsCentreProps {
   data: DashboardDataBundle;
@@ -155,8 +156,13 @@ export const ComplianceOperationsCentre: React.FC<ComplianceOperationsCentreProp
                     {filteredObligations.map((ob) => (
                       <tr key={ob.ruleId} className="hover:bg-slate-50/60">
                         <td className="p-3">
-                          <div className="font-bold text-slate-900">{ob.title}</div>
-                          <div className="text-[11px] text-slate-500">{ob.legislation}</div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200">
+                              {getComplianceGovtCode(ob)}
+                            </span>
+                            <span className="font-bold text-slate-900">{ob.title}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{ob.legislation}</div>
                         </td>
                         <td className="p-3">
                           <div className="font-medium text-slate-800">{ob.jurisdiction}</div>

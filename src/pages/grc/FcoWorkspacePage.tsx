@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 import {
   Landmark,
   Receipt,
@@ -538,8 +539,13 @@ export default function FcoWorkspacePage() {
                 {fcoData.mcaFilings.map((m: any) => (
                   <div key={m.id} className="p-3 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                     <div>
-                      <div className="font-bold text-slate-900">{m.formName} (FY {m.financialYear})</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="flex items-center gap-2">
+                        <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200">
+                          {getComplianceGovtCode({ title: m.formName, legislation: m.legislation || "Companies Act, 2013" })}
+                        </span>
+                        <span className="font-bold text-slate-900">{m.formName} (FY {m.financialYear})</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
                         {m.legislation || "Companies Act, 2013"} · Due: {m.dueDate || "Statutory"} · SRN: {m.srn || "Pending"}
                       </div>
                     </div>

@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout/Layout";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { ComplianceMainTabs } from "@/components/compliance/ComplianceMainTabs";
 import { AlertOctagon, RefreshCw, ArrowRight, ShieldAlert, CheckCircle2, AlertTriangle } from "lucide-react";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 
 export default function PenaltyMonitorPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -139,6 +140,9 @@ export default function PenaltyMonitorPage() {
                     <div key={item.ruleId} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200">
+                            {getComplianceGovtCode(item)}
+                          </span>
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                             item.status === "Overdue"
                               ? "bg-rose-100 text-rose-800 border border-rose-300"

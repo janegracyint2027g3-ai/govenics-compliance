@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout/Layout";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { ComplianceMainTabs } from "@/components/compliance/ComplianceMainTabs";
 import { CalendarClock, RefreshCw, ArrowRight, Clock } from "lucide-react";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 
 export default function ComplianceSchedulesPage() {
   const [items, setItems] = useState<any[]>([]);
@@ -128,8 +129,13 @@ export default function ComplianceSchedulesPage() {
                     {filtered.map((item) => (
                       <tr key={item.ruleId} className="hover:bg-slate-50/60">
                         <td className="p-3.5">
-                          <div className="font-bold text-slate-900">{item.title}</div>
-                          <div className="text-[11px] text-slate-500">{item.authority}</div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200 shrink-0">
+                              {getComplianceGovtCode(item)}
+                            </span>
+                            <span className="font-bold text-slate-900">{item.title}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{item.authority}</div>
                         </td>
                         <td className="p-3.5 text-slate-700 font-medium">{item.category}</td>
                         <td className="p-3.5">

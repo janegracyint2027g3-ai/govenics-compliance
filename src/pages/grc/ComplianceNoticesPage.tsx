@@ -4,6 +4,7 @@ import { Layout } from "@/components/layout/Layout";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { ComplianceMainTabs } from "@/components/compliance/ComplianceMainTabs";
 import { BellRing, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 
 export default function ComplianceNoticesPage() {
   const [updates, setUpdates] = useState<any[]>([]);
@@ -128,7 +129,12 @@ export default function ComplianceNoticesPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {checklistItems.map((it) => (
                   <div key={it.ruleId} className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-1">
-                    <div className="text-[10px] font-bold uppercase text-blue-600">{it.authority}</div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200">
+                        {getComplianceGovtCode(it)}
+                      </span>
+                      <span className="text-[10px] font-bold uppercase text-blue-600">{it.authority}</span>
+                    </div>
                     <div className="text-xs font-bold text-slate-900">{it.title}</div>
                     <div className="text-[11px] text-slate-500">{it.regulatoryReference || it.legislation}</div>
                     {(it.sourceUrl || it.officialUrl) && (
