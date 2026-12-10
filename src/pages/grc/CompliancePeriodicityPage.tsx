@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { StatusBadge } from "@/components/grc/StatusBadge";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 import {
   ResponsiveContainer,
   BarChart,
@@ -977,8 +978,13 @@ export default function CompliancePeriodicityPage({ initialTab = "overview" }: C
                           pagedCycles.map((c) => (
                             <tr key={c.id}>
                               <td className="p-3.5">
-                                <div className="font-bold text-[#0C1B3A]">{c.complianceName}</div>
-                                <div className="text-[11px] text-slate-500">{c.complianceCategory}</div>
+                                <div className="flex items-center gap-2">
+                                  <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200 shrink-0">
+                                    {getComplianceGovtCode({ title: c.complianceName, category: c.complianceCategory, ruleId: c.ruleId })}
+                                  </span>
+                                  <span className="font-bold text-[#0C1B3A]">{c.complianceName}</span>
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">{c.complianceCategory}</div>
                               </td>
                               <td className="p-3.5 font-semibold text-[#0C2D9C]">{c.periodLabel}</td>
                               <td className="p-3.5">

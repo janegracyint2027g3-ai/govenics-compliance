@@ -1,21 +1,11 @@
 // api/_handlers/compliance/evidence-repo-manager.js
-// Evidence Repository with metadata and Redis persistence
+// Evidence & Statutory Certification Repository with metadata, Govt Code, and Redis persistence
 import { redis } from "../../_lib/redis.js";
+import { getAuthenticatedUser } from "../../_lib/auth.js";
 import { v4 as uuid } from "uuid";
 
-async function getUser(req) {
-  const cookie = req.headers.cookie || "";
-  const match = cookie.match(/govenics_session=([^;]+)/);
-  if (!match) return null;
-  try {
-    const sess = await redis.get(`govenics:session:${match[1]}`);
-    if (!sess) return null;
-    return typeof sess === "string" ? JSON.parse(sess) : sess;
-  } catch { return null; }
-}
-
 export async function handleEvidenceRepoManager(req, res) {
-  const user = await getUser(req);
+  const user = await getAuthenticatedUser(req);
   if (!user) return res.status(401).json({ success: false, error: "Unauthorized" });
 
   const companyId = user.companyId || user.userId;
@@ -45,10 +35,16 @@ export async function handleEvidenceRepoManager(req, res) {
       const item = {
         evidenceId,
         companyId,
-        title: body.title || "Untitled Evidence",
+        title: body.title || "Untitled Certificate / Evidence",
+        certificationCategory: body.certificationCategory || "Central & State Government registrations, licences and certificates",
+        govtCode: body.govtCode || "GOV-CMP-001",
+        registrationNumber: body.registrationNumber || "",
+        issuingAuthority: body.issuingAuthority || "",
+        linkedRuleId: body.linkedRuleId || "",
         fileName: body.fileName || "document.pdf",
         fileType: body.fileType || "PDF",
         fileSize: body.fileSize || "—",
+        fileDataUrl: body.fileDataUrl || "",
         regulation: body.regulation || "",
         department: body.department || "",
         assessmentId: body.assessmentId || null,
@@ -95,4 +91,3 @@ export async function handleEvidenceRepoManager(req, res) {
 
   return res.status(405).json({ success: false, error: "Method not allowed" });
 }
-

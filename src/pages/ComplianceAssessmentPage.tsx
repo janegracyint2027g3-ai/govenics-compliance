@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout/Layout";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { IcpChecklistGeneratorPanel } from "@/components/compliance/IcpChecklistGeneratorPanel";
 import { ComplianceEnquirySection } from "@/components/compliance/ComplianceEnquirySection";
+import { getComplianceGovtCode } from "@/utils/complianceCodes";
 import {
   Sparkles,
   Search,
@@ -462,6 +463,9 @@ export default function ComplianceAssessmentPage() {
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
+                          <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200">
+                            {getComplianceGovtCode(item)}
+                          </span>
                           <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
                             item.priority === "Critical"
                               ? "bg-rose-100 text-rose-800 border border-rose-300"
