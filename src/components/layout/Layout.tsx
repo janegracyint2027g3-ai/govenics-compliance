@@ -33,6 +33,8 @@ import {
   AlertOctagon,
   Cpu,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Search,
   Sparkles,
 } from "lucide-react";
@@ -46,53 +48,93 @@ interface LayoutProps {
 const PUBLIC_SITE_URL =
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app";
 
-const PRIMARY_ITEMS = [
-  { to: "/grc/overview", label: "Compliance Overview", icon: ShieldCheck },
-  { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
-  { to: "/grc/regulatory-monitoring", label: "Regulatory Intelligence", icon: Radar },
-  { to: "/grc/schedules", label: "Compliance Calendar", icon: CalendarClock },
-  { to: "/grc/risk-register", label: "Compliance Risk Register", icon: ShieldAlert },
-  { to: "/grc/assessments", label: "Audit & Assurance", icon: ClipboardCheck },
-  { to: "/grc/reports", label: "Compliance Reports", icon: BarChart3 },
-];
+interface NavGroup {
+  id: string;
+  label: string;
+  items: Array<{ to: string; label: string; icon: any }>;
+}
 
-const HLS_CORE_ITEMS = [
-  { to: "/grc/hsl-core", label: "HLS Overview", icon: Cpu },
-  { to: "/grc/hsl-core/clause-04", label: "Clause 04 – Context", icon: Building2 },
-  { to: "/grc/hsl-core/clause-05", label: "Clause 05 – Leadership", icon: Briefcase },
-  { to: "/grc/hsl-core/clause-06", label: "Clause 06 – Planning", icon: ShieldAlert },
-  { to: "/grc/hsl-core/clause-07", label: "Clause 07 – Support", icon: FolderLock },
-  { to: "/grc/hsl-core/clause-08", label: "Clause 08 – Operation", icon: CheckSquare },
-  { to: "/grc/hsl-core/clause-09", label: "Clause 09 – Performance", icon: BarChart3 },
-  { to: "/grc/hsl-core/clause-10", label: "Clause 10 – Improvement", icon: Wrench },
-  { to: "/grc/hsl-core/documents", label: "HLS Document Repository", icon: FileSearch },
-  { to: "/grc/hsl-core/audits", label: "HLS Audit Management", icon: ClipboardCheck },
-  { to: "/grc/hsl-core/reports", label: "HLS Compliance Reports", icon: History },
-];
-
-const COMPLIANCE_MANAGEMENT_ITEMS = [
-  { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
-  { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
-  { to: "/grc/periodicity", label: "Periodicity Overview", icon: CalendarClock },
-  { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
-  { to: "/grc/notices", label: "Compliance Notices", icon: BellRing },
-  { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
-  { to: "/grc/gap-analysis", label: "Gap Analysis", icon: GitCompare },
-  { to: "/grc/remediation", label: "Remediation & CAPA", icon: Wrench },
-  { to: "/grc/evidence", label: "Certifications Repository", icon: FolderLock },
-  { to: "/grc/version-intelligence", label: "Version Intelligence", icon: History },
-  { to: "/grc/automation-monitoring", label: "Automation Monitor", icon: Activity },
-  { to: "/grc/department-scorecards", label: "Department Scorecards", icon: Building2 },
-  { to: "/grc/company-scorecards", label: "Company Scorecards", icon: Briefcase },
-  { to: "/grc/audit-trail", label: "Audit Trail", icon: FileSearch },
-  { to: "/grc/enquiries", label: "Expert Assistance", icon: MessageSquarePlus },
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "command",
+    label: "Command & Overview",
+    items: [
+      { to: "/grc/overview", label: "Compliance Overview", icon: ShieldCheck },
+      { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
+      { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
+      { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
+    ],
+  },
+  {
+    id: "monitoring",
+    label: "Schedules & Monitoring",
+    items: [
+      { to: "/grc/periodicity", label: "Periodicity Overview", icon: CalendarClock },
+      { to: "/grc/schedules", label: "Compliance Calendar", icon: Clock },
+      { to: "/grc/notices", label: "Compliance Notices", icon: BellRing },
+      { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
+    ],
+  },
+  {
+    id: "risk-vault",
+    label: "Risk, Audit & Vault",
+    items: [
+      { to: "/grc/assessments", label: "Audit & Assurance", icon: ClipboardCheck },
+      { to: "/grc/gap-analysis", label: "Gap Analysis", icon: GitCompare },
+      { to: "/grc/risk-register", label: "Risk Register", icon: ShieldAlert },
+      { to: "/grc/remediation", label: "Remediation & CAPA", icon: Wrench },
+      { to: "/grc/evidence", label: "Certifications Repository", icon: FolderLock },
+    ],
+  },
+  {
+    id: "intelligence",
+    label: "Intelligence & Reports",
+    items: [
+      { to: "/grc/regulatory-monitoring", label: "Regulatory Intelligence", icon: Radar },
+      { to: "/grc/version-intelligence", label: "Version Intelligence", icon: History },
+      { to: "/grc/automation-monitoring", label: "Automation Monitor", icon: Activity },
+      { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
+      { to: "/grc/department-scorecards", label: "Department Scorecards", icon: Building2 },
+      { to: "/grc/company-scorecards", label: "Company Scorecards", icon: Briefcase },
+      { to: "/grc/reports", label: "Compliance Reports", icon: BarChart3 },
+      { to: "/grc/audit-trail", label: "Audit Trail", icon: FileSearch },
+    ],
+  },
+  {
+    id: "hls",
+    label: "HLS Core (ISO Framework)",
+    items: [
+      { to: "/grc/hsl-core", label: "HLS Overview", icon: Cpu },
+      { to: "/grc/hsl-core/clause-04", label: "Clause 04 – Context", icon: Building2 },
+      { to: "/grc/hsl-core/clause-05", label: "Clause 05 – Leadership", icon: Briefcase },
+      { to: "/grc/hsl-core/clause-06", label: "Clause 06 – Planning", icon: ShieldAlert },
+      { to: "/grc/hsl-core/clause-07", label: "Clause 07 – Support", icon: FolderLock },
+      { to: "/grc/hsl-core/clause-08", label: "Clause 08 – Operation", icon: CheckSquare },
+      { to: "/grc/hsl-core/clause-09", label: "Clause 09 – Performance", icon: BarChart3 },
+      { to: "/grc/hsl-core/clause-10", label: "Clause 10 – Improvement", icon: Wrench },
+      { to: "/grc/hsl-core/documents", label: "HLS Document Repository", icon: FileSearch },
+      { to: "/grc/hsl-core/audits", label: "HLS Audit Management", icon: ClipboardCheck },
+      { to: "/grc/hsl-core/reports", label: "HLS Compliance Reports", icon: History },
+    ],
+  },
+  {
+    id: "support",
+    label: "Support & Knowledge",
+    items: [
+      { to: "/grc/enquiries", label: "Expert Assistance", icon: MessageSquarePlus },
+      { to: "/sgrc/e-library", label: "My e-Library Portal", icon: BookOpen },
+    ],
+  },
 ];
 
 const ALL_NAV_ITEMS = [
-  ...PRIMARY_ITEMS.map((i) => ({ ...i, group: "Executive Workspaces" })),
-  ...HLS_CORE_ITEMS.map((i) => ({ ...i, group: "HLS Core (ISO)" })),
-  ...COMPLIANCE_MANAGEMENT_ITEMS.map((i) => ({ ...i, group: "Compliance Operations" })),
-  { to: "/sgrc/e-library", label: "My e-Library Portal", icon: BookOpen, group: "Knowledge" },
+  ...NAV_GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g.label }))),
+  ...OFFICER_AND_DOMAIN_TABS.map((t) => ({
+    to: t.to,
+    label: t.label,
+    icon: t.icon,
+    group: t.kind === "officer" ? "Executive Officers" : "Compliance Domains",
+  })),
 ];
 
 export function Layout({ children, hideHeaderFooter = false, noPadding = false }: LayoutProps) {
@@ -100,26 +142,40 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("gov_compliance_sidebar_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [navFilter, setNavFilter] = useState("");
 
   // Quick module switcher state
   const [quickOpen, setQuickOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState("");
   const quickRef = useRef<HTMLDivElement>(null);
 
-  // Collapsible sidebar groups (auto-open active group)
-  const isInHls = location.pathname.startsWith("/grc/hsl-core");
-  const isInOps = COMPLIANCE_MANAGEMENT_ITEMS.some((i) => i.to === location.pathname);
+  const activeGroupId = useMemo(() => {
+    if (location.pathname.startsWith("/grc/periodicity")) return "monitoring";
+    if (location.pathname.startsWith("/grc/hsl-core")) return "hls";
+    const found = NAV_GROUPS.find((g) => g.items.some((i) => i.to === location.pathname));
+    return found?.id || "command";
+  }, [location.pathname]);
 
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    primary: true,
-    hls: isInHls,
-    ops: isInOps || !isInHls,
-  });
+  // Keep only Command & Overview + active group open by default so sidebar stays short and clean
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+    command: true,
+    monitoring: activeGroupId === "monitoring",
+    "risk-vault": activeGroupId === "risk-vault",
+    intelligence: activeGroupId === "intelligence",
+    hls: activeGroupId === "hls",
+    support: activeGroupId === "support",
+  }));
 
   useEffect(() => {
-    if (isInHls) setOpenGroups((g) => ({ ...g, hls: true }));
-    if (isInOps) setOpenGroups((g) => ({ ...g, ops: true }));
-  }, [isInHls, isInOps]);
+    setOpenGroups((prev) => ({ ...prev, [activeGroupId]: true }));
+  }, [activeGroupId]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -143,7 +199,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
     if (location.pathname.startsWith("/grc/periodicity")) {
       return {
         label: "Periodicity Overview",
-        group: "Compliance Operations",
+        group: "Schedules & Monitoring",
         icon: CalendarClock,
       };
     }
@@ -158,10 +214,10 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
 
   const filteredQuickItems = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
-    if (!q) return ALL_NAV_ITEMS.slice(0, 10);
+    if (!q) return ALL_NAV_ITEMS.slice(0, 12);
     return ALL_NAV_ITEMS.filter(
       (i) => i.label.toLowerCase().includes(q) || i.group.toLowerCase().includes(q)
-    ).slice(0, 12);
+    ).slice(0, 14);
   }, [quickQuery]);
 
   if (hideHeaderFooter) {
@@ -180,182 +236,232 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
     setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const renderNavLink = (item: { to: string; label: string; icon: any }) => {
+  const toggleCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("gov_compliance_sidebar_collapsed", next ? "1" : "0");
+      } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const renderNavLink = (item: { to: string; label: string; icon: any }, compact = false) => {
     const Icon = item.icon;
     const active = location.pathname === item.to;
     return (
       <Link
         key={item.to}
         to={item.to}
+        title={compact ? item.label : undefined}
         onClick={() => setSidebarOpen(false)}
-        className={`group relative flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12px] font-medium transition-all duration-150 ${
+        className={`group relative flex items-center ${
+          compact ? "justify-center px-2 py-2.5" : "gap-2.5 px-3 py-1.5"
+        } rounded-xl text-[12px] font-medium transition-all duration-150 ${
           active
-            ? "bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-semibold shadow-[0_6px_18px_-4px_rgba(37,99,235,0.55)]"
-            : "text-slate-300/90 hover:bg-white/[0.07] hover:text-white"
+            ? "bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-semibold shadow-[0_6px_16px_-4px_rgba(37,99,235,0.55)]"
+            : "text-slate-300/90 hover:bg-white/[0.08] hover:text-white"
         }`}
       >
         <Icon
           className={`w-4 h-4 shrink-0 transition-colors ${
-            active ? "text-white" : "text-blue-400/80 group-hover:text-blue-300"
+            active ? "text-white" : "text-blue-300/85 group-hover:text-blue-200"
           }`}
         />
-        <span className="truncate">{item.label}</span>
-        {active && (
-          <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90 shadow-sm shrink-0" />
+        {!compact && <span className="truncate">{item.label}</span>}
+        {!compact && active && (
+          <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90 shrink-0" />
         )}
       </Link>
     );
   };
 
-  const sidebarContent = (
-    <div className="grc-sidebar flex flex-col h-full text-white">
-      {/* Brand Header */}
-      <div className="px-4 py-4 border-b border-white/10 flex items-center justify-between">
-        <Link to="/grc/overview" className="flex items-center gap-3 group">
-          <div className="w-9 h-9 rounded-xl bg-white/95 p-1.5 shadow-md ring-1 ring-white/20 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-            <img src="/logo.png" alt="GOVENICS GRC" className="h-full w-auto object-contain" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-sm font-extrabold tracking-tight text-white font-heading">
-                GOVENICS
-              </span>
-              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-blue-500/25 text-blue-200 border border-blue-400/30">
-                GRC
-              </span>
-            </div>
-            <div className="text-[10px] font-medium tracking-wide text-slate-400">
-              Compliance Intelligence
-            </div>
-          </div>
-        </Link>
-        <button
-          onClick={() => setSidebarOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
-          aria-label="Close sidebar"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+  const sidebarContent = (isMobile = false) => {
+    const isCollapsed = !isMobile && sidebarCollapsed;
+    const q = navFilter.trim().toLowerCase();
 
-      {/* Active GRC Session Card */}
-      {user && (
-        <div className="mx-3 mt-3 p-3 rounded-xl bg-white/[0.06] border border-white/10 backdrop-blur-sm">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-blue-300">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Active Session
-            </span>
-            {remainingMinutes !== null && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-blue-500/20 text-blue-100 border border-blue-400/25 tabular-nums">
-                <Clock className="w-2.5 h-2.5" />
-                {remainingMinutes}m
-              </span>
+    return (
+      <div className="grc-sidebar flex flex-col h-full text-white">
+        {/* Brand Header */}
+        <div className="px-3.5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
+          <Link to="/grc/overview" className="flex items-center gap-2.5 min-w-0 group">
+            <div className="w-8 h-8 rounded-xl bg-white/95 p-1 shadow-md ring-1 ring-white/20 flex items-center justify-center shrink-0">
+              <img src="/logo.png" alt="GOVENICS GRC" className="h-full w-auto object-contain" />
+            </div>
+            {!isCollapsed && (
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-extrabold tracking-tight text-white font-heading">
+                    GOVENICS
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-blue-500/25 text-blue-200 border border-blue-400/30">
+                    GRC
+                  </span>
+                </div>
+                <div className="text-[10px] font-medium tracking-wide text-slate-400 truncate">
+                  Compliance Portal
+                </div>
+              </div>
             )}
-          </div>
-          <div className="mt-1.5 text-xs font-bold text-white truncate">{user.fullName}</div>
-          <div className="text-[11px] text-slate-300 truncate">
-            {company?.companyName || user.companyName || "Enterprise Workspace"}
-          </div>
-          <div className="text-[10px] text-slate-400 truncate mt-0.5">{user.email}</div>
-        </div>
-      )}
-
-      {/* Navigation */}
-      <nav className="grc-sidebar-scroll flex-1 overflow-y-auto px-3 py-3 space-y-3">
-        {/* Executive Workspaces */}
-        <div>
-          <button
-            type="button"
-            onClick={() => toggleGroup("primary")}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-slate-200 transition-colors"
-          >
-            <span>Executive Workspaces</span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                openGroups.primary ? "rotate-0" : "-rotate-90"
-              }`}
-            />
-          </button>
-          {openGroups.primary && (
-            <div className="mt-1 space-y-0.5">{PRIMARY_ITEMS.map(renderNavLink)}</div>
+          </Link>
+          {isMobile ? (
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
+              aria-label="Close sidebar"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              onClick={toggleCollapse}
+              className="p-1.5 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white transition-colors shrink-0"
+              title={isCollapsed ? "Expand menu" : "Collapse menu"}
+              aria-label="Toggle sidebar width"
+            >
+              {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+            </button>
           )}
         </div>
 
-        {/* HLS Core */}
-        <div className="pt-1 border-t border-white/[0.06]">
-          <button
-            type="button"
-            onClick={() => toggleGroup("hls")}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-slate-200 transition-colors"
-          >
-            <span>HLS Core (ISO Framework)</span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                openGroups.hls ? "rotate-0" : "-rotate-90"
-              }`}
-            />
-          </button>
-          {openGroups.hls && (
-            <div className="mt-1 space-y-0.5">{HLS_CORE_ITEMS.map(renderNavLink)}</div>
-          )}
-        </div>
+        {/* Compact Active Session Pill + Filter */}
+        {!isCollapsed && (
+          <div className="px-3 pt-3 space-y-2.5">
+            {user && (
+              <div className="px-3 py-2.5 rounded-xl bg-white/[0.06] border border-white/10">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-blue-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    Active Session
+                  </span>
+                  {remainingMinutes !== null && (
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-100 border border-blue-400/25 tabular-nums">
+                      <Clock className="w-2.5 h-2.5" />
+                      {remainingMinutes}m
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-xs font-bold text-white truncate">{user.fullName}</div>
+                <div className="text-[11px] text-slate-300 truncate">
+                  {company?.companyName || user.companyName || "Enterprise Workspace"}
+                </div>
+              </div>
+            )}
 
-        {/* Compliance Management */}
-        <div className="pt-1 border-t border-white/[0.06]">
-          <button
-            type="button"
-            onClick={() => toggleGroup("ops")}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 hover:text-slate-200 transition-colors"
-          >
-            <span>Compliance Operations</span>
-            <ChevronDown
-              className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                openGroups.ops ? "rotate-0" : "-rotate-90"
-              }`}
-            />
-          </button>
-          {openGroups.ops && (
-            <div className="mt-1 space-y-0.5">{COMPLIANCE_MANAGEMENT_ITEMS.map(renderNavLink)}</div>
-          )}
-        </div>
-
-        {/* Knowledge & Resources */}
-        <div className="pt-2 border-t border-white/[0.08] space-y-0.5">
-          <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Knowledge &amp; Portal
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+              <input
+                type="text"
+                value={navFilter}
+                onChange={(e) => setNavFilter(e.target.value)}
+                placeholder="Filter menu..."
+                className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-white/[0.07] border border-white/10 text-[11px] text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-400/60"
+              />
+              {navFilter && (
+                <button
+                  type="button"
+                  onClick={() => setNavFilter("")}
+                  className="absolute right-2 top-1.5 text-slate-400 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
-          {renderNavLink({ to: "/sgrc/e-library", label: "My e-Library Portal", icon: BookOpen })}
-          <a
-            href={PUBLIC_SITE_URL}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12px] font-medium text-slate-300/90 hover:bg-white/[0.07] hover:text-white transition-colors"
-          >
-            <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
-            <span>Back to Govenics Site</span>
-          </a>
-        </div>
-      </nav>
+        )}
 
-      {/* Logout Footer */}
-      <div className="p-3 border-t border-white/10">
-        <button
-          onClick={handleLogout}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 transition-all"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Log Out</span>
-        </button>
+        {/* Grouped Accordion Navigation */}
+        <nav className="grc-sidebar-scroll flex-1 overflow-y-auto px-2.5 py-3 space-y-2">
+          {NAV_GROUPS.map((group) => {
+            const visibleItems = q
+              ? group.items.filter((i) => i.label.toLowerCase().includes(q))
+              : group.items;
+            if (visibleItems.length === 0) return null;
+
+            const isOpen = q ? true : openGroups[group.id] ?? false;
+            const hasActive = group.items.some((i) => i.to === location.pathname);
+
+            if (isCollapsed) {
+              return (
+                <div key={group.id} className="space-y-1 pb-2 border-b border-white/[0.06] last:border-b-0">
+                  {visibleItems.slice(0, 4).map((item) => renderNavLink(item, true))}
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={group.id}
+                className={`rounded-xl border transition-colors ${
+                  hasActive
+                    ? "bg-white/[0.04] border-white/15"
+                    : "bg-transparent border-transparent"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(group.id)}
+                  className="w-full flex items-center justify-between px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-slate-300 hover:text-white transition-colors"
+                >
+                  <span className="truncate">{group.label}</span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-full bg-white/10 text-[9px] text-blue-200 tabular-nums">
+                      {visibleItems.length}
+                    </span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                        isOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </span>
+                </button>
+
+                {isOpen && (
+                  <div className="px-1.5 pb-2 space-y-0.5">
+                    {visibleItems.map((item) => renderNavLink(item, false))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {!isCollapsed && !q && (
+            <a
+              href={PUBLIC_SITE_URL}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[12px] font-medium text-slate-300/90 hover:bg-white/[0.07] hover:text-white transition-colors"
+            >
+              <ExternalLink className="w-4 h-4 text-slate-400 shrink-0" />
+              <span>Back to Govenics Site</span>
+            </a>
+          )}
+        </nav>
+
+        {/* Logout Footer */}
+        <div className="p-2.5 border-t border-white/10">
+          <button
+            onClick={handleLogout}
+            title={isCollapsed ? "Log Out" : undefined}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-rose-200 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/25 transition-all"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!isCollapsed && <span>Log Out</span>}
+          </button>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const CurrentIcon = currentModule.icon;
 
   return (
     <div className="min-h-screen bg-[#F3F6FB] text-[#0C1B3A] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-[268px] shrink-0 sticky top-0 h-screen z-40">
-        {sidebarContent}
+      <aside
+        className={`hidden lg:block shrink-0 sticky top-0 h-screen z-40 transition-all duration-200 ${
+          sidebarCollapsed ? "w-[74px]" : "w-[264px]"
+        }`}
+      >
+        {sidebarContent(false)}
       </aside>
 
       {/* Mobile Drawer */}
@@ -366,7 +472,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
             onClick={() => setSidebarOpen(false)}
           />
           <aside className="relative w-72 max-w-[85vw] h-full z-10 shadow-2xl">
-            {sidebarContent}
+            {sidebarContent(true)}
           </aside>
         </div>
       )}
@@ -443,7 +549,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
                       const active = location.pathname === item.to;
                       return (
                         <button
-                          key={`${item.group}-${item.to}`}
+                          key={`${item.group}-${item.to}-${item.label}`}
                           type="button"
                           onClick={() => {
                             navigate(item.to);
