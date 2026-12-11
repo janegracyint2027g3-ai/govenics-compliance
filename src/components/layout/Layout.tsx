@@ -2,6 +2,10 @@ import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
+  ComplianceOfficerAndDomainBar,
+  OFFICER_AND_DOMAIN_TABS,
+} from "@/components/compliance/ComplianceOfficerAndDomainBar";
+import {
   LayoutDashboard,
   CheckSquare,
   ShieldCheck,
@@ -27,7 +31,6 @@ import {
   CalendarClock,
   BellRing,
   AlertOctagon,
-  Landmark,
   Cpu,
   ChevronDown,
   Search,
@@ -45,8 +48,6 @@ const PUBLIC_SITE_URL =
 
 const PRIMARY_ITEMS = [
   { to: "/grc/overview", label: "Compliance Overview", icon: ShieldCheck },
-  { to: "/grc/cco", label: "Chief Compliance Officer", icon: Briefcase },
-  { to: "/grc/fco", label: "Financial Compliance Officer", icon: Landmark },
   { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
   { to: "/grc/regulatory-monitoring", label: "Regulatory Intelligence", icon: Radar },
   { to: "/grc/schedules", label: "Compliance Calendar", icon: CalendarClock },
@@ -132,6 +133,14 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
   }, []);
 
   const currentModule = useMemo(() => {
+    const officerOrDomain = OFFICER_AND_DOMAIN_TABS.find((t) => t.to === location.pathname);
+    if (officerOrDomain) {
+      return {
+        label: officerOrDomain.label,
+        group: officerOrDomain.kind === "officer" ? "Executive Officer Workspace" : "Compliance Domain",
+        icon: officerOrDomain.icon,
+      };
+    }
     if (location.pathname.startsWith("/grc/periodicity")) {
       return {
         label: "Periodicity Overview",
@@ -492,6 +501,8 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
             </button>
           </div>
         </header>
+
+        <ComplianceOfficerAndDomainBar />
 
         <main
           className={`grc-main flex-1 ${noPadding ? "" : "p-4 sm:p-6 lg:p-7"} max-w-[1460px] w-full mx-auto`}

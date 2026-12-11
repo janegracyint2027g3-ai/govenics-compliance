@@ -30,6 +30,7 @@ import IndustryClassificationPage from "@/pages/grc/IndustryClassificationPage";
 import HslCorePage from "@/pages/grc/HslCorePage";
 import HslClausePage from "@/pages/grc/HslClausePage";
 import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
+import DomainCompliancePage from "@/pages/grc/DomainCompliancePage";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -231,6 +232,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <FcoWorkspacePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/domain/:domainKey"
+            element={
+              <ProtectedRoute>
+                <DomainCompliancePage />
               </ProtectedRoute>
             }
           />
