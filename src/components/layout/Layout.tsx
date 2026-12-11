@@ -54,7 +54,6 @@ const PRIMARY_ITEMS = [
   { to: "/grc/risk-register", label: "Compliance Risk Register", icon: ShieldAlert },
   { to: "/grc/assessments", label: "Audit & Assurance", icon: ClipboardCheck },
   { to: "/grc/reports", label: "Compliance Reports", icon: BarChart3 },
-  { to: "/grc/hsl-core", label: "HSL Core", icon: Cpu },
 ];
 
 const HLS_CORE_ITEMS = [
