@@ -79,7 +79,7 @@ const COMPLIANCE_MANAGEMENT_ITEMS = [
   { to: "/grc/penalties", label: "Penalty Monitor", icon: AlertOctagon },
   { to: "/grc/gap-analysis", label: "Gap Analysis", icon: GitCompare },
   { to: "/grc/remediation", label: "Remediation & CAPA", icon: Wrench },
-  { to: "/grc/evidence", label: "Evidence Repository", icon: FolderLock },
+  { to: "/grc/evidence", label: "Certifications Repository", icon: FolderLock },
   { to: "/grc/version-intelligence", label: "Version Intelligence", icon: History },
   { to: "/grc/automation-monitoring", label: "Automation Monitor", icon: Activity },
   { to: "/grc/department-scorecards", label: "Department Scorecards", icon: Building2 },

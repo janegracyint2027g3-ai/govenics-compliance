@@ -90,7 +90,7 @@ export default function EvidenceRepositoryPage() {
   });
 
   useEffect(() => {
-    document.title = "Statutory Certifications & Evidence Repository | GOVENICS GRC";
+    document.title = "Certifications Repository | GOVENICS GRC";
   }, []);
 
   const fetchItems = async () => {
@@ -254,7 +254,7 @@ export default function EvidenceRepositoryPage() {
               <span>Statutory Certification &amp; Govt Code Vault · {company?.companyName || "Enterprise"}</span>
             </div>
             <h1 className="text-2xl font-extrabold font-heading mt-1">
-              Evidence &amp; Certification Repository
+              Certifications Repository
             </h1>
             <p className="text-xs text-blue-100 mt-1 max-w-2xl">
               Upload, code (Govt Code / Compliance Code), and verify PAN, GST, Udyam, MCA, FSSAI, Central/State licences, Financial, Insurance, and Participating Issuer documents.

@@ -302,7 +302,7 @@ export const ComplianceOperationsCentre: React.FC<ComplianceOperationsCentreProp
 
             {data.evidence.length === 0 ? (
               <div className="p-6 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
-                No evidence documents uploaded yet. Use the Evidence Repository to upload and link compliance artifacts.
+                No certification or evidence documents uploaded yet. Use the Certifications Repository to upload and link compliance artifacts.
               </div>
             ) : (
               <div className="space-y-2">
