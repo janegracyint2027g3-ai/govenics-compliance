@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
+import { useAuth } from "@/context/AuthContext";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { StatusBadge } from "@/components/grc/StatusBadge";
 import { KpiCard } from "@/components/grc/KpiCard";
@@ -15,6 +16,7 @@ import {
   ArrowRight,
   ExternalLink,
   Upload,
+  Send,
 } from "lucide-react";
 
 interface DomainMeta {
@@ -94,12 +96,15 @@ const DOMAIN_META: Record<string, DomainMeta> = {
 
 export default function DomainCompliancePage() {
   const { domainKey = "labour" } = useParams<{ domainKey: string }>();
+  const { company, user } = useAuth();
   const meta = DOMAIN_META[domainKey] || DOMAIN_META.labour;
 
   const [items, setItems] = useState<any[]>([]);
   const [hasSavedChecklist, setHasSavedChecklist] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [jiraSyncing, setJiraSyncing] = useState(false);
+  const [jiraFeedback, setJiraFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     document.title = `${meta.title} | GOVENICS GRC`;
@@ -123,10 +128,61 @@ export default function DomainCompliancePage() {
           setItems([]);
         }
       }
-    } finally {
+      } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleActivateJira = async () => {
+    if (!domainItems.length) {
+      setJiraFeedback({ ok: false, text: "No applicable obligations in this domain to sync to Jira." });
+      return;
+    }
+    setJiraSyncing(true);
+    setJiraFeedback(null);
+    try {
+      const period = new Date().toISOString().slice(0, 7);
+      const res = await fetch("/api/compliance/jira-automation", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "activate_category",
+          companyId: company?.companyId || "ORG-DEFAULT",
+          companyName: company?.companyName || "Organisation",
+          category: domainKey === "tax" ? "Finance" : meta.title,
+          assigneeEmail: user?.email,
+          obligations: domainItems.map((it) => ({
+            obligationId: it.ruleId || it.id || it.title,
+            complianceName: it.title,
+            statutoryReference: it.legislation || it.act || meta.title,
+            compliancePeriod: it.frequency?.toLowerCase().includes("annual") ? String(new Date().getFullYear()) : period,
+            periodicity: it.frequency || "Monthly",
+            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(it.deadline || "") ? it.deadline : undefined,
+            jurisdiction: company?.state ? `${company.state}, India` : "India",
+            authority: it.authority || "Regulatory Authority",
+            requiredDocuments: Array.isArray(it.evidenceRequired) ? it.evidenceRequired.join(", ") : it.evidenceRequired || "",
+            penaltyDetails: it.penaltyExposure || "",
+            priority: it.priority || "Medium",
+            riskLevel: it.priority === "Critical" ? "Critical" : it.priority === "High" ? "High" : "Medium",
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setJiraFeedback({
+          ok: true,
+          text: `Jira Project GV synced: Parent ${json.parentJiraKey}, ${json.createdCount} subtasks created, ${json.skippedDuplicatesCount} duplicates skipped.`,
+        });
+      } else {
+        setJiraFeedback({ ok: false, text: json.error || "Jira sync failed." });
+      }
+    } catch (err: any) {
+      setJiraFeedback({ ok: false, text: err?.message || "Jira sync failed." });
+    } finally {
+      setJiraSyncing(false);
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -184,6 +240,14 @@ export default function DomainCompliancePage() {
           </div>
           <div className="flex flex-wrap gap-2 self-start sm:self-auto">
             <button
+              onClick={handleActivateJira}
+              disabled={jiraSyncing || loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-60"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{jiraSyncing ? "Syncing Jira..." : "Activate & Sync to Jira (GV)"}</span>
+            </button>
+            <button
               onClick={loadData}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold"
@@ -200,6 +264,11 @@ export default function DomainCompliancePage() {
             </Link>
           </div>
         </div>
+        {jiraFeedback && (
+          <div className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${jiraFeedback.ok ? "bg-emerald-50 border-emerald-200 text-emerald-800" : "bg-rose-50 border-rose-200 text-rose-800"}`}>
+            {jiraFeedback.text}
+          </div>
+        )}
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

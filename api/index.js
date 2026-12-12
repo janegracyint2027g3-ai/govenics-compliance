@@ -27,6 +27,7 @@ import complianceDocumentIntelligence from './_handlers/compliance/document-inte
 import compliancePolicies from './_handlers/compliance/policies.js';
 import complianceActions from './_handlers/compliance/actions.js';
 import compliancePeriodicity from './_handlers/compliance/periodicity.js';
+import complianceJiraAutomation from './_handlers/compliance/jira-automation.js';
 
 import knowledgeOrchestrate from './_handlers/knowledge/orchestrate.js';
 import knowledgeDocuments from './_handlers/knowledge/documents.js';
@@ -122,6 +123,7 @@ const exactRoutes = {
   '/api/compliance/policies': compliancePolicies,
   '/api/compliance/actions': complianceActions,
   '/api/compliance/periodicity': compliancePeriodicity,
+  '/api/compliance/jira-automation': complianceJiraAutomation,
 
   '/api/knowledge/orchestrate': knowledgeOrchestrate,
   '/api/knowledge/documents': knowledgeDocuments,
