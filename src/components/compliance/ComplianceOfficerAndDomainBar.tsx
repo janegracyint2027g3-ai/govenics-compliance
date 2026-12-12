@@ -2,7 +2,6 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  Briefcase,
   Landmark,
   Users,
   Factory,
@@ -14,8 +13,7 @@ import {
 } from "lucide-react";
 
 export const OFFICER_AND_DOMAIN_TABS = [
-  { to: "/grc/cco", label: "Chief Compliance Officer", icon: Briefcase, kind: "officer" },
-  { to: "/grc/fco", label: "Financial Compliance Officer", icon: Landmark, kind: "officer" },
+  { to: "/grc/fco", label: "Finance", icon: Landmark, kind: "officer" },
   { to: "/grc/domain/labour", label: "Labour", icon: Users, kind: "domain" },
   { to: "/grc/domain/factory", label: "Factory & Industrial", icon: Factory, kind: "domain" },
   { to: "/grc/domain/environmental", label: "Environmental & EHS", icon: Leaf, kind: "domain" },
@@ -34,7 +32,7 @@ export const ComplianceOfficerAndDomainBar: React.FC = () => {
         {OFFICER_AND_DOMAIN_TABS.map((tab, idx) => {
           const Icon = tab.icon;
           const active = location.pathname === tab.to;
-          const showDivider = idx === 2;
+          const showDivider = idx === 1;
           return (
             <React.Fragment key={tab.to}>
               {showDivider && <span className="h-5 w-px bg-slate-200 mx-1 shrink-0" />}
