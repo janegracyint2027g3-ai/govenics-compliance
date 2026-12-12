@@ -16,10 +16,10 @@ import {
 export const OFFICER_AND_DOMAIN_TABS = [
   { to: "/grc/cco", label: "Chief Compliance Officer", icon: Briefcase, kind: "officer" },
   { to: "/grc/fco", label: "Financial Compliance Officer", icon: Landmark, kind: "officer" },
-  { to: "/grc/domain/labour", label: "Labour Compliance", icon: Users, kind: "domain" },
+  { to: "/grc/domain/labour", label: "Labour", icon: Users, kind: "domain" },
   { to: "/grc/domain/factory", label: "Factory & Industrial", icon: Factory, kind: "domain" },
   { to: "/grc/domain/environmental", label: "Environmental & EHS", icon: Leaf, kind: "domain" },
-  { to: "/grc/domain/tax", label: "Tax & GST Compliance", icon: Receipt, kind: "domain" },
+  { to: "/grc/domain/tax", label: "Tax & GST", icon: Receipt, kind: "domain" },
   { to: "/grc/domain/corporate", label: "Corporate & MCA", icon: Building2, kind: "domain" },
   { to: "/grc/domain/cyber", label: "Cyber & Data Privacy", icon: ShieldCheck, kind: "domain" },
   { to: "/grc/domain/licensing", label: "Licensing & Regulatory", icon: Award, kind: "domain" },
