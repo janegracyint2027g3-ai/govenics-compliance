@@ -10,6 +10,8 @@ import {
   Building2,
   ShieldCheck,
   Award,
+  Globe,
+  BadgeCheck,
 } from "lucide-react";
 
 export const OFFICER_AND_DOMAIN_TABS = [
@@ -21,6 +23,8 @@ export const OFFICER_AND_DOMAIN_TABS = [
   { to: "/grc/domain/corporate", label: "Corporate & MCA", icon: Building2, kind: "domain" },
   { to: "/grc/domain/cyber", label: "Cyber & Data Privacy", icon: ShieldCheck, kind: "domain" },
   { to: "/grc/domain/licensing", label: "Licensing & Regulatory", icon: Award, kind: "domain" },
+  { to: "/grc/domain/trade", label: "Trade & Supply Chain", icon: Globe, kind: "domain" },
+  { to: "/grc/domain/quality", label: "Quality & IP", icon: BadgeCheck, kind: "domain" },
 ];
 
 export const ComplianceOfficerAndDomainBar: React.FC = () => {

@@ -92,6 +92,24 @@ const DOMAIN_META: Record<string, DomainMeta> = {
     ],
     keywords: /licen|fssai|bis|municipal|trade|import|export|iec|dgft|sector|regulatory|rbi|sebi/i,
   },
+  trade: {
+    title: "Trade, Customs & Supply Chain Compliance",
+    subtitle: "DGFT / IEC Import-Export Regulations, Customs Act, Cross-Border Trade & Supply Chain Due Diligence",
+    matchCategories: [
+      "Import, Export & International Trade Compliance",
+      "Supply Chain Compliance",
+    ],
+    keywords: /trade|import|export|customs|dgft|iec|supply chain|fema|shipping|port/i,
+  },
+  quality: {
+    title: "Product Quality, Standards & IP Compliance",
+    subtitle: "BIS / ISI Standards, ISO Quality Management, Legal Metrology, Trademarks, Patents & Copyrights",
+    matchCategories: [
+      "Product Quality & Standards Compliance",
+      "Intellectual Property Compliance",
+    ],
+    keywords: /quality|bis|isi|iso 9001|metrology|standard|intellectual|patent|trademark|copyright|ipr/i,
+  },
 };
 
 export default function DomainCompliancePage() {
