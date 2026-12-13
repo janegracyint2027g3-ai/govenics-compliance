@@ -2,7 +2,7 @@
 // Proxies Compliance Schedule & Jira Task Creation Engine calls through Supabase Edge Function
 
 import { setCorsHeaders, handleOptions, errorResponse, successResponse } from "../../_lib/cors.js";
-import { verifyAuthToken, checkRateLimit } from "../../_lib/auth.js";
+import { getAuthenticatedUser, checkRateLimit } from "../../_lib/auth.js";
 
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
       return errorResponse(res, 500, "Supabase Edge Function configuration is missing on server.");
     }
 
-    const auth = verifyAuthToken(req);
+    const auth = await getAuthenticatedUser(req).catch(() => null);
     const actor = auth?.email || auth?.userId || "compliance-portal";
 
     const payload =
