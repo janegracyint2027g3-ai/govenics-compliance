@@ -31,6 +31,7 @@ export interface DashboardDataBundle {
 
 export type DashboardSection =
   | "overview"
+  | "roles"
   | "analytics"
   | "intelligence"
   | "operations"

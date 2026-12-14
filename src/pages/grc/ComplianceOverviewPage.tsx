@@ -10,6 +10,8 @@ import { ComplianceBarChart } from "@/components/grc/ComplianceBarChart";
 import { RiskMatrix } from "@/components/grc/RiskMatrix";
 import { EmptyState } from "@/components/grc/EmptyState";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
+import { RoleIntelligenceDashboard } from "@/components/dashboard/RoleIntelligenceDashboard";
+import type { DashboardDataBundle } from "@/components/dashboard/types";
 import {
   ShieldCheck, AlertTriangle, TrendingUp, FileText, ClipboardCheck,
   CheckCircle2, XCircle, Clock, BarChart3, ArrowRight, RefreshCw, MessageSquarePlus
@@ -36,8 +38,24 @@ interface DashboardStats {
 }
 
 export default function ComplianceOverviewPage() {
-  const { company } = useAuth();
+  const { user, company } = useAuth();
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [bundle, setBundle] = useState<DashboardDataBundle>({
+    checklistItems: [],
+    checklistSummary: null,
+    hasChecklist: false,
+    stats: null,
+    assessments: [],
+    gaps: [],
+    risks: [],
+    capas: [],
+    evidence: [],
+    audits: [],
+    tasks: [],
+    escalations: [],
+    regUpdates: [],
+  });
+  const [jiraMonitoring, setJiraMonitoring] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -46,10 +64,57 @@ export default function ComplianceOverviewPage() {
   const fetchStats = async () => {
     setLoading(true); setError(null);
     try {
-      const res = await fetch("/api/grc/dashboard-stats", { credentials: "include" });
-      const json = await res.json();
-      if (json.success) setStats(json.stats);
-      else setError(json.error || "Failed to load");
+      const orgId = company?.companyId || user?.companyId || "";
+      const safeOrg = encodeURIComponent(orgId);
+      const [statsRes, chkRes, assessRes, gapsRes, risksRes, capaRes, evidRes, regRes, jiraRes] =
+        await Promise.allSettled([
+          fetch("/api/grc/dashboard-stats", { credentials: "include" }),
+          fetch("/api/compliance/checklist", { credentials: "include" }),
+          fetch("/api/grc/assessments", { credentials: "include" }),
+          fetch("/api/grc/gaps", { credentials: "include" }),
+          fetch("/api/grc/risk-items", { credentials: "include" }),
+          fetch("/api/grc/remediation", { credentials: "include" }),
+          fetch("/api/grc/evidence-repo", { credentials: "include" }),
+          fetch("/api/regulatory/monitoring", { credentials: "include" }),
+          fetch(`/api/compliance/jira-automation${orgId ? `?companyId=${safeOrg}` : ""}`, { credentials: "include" }),
+        ]);
+
+      const readJson = async (r: PromiseSettledResult<Response>) =>
+        r.status === "fulfilled" && r.value.ok ? r.value.json().catch(() => null) : null;
+
+      const [json, chkJson, assessJson, gapsJson, risksJson, capaJson, evidJson, regJson, jiraJson] =
+        await Promise.all([
+          readJson(statsRes),
+          readJson(chkRes),
+          readJson(assessRes),
+          readJson(gapsRes),
+          readJson(risksRes),
+          readJson(capaRes),
+          readJson(evidRes),
+          readJson(regRes),
+          readJson(jiraRes),
+        ]);
+
+      if (json?.success) setStats(json.stats);
+      else if (json?.error) setError(json.error);
+
+      if (jiraJson?.success) setJiraMonitoring(jiraJson);
+
+      setBundle({
+        checklistItems: chkJson?.success && chkJson.checklist ? chkJson.checklist.items || [] : [],
+        checklistSummary: chkJson?.success && chkJson.checklist ? chkJson.checklist.summary || null : null,
+        hasChecklist: Boolean(chkJson?.success && chkJson.checklist),
+        stats: json?.success ? json.stats : null,
+        assessments: assessJson?.success ? assessJson.assessments || [] : [],
+        gaps: gapsJson?.success ? gapsJson.gaps || [] : [],
+        risks: risksJson?.success ? risksJson.risks || [] : [],
+        capas: capaJson?.success ? capaJson.capas || [] : [],
+        evidence: evidJson?.success ? evidJson.evidence || [] : [],
+        audits: [],
+        tasks: [],
+        escalations: [],
+        regUpdates: regJson?.success ? regJson.updates || [] : [],
+      });
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
   };
@@ -96,7 +161,15 @@ export default function ComplianceOverviewPage() {
 
           {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
 
-          {!loading && !stats && (
+          {!loading && (
+            <RoleIntelligenceDashboard
+              bundle={bundle}
+              jira={jiraMonitoring}
+              loading={loading}
+            />
+          )}
+
+          {!loading && !stats && !bundle.hasChecklist && (
             <EmptyState
               icon={ShieldCheck}
               title="No GRC Data Available"
