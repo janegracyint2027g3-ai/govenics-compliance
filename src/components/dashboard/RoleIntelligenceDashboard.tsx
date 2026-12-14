@@ -806,7 +806,6 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
               {loading ? "—" : kpi.value}
             </div>
             <div className="text-[10px] text-slate-500 mt-1 truncate">{kpi.subtext}</div>
-            <div className="text-[9px] text-slate-400 mt-1 font-mono truncate">src: {kpi.sourceTable}</div>
           </button>
         ))}
       </div>
