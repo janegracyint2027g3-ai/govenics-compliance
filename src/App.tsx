@@ -5,7 +5,6 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import AuthCallbackPage from "@/pages/AuthCallbackPage";
 import DashboardPage from "@/pages/DashboardPage";
 import ComplianceAssessmentPage from "@/pages/ComplianceAssessmentPage";
-import ComplianceOverviewPage from "@/pages/grc/ComplianceOverviewPage";
 import ComplianceAssessmentsPage from "@/pages/grc/ComplianceAssessmentsPage";
 import GapAnalysisPage from "@/pages/grc/GapAnalysisPage";
 import RiskAssessmentPage from "@/pages/grc/RiskAssessmentPage";
@@ -55,7 +54,7 @@ function App() {
             path="/"
             element={
               <ProtectedRoute>
-                <ComplianceOverviewPage />
+                <Navigate to="/dashboard" replace />
               </ProtectedRoute>
             }
           />
@@ -79,7 +78,7 @@ function App() {
             path="/grc/overview"
             element={
               <ProtectedRoute>
-                <ComplianceOverviewPage />
+                <Navigate to="/dashboard" replace />
               </ProtectedRoute>
             }
           />
@@ -284,7 +283,7 @@ function App() {
             }
           />
 
-          <Route path="*" element={<Navigate to="/grc/overview" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </AuthProvider>
     </BrowserRouter>

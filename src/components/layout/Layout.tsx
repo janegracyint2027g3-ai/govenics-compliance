@@ -59,7 +59,6 @@ const NAV_GROUPS: NavGroup[] = [
     id: "command",
     label: "Command & Overview",
     items: [
-      { to: "/grc/overview", label: "Compliance Overview", icon: ShieldCheck },
       { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
       { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
       { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
@@ -284,7 +283,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
       <div className="grc-sidebar flex flex-col h-full text-white">
         {/* Brand Header */}
         <div className="px-3.5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
-          <Link to="/grc/overview" className="flex items-center gap-2.5 min-w-0 group">
+          <Link to="/dashboard" className="flex items-center gap-2.5 min-w-0 group">
             <div className="w-8 h-8 rounded-xl bg-white/95 p-1 shadow-md ring-1 ring-white/20 flex items-center justify-center shrink-0">
               <img src="/logo.png" alt="GOVENICS GRC" className="h-full w-auto object-contain" />
             </div>

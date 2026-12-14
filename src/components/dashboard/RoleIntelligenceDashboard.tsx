@@ -591,6 +591,93 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
     return arr.some((a) => a.count > 0) ? arr : [];
   }, [metrics]);
 
+  // Chart 5: Priority Exposure (Critical / High / Medium / Low)
+  const priorityChartData = useMemo(() => {
+    return ["Critical", "High", "Medium", "Low"]
+      .map((p) => {
+        const subset = metrics.applicable.filter((i) => (i.priority || "Medium") === p);
+        return {
+          priority: p,
+          completed: subset.filter((i) => i.status === "Completed").length,
+          open: subset.filter((i) => i.status !== "Completed").length,
+        };
+      })
+      .filter((r) => r.completed + r.open > 0);
+  }, [metrics.applicable]);
+
+  // Chart 6: Periodicity / Frequency Breakdown
+  const periodicityChartData = useMemo(() => {
+    const map = new Map<string, number>();
+    metrics.applicable.forEach((i) => {
+      const freq = (i.frequency || "Ongoing").split("/")[0].trim();
+      map.set(freq, (map.get(freq) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 7);
+  }, [metrics.applicable]);
+
+  // Chart 7: Department / Regulation Performance
+  const deptChartData = useMemo(() => {
+    const deptScores = bundle.stats?.departmentScores;
+    if (Array.isArray(deptScores) && deptScores.length > 0) {
+      return deptScores.map((d: any) => ({ name: d.department, rate: d.complianceRate ?? 0 }));
+    }
+    const regScores = bundle.stats?.regulationScores;
+    if (Array.isArray(regScores) && regScores.length > 0) {
+      return regScores.slice(0, 7).map((r: any) => ({
+        name: String(r.regulation || "").slice(0, 18),
+        rate: r.complianceRate ?? 0,
+      }));
+    }
+    return [];
+  }, [bundle.stats]);
+
+  // Chart 8: 5x5 Enterprise Risk Heatmap Grid (Likelihood 1-5 x Impact 1-5)
+  const riskHeatmapCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    metrics.risks.forEach((r) => {
+      const l = Math.min(5, Math.max(1, Number(r.likelihood) || 3));
+      const imp = Math.min(5, Math.max(1, Number(r.impact) || 3));
+      const key = `${l}-${imp}`;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return counts;
+  }, [metrics.risks]);
+
+  // Chart 9: Readiness Infographic Bars
+  const readinessBars = useMemo(() => {
+    const evTotal = metrics.evidence.length;
+    const evRate = evTotal > 0 ? Math.round((metrics.approvedEvidence.length / evTotal) * 100) : null;
+    return [
+      {
+        label: "Obligation Completion",
+        pct: metrics.completionRate,
+        detail: `${metrics.completed.length} / ${metrics.applicable.length}`,
+        barCls: "bg-emerald-500",
+      },
+      {
+        label: "Evidence Verification",
+        pct: evRate,
+        detail: `${metrics.approvedEvidence.length} / ${evTotal}`,
+        barCls: "bg-[#2563EB]",
+      },
+      {
+        label: "CAPA Closure Rate",
+        pct: metrics.capaClosureRate,
+        detail: `${metrics.closedCapas.length} / ${metrics.capas.length}`,
+        barCls: "bg-[#0C2D9C]",
+      },
+      {
+        label: "Audit Completion",
+        pct: metrics.auditCompletionRate,
+        detail: `${metrics.completedAudits.length} / ${metrics.audits.length}`,
+        barCls: "bg-indigo-500",
+      },
+    ];
+  }, [metrics]);
+
   const handleExportCsv = () => {
     const rows = [
       ["Govt Code", "Title", "Category", "Legislation", "Deadline", "Priority", "Status"],
@@ -851,6 +938,170 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
               </ResponsiveContainer>
             </div>
           )}
+        </div>
+
+        {/* Chart 5: Priority Exposure Breakdown */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Priority Exposure (Completed vs Open)</h3>
+              <p className="text-[11px] text-slate-500">Critical, High, Medium &amp; Low statutory priority split</p>
+            </div>
+            <button onClick={() => go("/grc/penalties")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Penalty Monitor →
+            </button>
+          </div>
+          {priorityChartData.length === 0 ? (
+            <div className="h-52 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              No priority breakdown available yet.
+            </div>
+          ) : (
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={priorityChartData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <YAxis dataKey="priority" type="category" width={70} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="completed" stackId="p" fill="#10B981" name="Completed" />
+                  <Bar dataKey="open" stackId="p" fill="#F59E0B" name="Open / Pending" radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Chart 6: Periodicity & Filing Frequency */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Obligations by Filing Frequency</h3>
+              <p className="text-[11px] text-slate-500">Monthly, Quarterly, Annual &amp; Event-driven cadence</p>
+            </div>
+            <button onClick={() => go("/grc/periodicity")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Periodicity →
+            </button>
+          </div>
+          {periodicityChartData.length === 0 ? (
+            <div className="h-52 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              No periodicity frequency data recorded yet.
+            </div>
+          ) : (
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={periodicityChartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="value" fill="#2563EB" radius={[6, 6, 0, 0]} name="Obligations" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2 Visuals: Readiness Infographic + Department/Regulation Chart + 5x5 Risk Heatmap */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Chart 7: GRC Readiness Infographic */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-4">
+          <div>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">GRC Readiness Infographic</h3>
+            <p className="text-[11px] text-slate-500">Verified completion percentages across core GRC pillars</p>
+          </div>
+          <div className="space-y-3.5">
+            {readinessBars.map((b) => (
+              <div key={b.label} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-slate-700">{b.label}</span>
+                  <span className="font-extrabold text-[#0C1B3A] tabular-nums">
+                    {b.pct !== null ? `${b.pct}%` : "No records"}{" "}
+                    <span className="text-[10px] font-normal text-slate-400">({b.detail})</span>
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${b.barCls}`}
+                    style={{ width: `${b.pct ?? 0}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Chart 8: Department / Regulation Compliance Scores */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Department &amp; Regulation Scores</h3>
+              <p className="text-[11px] text-slate-500">Compliance rate % from assessment &amp; stats records</p>
+            </div>
+            <button onClick={() => go("/grc/department-scorecards")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Scorecards →
+            </button>
+          </div>
+          {deptChartData.length === 0 ? (
+            <div className="h-48 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              No department or regulation assessment scores recorded yet.
+            </div>
+          ) : (
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={deptChartData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="rate" fill="#0C2D9C" radius={[6, 6, 0, 0]} name="Compliance %" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Chart 9: 5x5 Enterprise Risk Heatmap */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Enterprise Risk Heatmap</h3>
+              <p className="text-[11px] text-slate-500">Likelihood (Y) × Impact (X) from Risk Register</p>
+            </div>
+            <button onClick={() => go("/grc/risk-register")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Open →
+            </button>
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {[5, 4, 3, 2, 1].map((likelihood) =>
+              [1, 2, 3, 4, 5].map((impact) => {
+                const count = riskHeatmapCounts[`${likelihood}-${impact}`] || 0;
+                const score = likelihood * impact;
+                const cellCls =
+                  score >= 16
+                    ? "bg-rose-100 border-rose-300 text-rose-800"
+                    : score >= 10
+                    ? "bg-amber-100 border-amber-300 text-amber-800"
+                    : score >= 5
+                    ? "bg-blue-50 border-blue-200 text-[#0C2D9C]"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-800";
+                return (
+                  <div
+                    key={`${likelihood}-${impact}`}
+                    title={`Likelihood ${likelihood} × Impact ${impact} (Score ${score}): ${count} risk(s)`}
+                    className={`h-9 rounded-lg border flex items-center justify-center text-xs font-extrabold tabular-nums ${cellCls}`}
+                  >
+                    {count > 0 ? count : "·"}
+                  </div>
+                );
+              })
+            )}
+          </div>
+          <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
+            <span>Low (1–4) · Moderate (5–9)</span>
+            <span>High (10–15) · Critical (16–25)</span>
+          </div>
         </div>
       </div>
 
