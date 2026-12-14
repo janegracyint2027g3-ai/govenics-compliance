@@ -590,9 +590,11 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
                 </div>
                 <div className="leading-tight">
                   <div className="font-bold text-[#0C1B3A]">{user.fullName}</div>
-                  <div className="text-[10px] font-medium text-slate-500">
-                    {user.designation || "Enterprise Lead"}
-                  </div>
+                  {user.designation ? (
+                    <div className="text-[10px] font-medium text-slate-500">
+                      {user.designation}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             )}

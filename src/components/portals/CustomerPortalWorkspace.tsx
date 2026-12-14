@@ -642,7 +642,7 @@ export const CustomerPortalWorkspace: React.FC = () => {
                     <tr className="hover:bg-slate-50/50">
                       <td className="p-3 font-bold text-slate-900">{user.fullName}</td>
                       <td className="p-3 text-slate-600">{user.email}</td>
-                      <td className="p-3 font-medium text-blue-700">{user.designation || "Enterprise Lead"}</td>
+                      <td className="p-3 font-medium text-blue-700">{user.designation || "—"}</td>
                       <td className="p-3 text-slate-600">{tenantName}</td>
                       <td className="p-3 text-right">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">

@@ -88,7 +88,7 @@ export const AiComplianceIntelligencePanel: React.FC<AiComplianceIntelligencePan
       const completed = items.filter((i) => i.status === "Completed").length;
       const inProg = items.filter((i) => i.status === "In Progress").length;
       verifiedFacts.push(
-        `Verified Data for ${company?.companyName || "your organization"} (${user?.designation || "Enterprise Lead"}): ${items.length} applicable obligations (${completed} Completed, ${inProg} In Progress, ${overdueItems.length} Overdue).`
+        `Verified Data for ${company?.companyName || "your organization"}${user?.designation ? ` (${user.designation})` : ""}: ${items.length} applicable obligations (${completed} Completed, ${inProg} In Progress, ${overdueItems.length} Overdue).`
       );
       recommendations.push(
         `AI Recommendation: Focus next on the ${highRiskOpen.length} open Critical/High priority items and attach evidence for ${missingEvidence.length} unverified obligations.`
