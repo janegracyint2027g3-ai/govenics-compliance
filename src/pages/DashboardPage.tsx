@@ -15,6 +15,7 @@ import { useAuth, getStoredToken } from "@/context/AuthContext";
 import { Layout } from "@/components/layout/Layout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { FunctionWorkspaceGrid } from "@/components/dashboard/FunctionWorkspaceGrid";
+import { EnterpriseAnalyticsSuite } from "@/components/dashboard/EnterpriseAnalyticsSuite";
 import { RoleIntelligenceDashboard } from "@/components/dashboard/RoleIntelligenceDashboard";
 import { ComplianceAnalyticsSection } from "@/components/dashboard/ComplianceAnalyticsSection";
 import { AiComplianceIntelligencePanel } from "@/components/dashboard/AiComplianceIntelligencePanel";
@@ -372,6 +373,11 @@ export default function DashboardPage() {
                 worklistRecords={functionWorklist}
                 isLoading={isLoading}
               />
+              <EnterpriseAnalyticsSuite
+                bundle={bundle}
+                worklistRecords={functionWorklist}
+                isLoading={isLoading}
+              />
               <PeriodicityOverviewSection />
               <AiComplianceIntelligencePanel data={bundle} />
               <QuickActionsAndReports data={bundle} />
@@ -386,7 +392,16 @@ export default function DashboardPage() {
             />
           )}
 
-          {activeSection === "analytics" && <ComplianceAnalyticsSection data={bundle} />}
+          {activeSection === "analytics" && (
+            <div className="space-y-6">
+              <ComplianceAnalyticsSection data={bundle} />
+              <EnterpriseAnalyticsSuite
+                bundle={bundle}
+                worklistRecords={functionWorklist}
+                isLoading={isLoading}
+              />
+            </div>
+          )}
 
           {activeSection === "intelligence" && <AiComplianceIntelligencePanel data={bundle} />}
 

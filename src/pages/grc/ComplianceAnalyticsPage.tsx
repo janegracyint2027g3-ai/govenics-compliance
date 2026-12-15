@@ -6,11 +6,16 @@ import { OrganizationProfileBanner } from "@/components/compliance/OrganizationP
 import { ComplianceMainTabs } from "@/components/compliance/ComplianceMainTabs";
 import { ComplianceBarChart } from "@/components/grc/ComplianceBarChart";
 import { ComplianceRadarChart } from "@/components/grc/ComplianceRadarChart";
+import { EnterpriseAnalyticsSuite } from "@/components/dashboard/EnterpriseAnalyticsSuite";
 import { BarChart3, RefreshCw, ArrowRight, ShieldCheck, Layers, AlertTriangle, CheckCircle2 } from "lucide-react";
 
 export default function ComplianceAnalyticsPage() {
   const [stats, setStats] = useState<any>(null);
   const [checklist, setChecklist] = useState<any>(null);
+  const [worklistRecords, setWorklistRecords] = useState<Record<string, any>>({});
+  const [risks, setRisks] = useState<any[]>([]);
+  const [capas, setCapas] = useState<any[]>([]);
+  const [evidence, setEvidence] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -20,9 +25,13 @@ export default function ComplianceAnalyticsPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [statsRes, chkRes] = await Promise.allSettled([
+      const [statsRes, chkRes, wlRes, riskRes, capaRes, evRes] = await Promise.allSettled([
         fetch("/api/grc/dashboard-stats", { credentials: "include" }),
         fetch("/api/compliance/checklist", { credentials: "include" }),
+        fetch("/api/compliance/function-worklist", { credentials: "include" }),
+        fetch("/api/grc/risk-items", { credentials: "include" }),
+        fetch("/api/grc/remediation", { credentials: "include" }),
+        fetch("/api/grc/evidence-repo", { credentials: "include" }),
       ]);
       if (statsRes.status === "fulfilled" && statsRes.value.ok) {
         const j = await statsRes.value.json();
@@ -31,6 +40,22 @@ export default function ComplianceAnalyticsPage() {
       if (chkRes.status === "fulfilled" && chkRes.value.ok) {
         const j = await chkRes.value.json();
         if (j.success) setChecklist(j.checklist);
+      }
+      if (wlRes.status === "fulfilled" && wlRes.value.ok) {
+        const j = await wlRes.value.json();
+        if (j.success && j.records) setWorklistRecords(j.records);
+      }
+      if (riskRes.status === "fulfilled" && riskRes.value.ok) {
+        const j = await riskRes.value.json();
+        if (j.success) setRisks(j.risks || []);
+      }
+      if (capaRes.status === "fulfilled" && capaRes.value.ok) {
+        const j = await capaRes.value.json();
+        if (j.success) setCapas(j.capas || []);
+      }
+      if (evRes.status === "fulfilled" && evRes.value.ok) {
+        const j = await evRes.value.json();
+        if (j.success) setEvidence(j.evidence || []);
       }
     } finally {
       setLoading(false);
@@ -205,6 +230,26 @@ export default function ComplianceAnalyticsPage() {
                   <ComplianceBarChart data={barData} />
                 </div>
               </div>
+
+              <EnterpriseAnalyticsSuite
+                bundle={{
+                  checklistItems: items,
+                  checklistSummary: summary,
+                  hasChecklist: Boolean(checklist),
+                  stats,
+                  assessments: [],
+                  gaps: [],
+                  risks,
+                  capas,
+                  evidence,
+                  audits: [],
+                  tasks: [],
+                  escalations: [],
+                  regUpdates: [],
+                }}
+                worklistRecords={worklistRecords}
+                isLoading={loading}
+              />
             </>
           )}
         </div>
