@@ -1009,19 +1009,22 @@ export function identifyIcpProfile(input = {}) {
     businessType,
     operationsText,
     hasManufacturing:
-      Boolean(input.hasManufacturing) ||
-      /manufactur|factory|plant|firework|explosive|pharma|auto|production|assembly/i.test(
-        `${industry} ${subIndustry} ${operationsText}`
-      ),
+      input.hasManufacturing !== undefined
+        ? Boolean(input.hasManufacturing)
+        : /manufactur|factory|plant|firework|explosive|pharma|auto|production|assembly/i.test(
+            `${industry} ${subIndustry} ${operationsText}`
+          ),
     handlesHazardousMaterials:
-      Boolean(input.handlesHazardousMaterials) ||
-      /firework|explosive|pyrotechnic|chemical|hazardous|solvent|acid|flammable/i.test(
-        `${industry} ${subIndustry} ${operationsText}`
-      ),
+      input.handlesHazardousMaterials !== undefined
+        ? Boolean(input.handlesHazardousMaterials)
+        : /firework|explosive|pyrotechnic|chemical|hazardous|solvent|acid|flammable/i.test(
+            `${industry} ${subIndustry} ${operationsText}`
+          ),
     multiStateOperations: Boolean(input.multiStateOperations),
     importExport:
-      Boolean(input.importExport) ||
-      /import|export|trade|customs|cross-border/i.test(`${operationsText}`),
+      input.importExport !== undefined
+        ? Boolean(input.importExport)
+        : /import|export|trade|customs|cross-border/i.test(`${operationsText}`),
     multipleBranches: Boolean(input.multipleBranches),
   };
 
@@ -1096,10 +1099,9 @@ export function evaluateIcpObligations({
       continue;
     }
 
-    // 3. Employee threshold check
+    // 3. Employee threshold check — strictly include only required obligations for headcount
     if (rule.conditions?.minEmployees && icp.employeeCount < rule.conditions.minEmployees) {
-      // Only include if user explicitly requested this category, marked as Requires Expert Validation
-      if (!hasExplicitCategories) continue;
+      continue;
     }
 
     // 4. Manufacturing & Hazardous conditional applicability
