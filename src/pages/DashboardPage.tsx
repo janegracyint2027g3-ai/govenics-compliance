@@ -14,7 +14,7 @@ import {
 import { useAuth, getStoredToken } from "@/context/AuthContext";
 import { Layout } from "@/components/layout/Layout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
-import { ExecutiveKpiGrid } from "@/components/dashboard/ExecutiveKpiGrid";
+import { FunctionWorkspaceGrid } from "@/components/dashboard/FunctionWorkspaceGrid";
 import { RoleIntelligenceDashboard } from "@/components/dashboard/RoleIntelligenceDashboard";
 import { ComplianceAnalyticsSection } from "@/components/dashboard/ComplianceAnalyticsSection";
 import { AiComplianceIntelligencePanel } from "@/components/dashboard/AiComplianceIntelligencePanel";
@@ -52,6 +52,7 @@ export default function DashboardPage() {
 
   const [bundle, setBundle] = useState<DashboardDataBundle>(EMPTY_BUNDLE);
   const [jiraMonitoring, setJiraMonitoring] = useState<any>(null);
+  const [functionWorklist, setFunctionWorklist] = useState<Record<string, any>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [activeSection, setActiveSection] = useState<DashboardSection>("overview");
   const [opsSubTab, setOpsSubTab] = useState<OperationsSubTab>("register");
@@ -102,6 +103,7 @@ export default function DashboardPage() {
         escRes,
         regRes,
         jiraRes,
+        fnWorklistRes,
       ] = await Promise.allSettled([
         fetch("/api/compliance/checklist", { credentials: "include" }),
         fetch("/api/grc/dashboard-stats", { credentials: "include" }),
@@ -115,6 +117,7 @@ export default function DashboardPage() {
         orgId ? fetch(`/api/compliance/escalations?orgId=${safeOrg}`, { credentials: "include" }) : Promise.resolve(null),
         fetch("/api/regulatory/monitoring", { credentials: "include" }),
         fetch(`/api/compliance/jira-automation${orgId ? `?companyId=${safeOrg}` : ""}`, { credentials: "include" }),
+        fetch(`/api/compliance/function-worklist${orgId ? `?companyId=${safeOrg}` : ""}`, { credentials: "include" }),
       ]);
 
       const readJson = async (r: PromiseSettledResult<Response | null>) => {
@@ -137,6 +140,7 @@ export default function DashboardPage() {
         escJson,
         regJson,
         jiraJson,
+        fnWorklistJson,
       ] = await Promise.all([
         readJson(chkRes),
         readJson(statsRes),
@@ -150,10 +154,14 @@ export default function DashboardPage() {
         readJson(escRes),
         readJson(regRes),
         readJson(jiraRes),
+        readJson(fnWorklistRes),
       ]);
 
       if (jiraJson?.success) {
         setJiraMonitoring(jiraJson);
+      }
+      if (fnWorklistJson?.success && fnWorklistJson.records) {
+        setFunctionWorklist(fnWorklistJson.records);
       }
 
       setBundle({
@@ -262,8 +270,8 @@ export default function DashboardPage() {
   };
 
   const sections: { id: DashboardSection; label: string; icon: any }[] = [
-    { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
-    { id: "roles", label: "Role & Function Intelligence", icon: UserCheck },
+    { id: "overview", label: "Function Workspace", icon: LayoutDashboard },
+    { id: "roles", label: "Role Intelligence", icon: UserCheck },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "intelligence", label: "AI Intelligence", icon: Sparkles },
     { id: "operations", label: "Operations Centre", icon: Layers },
@@ -359,15 +367,10 @@ export default function DashboardPage() {
           {/* 4. Active Section Content */}
           {activeSection === "overview" && (
             <div className="space-y-6">
-              <ExecutiveKpiGrid
-                data={bundle}
+              <FunctionWorkspaceGrid
+                checklistItems={bundle.checklistItems}
+                worklistRecords={functionWorklist}
                 isLoading={isLoading}
-                onSelectOperationsView={handleSelectOperationsView}
-              />
-              <RoleIntelligenceDashboard
-                bundle={bundle}
-                jira={jiraMonitoring}
-                loading={isLoading}
               />
               <PeriodicityOverviewSection />
               <AiComplianceIntelligencePanel data={bundle} />
