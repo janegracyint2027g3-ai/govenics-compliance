@@ -15,6 +15,13 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+  AreaChart,
+  Area,
 } from "recharts";
 import {
   Sparkles,
@@ -618,7 +625,7 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
       .slice(0, 7);
   }, [metrics.applicable]);
 
-  // Chart 7: Department / Regulation Performance
+  // Chart 7: Department / Regulation / Domain Performance
   const deptChartData = useMemo(() => {
     const deptScores = bundle.stats?.departmentScores;
     if (Array.isArray(deptScores) && deptScores.length > 0) {
@@ -631,8 +638,64 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
         rate: r.complianceRate ?? 0,
       }));
     }
+    if (categoryChartData.length > 0) {
+      return categoryChartData.map((c) => {
+        const total = c.completed + c.pending + c.overdue;
+        return {
+          name: c.name,
+          rate: total > 0 ? Math.round((c.completed / total) * 100) : 0,
+        };
+      });
+    }
     return [];
-  }, [bundle.stats]);
+  }, [bundle.stats, categoryChartData]);
+
+  // Chart 10: Domain Compliance Radar
+  const domainRadarData = useMemo(() => {
+    return categoryChartData.slice(0, 6).map((c) => {
+      const total = c.completed + c.pending + c.overdue;
+      return {
+        domain: c.name.slice(0, 14),
+        score: total > 0 ? Math.round((c.completed / total) * 100) : 0,
+        obligations: total,
+      };
+    });
+  }, [categoryChartData]);
+
+  // Chart 11: Regulatory Authority Exposure
+  const authorityChartData = useMemo(() => {
+    const map = new Map<string, number>();
+    metrics.applicable.forEach((i) => {
+      const auth = String(i.authority || "Other Authority").split("/")[0].trim().slice(0, 22);
+      map.set(auth, (map.get(auth) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([authority, count]) => ({ authority, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 7);
+  }, [metrics.applicable]);
+
+  // Chart 12: Category Volume vs Completion Area Trend
+  const categoryTrendData = useMemo(() => {
+    return categoryChartData.map((c) => ({
+      name: c.name.slice(0, 12),
+      total: c.completed + c.pending + c.overdue,
+      completed: c.completed,
+      open: c.pending + c.overdue,
+    }));
+  }, [categoryChartData]);
+
+  // Chart 13: GRC Operations & Jira Sync Pipeline
+  const opsPipelineData = useMemo(() => {
+    return [
+      { stage: "Assessments", count: bundle.assessments.length },
+      { stage: "Open Gaps", count: metrics.openGaps.length },
+      { stage: "Open CAPAs", count: metrics.openCapas.length },
+      { stage: "Evidence", count: metrics.evidence.length },
+      { stage: "Jira (GV)", count: metrics.jiraTasks.length },
+      { stage: "Escalations", count: metrics.escalations.length },
+    ];
+  }, [bundle.assessments.length, metrics.openGaps.length, metrics.openCapas.length, metrics.evidence.length, metrics.jiraTasks.length, metrics.escalations.length]);
 
   // Chart 8: 5x5 Enterprise Risk Heatmap Grid (Likelihood 1-5 x Impact 1-5)
   const riskHeatmapCounts = useMemo(() => {
@@ -1100,6 +1163,126 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
           <div className="flex items-center justify-between text-[10px] text-slate-500 pt-1">
             <span>Low (1–4) · Moderate (5–9)</span>
             <span>High (10–15) · Critical (16–25)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 3 Visuals: Domain Radar + Regulatory Authority Exposure + Area Trend + Operations Pipeline */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Chart 10: Domain Compliance Radar */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Domain Compliance Radar</h3>
+              <p className="text-[11px] text-slate-500">Completion % posture across top statutory compliance domains</p>
+            </div>
+            <button onClick={() => go("/compliance-assessment")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Checklist →
+            </button>
+          </div>
+          {domainRadarData.length < 3 ? (
+            <div className="h-56 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              Select at least 3 compliance domains in your checklist to render the Radar.
+            </div>
+          ) : (
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={domainRadarData}>
+                  <PolarGrid stroke="#CBD5E1" />
+                  <PolarAngleAxis dataKey="domain" tick={{ fontSize: 10, fill: "#334155" }} />
+                  <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 9 }} />
+                  <Tooltip />
+                  <Radar name="Completion %" dataKey="score" stroke="#0C2D9C" fill="#2563EB" fillOpacity={0.3} />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Chart 11: Regulatory Authority Exposure */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Obligations by Regulatory Authority</h3>
+              <p className="text-[11px] text-slate-500">Top governing authorities across applicable statutory rules</p>
+            </div>
+            <button onClick={() => go("/grc/regulatory-monitoring")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Monitoring →
+            </button>
+          </div>
+          {authorityChartData.length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              No regulatory authority records available yet.
+            </div>
+          ) : (
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={authorityChartData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <YAxis dataKey="authority" type="category" width={130} tick={{ fontSize: 10 }} />
+                  <Tooltip />
+                  <Bar dataKey="count" fill="#0C1B3A" radius={[0, 6, 6, 0]} name="Obligations" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Chart 12: Category Volume vs Completion Area Chart */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Domain Workload vs Completion Curve</h3>
+              <p className="text-[11px] text-slate-500">Total obligations vs completed and open workload across domains</p>
+            </div>
+            <button onClick={() => go("/grc/analytics")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              Analytics →
+            </button>
+          </div>
+          {categoryTrendData.length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+              No domain workload data recorded yet.
+            </div>
+          ) : (
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={categoryTrendData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Legend />
+                  <Area type="monotone" dataKey="total" stroke="#0C1B3A" fill="#0C2D9C" fillOpacity={0.14} name="Total" />
+                  <Area type="monotone" dataKey="open" stroke="#F59E0B" fill="#F59E0B" fillOpacity={0.18} name="Open" />
+                  <Area type="monotone" dataKey="completed" stroke="#10B981" fill="#10B981" fillOpacity={0.22} name="Completed" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Chart 13: GRC Operations & Jira Sync Pipeline */}
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">GRC Operations &amp; Jira (GV) Pipeline</h3>
+              <p className="text-[11px] text-slate-500">Live counts across Assessments, Gaps, CAPAs, Evidence, Jira &amp; Escalations</p>
+            </div>
+            <button onClick={() => go("/grc/remediation")} className="text-[11px] font-bold text-[#2563EB] hover:underline">
+              CAPA →
+            </button>
+          </div>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={opsPipelineData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="stage" tick={{ fontSize: 10 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Bar dataKey="count" fill="#2563EB" radius={[6, 6, 0, 0]} name="Records" />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </div>
       </div>
