@@ -40,6 +40,7 @@ import {
   evaluateTemplateApplicability,
   type WorklistStatus,
 } from "@/data/functionComplianceCatalogue";
+import { STANDARD_COMPLIANCE_CYCLE, PRIORITY_TIER_META } from "@/data/indiaGrcCalendarData";
 
 type WorkspaceTab = "worklist" | "timeline" | "calendar" | "analytics";
 type WorklistViewMode = "table" | "kanban";
@@ -84,6 +85,7 @@ export default function FunctionComplianceWorkspacePage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [priorityFilter, setPriorityFilter] = useState<string>("All");
+  const [tierFilter, setTierFilter] = useState<string>("All");
   const [onlyApplicable, setOnlyApplicable] = useState<boolean>(true);
   const [onlyOverdue, setOnlyOverdue] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<"name" | "risk" | "status">("risk");
@@ -198,6 +200,7 @@ export default function FunctionComplianceWorkspacePage() {
     if (onlyApplicable) list = list.filter((r) => r.applicable);
     if (statusFilter !== "All") list = list.filter((r) => r.status === statusFilter);
     if (priorityFilter !== "All") list = list.filter((r) => r.riskClassification === priorityFilter);
+    if (tierFilter !== "All") list = list.filter((r) => r.priorityTier === tierFilter);
     if (onlyOverdue) list = list.filter((r) => r.isOverdue);
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -430,6 +433,26 @@ export default function FunctionComplianceWorkspacePage() {
             </div>
           </div>
 
+          {/* 6-Stage Standard Compliance Cycle Bar */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              Standard GRC Execution Cycle
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {STANDARD_COMPLIANCE_CYCLE.map((c) => (
+                <div key={c.step} className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-start gap-2">
+                  <span className="w-5 h-5 rounded-full bg-[#0C2D9C] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                    {c.step}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-[#0C1B3A] truncate">{c.label}</div>
+                    <div className="text-[9px] text-slate-500 line-clamp-1">{c.desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {feedback && (
             <div
               className={`rounded-xl border px-4 py-2.5 text-xs font-semibold ${
@@ -507,6 +530,16 @@ export default function FunctionComplianceWorkspacePage() {
                     <option value="Low">Low</option>
                   </select>
                   <select
+                    value={tierFilter}
+                    onChange={(e) => { setTierFilter(e.target.value); setPage(1); }}
+                    className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold"
+                  >
+                    <option value="All">All Exposure Tiers</option>
+                    <option value="Priority 1">Priority 1 (Highest Penalty)</option>
+                    <option value="Priority 2">Priority 2 (Criminal/Cancel)</option>
+                    <option value="Priority 3">Priority 3 (Governance)</option>
+                  </select>
+                  <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as any)}
                     className="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold"
@@ -559,11 +592,11 @@ export default function FunctionComplianceWorkspacePage() {
                     <table className="w-full text-left text-xs">
                       <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                         <tr>
-                          <th className="p-3 font-bold">Compliance Obligation</th>
-                          <th className="p-3 font-bold">Act / Section</th>
-                          <th className="p-3 font-bold">Periodicity &amp; Due</th>
-                          <th className="p-3 font-bold">R / A Owners</th>
-                          <th className="p-3 font-bold">Risk</th>
+                          <th className="p-3 font-bold">Obligation &amp; Priority Tier</th>
+                          <th className="p-3 font-bold">Law &amp; Form</th>
+                          <th className="p-3 font-bold">Frequency, Due &amp; Reminders</th>
+                          <th className="p-3 font-bold">Owner &amp; Reviewer</th>
+                          <th className="p-3 font-bold">Penalty for Delay</th>
                           <th className="p-3 font-bold">Jira</th>
                           <th className="p-3 font-bold">Status</th>
                         </tr>
@@ -583,6 +616,12 @@ export default function FunctionComplianceWorkspacePage() {
                               className="hover:bg-blue-50/40 cursor-pointer transition-colors"
                             >
                               <td className="p-3">
+                                <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                  <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${PRIORITY_TIER_META[row.priorityTier as keyof typeof PRIORITY_TIER_META]?.badgeCls || "bg-slate-100 text-slate-700"}`}>
+                                    {row.priorityTier}
+                                  </span>
+                                  <span className="font-mono text-[9px] text-slate-400">{row.templateId}</span>
+                                </div>
                                 <div className="font-bold text-[#0C1B3A]">{row.complianceName}</div>
                                 <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">{row.description}</div>
                                 {row.needsRegulatoryValidation && (
@@ -593,30 +632,24 @@ export default function FunctionComplianceWorkspacePage() {
                               </td>
                               <td className="p-3">
                                 <div className="font-semibold text-slate-800">{row.actAndRule}</div>
-                                <div className="text-[10px] text-slate-500">{row.sectionRef}</div>
+                                <div className="text-[10px] font-bold text-[#2563EB]">Form: {row.formRef}</div>
+                                <div className="text-[10px] text-slate-400">{row.sectionRef}</div>
                               </td>
                               <td className="p-3">
                                 <div className="font-semibold text-slate-800">{row.defaultPeriodicity}</div>
                                 <div className={`text-[10px] ${row.isOverdue ? "text-rose-700 font-bold" : "text-slate-500"}`}>
                                   {row.dueDate || row.defaultDueRule}
                                 </div>
+                                <div className="text-[9px] text-slate-400 font-mono mt-0.5">Alerts: {row.reminderSchedule}</div>
                               </td>
                               <td className="p-3">
                                 <div className="font-semibold text-slate-800">{row.responsibleEmployee}</div>
-                                <div className="text-[10px] text-slate-500">Acct: {row.accountableEmployee}</div>
+                                <div className="text-[10px] text-slate-500">Reviewer: {row.reviewerRole}</div>
                               </td>
                               <td className="p-3">
-                                <span
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                    row.riskClassification === "Critical"
-                                      ? "bg-rose-100 text-rose-800"
-                                      : row.riskClassification === "High"
-                                      ? "bg-amber-100 text-amber-800"
-                                      : "bg-slate-100 text-slate-700"
-                                  }`}
-                                >
-                                  {row.riskClassification}
-                                </span>
+                                <div className="text-[10px] text-rose-700 font-semibold max-w-[170px] line-clamp-2">
+                                  {row.penaltyForDelay}
+                                </div>
                               </td>
                               <td className="p-3 font-mono text-[11px] font-bold text-[#2563EB]">
                                 {row.jiraIssueKey || "—"}

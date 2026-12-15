@@ -4,13 +4,21 @@ import { Link } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { ComplianceMainTabs } from "@/components/compliance/ComplianceMainTabs";
-import { CalendarClock, RefreshCw, ArrowRight, Clock } from "lucide-react";
+import { CalendarClock, RefreshCw, ArrowRight, Clock, BellRing } from "lucide-react";
 import { getComplianceGovtCode } from "@/utils/complianceCodes";
+import {
+  INDIA_FY2627_MONTHLY,
+  INDIA_FY2627_QUARTERLY,
+  INDIA_FY2627_ANNUAL,
+  INDIA_EVENT_BASED,
+  PRIORITY_TIER_META,
+} from "@/data/indiaGrcCalendarData";
 
 export default function ComplianceSchedulesPage() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [frequencyFilter, setFrequencyFilter] = useState("All");
+  const [calendarTab, setCalendarTab] = useState<"icp" | "monthly" | "quarterly" | "annual" | "event">("icp");
 
   useEffect(() => {
     document.title = "Compliance Schedules | GOVENICS";
@@ -93,7 +101,180 @@ export default function ComplianceSchedulesPage() {
             </div>
           )}
 
-          {loading ? (
+          {/* Automated Reminder & Quarterly Horizon Scan Banner (Part C) */}
+          <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="flex items-start gap-2.5">
+              <BellRing className="w-4 h-4 text-[#0C2D9C] mt-0.5 shrink-0" />
+              <div>
+                <span className="font-extrabold text-[#0C1B3A]">
+                  Automated Reminder Cadence: T-30 · T-7 · T-1 Days
+                </span>
+                <p className="text-slate-600 mt-0.5">
+                  Escalates to Functional Head on overdue. Reconciled against quarterly regulatory horizon scan (DPDP rules, EPR targets, state labour codes).
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/grc/regulatory-monitoring"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-[11px] font-bold text-[#0C2D9C] hover:bg-blue-100/60 shrink-0"
+            >
+              <span>Horizon Scan</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
+
+          {/* Part B India FY 2026-27 Compliance Calendar Switcher */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap gap-1 shadow-2xs">
+            {[
+              { id: "icp" as const, label: "My ICP Schedules" },
+              { id: "monthly" as const, label: "FY 2026-27 Monthly" },
+              { id: "quarterly" as const, label: "FY 2026-27 Quarterly (Q1–Q4)" },
+              { id: "annual" as const, label: "FY 2026-27 Annual" },
+              { id: "event" as const, label: "Event-Based Triggers" },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setCalendarTab(t.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
+                  calendarTab === t.id
+                    ? "bg-gradient-to-r from-[#0C2D9C] to-[#2563EB] text-white shadow-xs"
+                    : "text-slate-600 hover:text-[#0C2D9C] hover:bg-blue-50/70"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {calendarTab === "monthly" && (
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="p-3 font-bold">Compliance</th>
+                    <th className="p-3 font-bold">Form / Activity</th>
+                    <th className="p-3 font-bold">Due Date</th>
+                    <th className="p-3 font-bold">Typical Owner</th>
+                    <th className="p-3 font-bold">Priority Tier</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {INDIA_FY2627_MONTHLY.map((r) => (
+                    <tr key={r.compliance} className="hover:bg-slate-50/60">
+                      <td className="p-3 font-bold text-[#0C1B3A]">{r.compliance}</td>
+                      <td className="p-3 text-slate-700">{r.formActivity}</td>
+                      <td className="p-3 font-semibold text-[#0C2D9C]">{r.dueDate}</td>
+                      <td className="p-3 text-slate-600">{r.owner}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${PRIORITY_TIER_META[r.priorityTier].badgeCls}`}>
+                          {r.priorityTier}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {calendarTab === "quarterly" && (
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <tr>
+                      <th className="p-3 font-bold">Compliance</th>
+                      <th className="p-3 font-bold">Form / Activity</th>
+                      <th className="p-3 font-bold">Q1</th>
+                      <th className="p-3 font-bold">Q2</th>
+                      <th className="p-3 font-bold">Q3</th>
+                      <th className="p-3 font-bold">Q4</th>
+                      <th className="p-3 font-bold">Tier</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {INDIA_FY2627_QUARTERLY.map((r) => (
+                      <tr key={r.compliance} className="hover:bg-slate-50/60">
+                        <td className="p-3 font-bold text-[#0C1B3A]">{r.compliance}</td>
+                        <td className="p-3 text-slate-700">{r.formActivity}</td>
+                        <td className="p-3 font-semibold text-[#0C2D9C]">{r.q1}</td>
+                        <td className="p-3 font-semibold text-[#0C2D9C]">{r.q2}</td>
+                        <td className="p-3 font-semibold text-[#0C2D9C]">{r.q3}</td>
+                        <td className="p-3 font-semibold text-[#0C2D9C]">{r.q4}</td>
+                        <td className="p-3">
+                          <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${PRIORITY_TIER_META[r.priorityTier].badgeCls}`}>
+                            {r.priorityTier}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {calendarTab === "annual" && (
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="p-3 font-bold">Compliance</th>
+                    <th className="p-3 font-bold">Form / Activity</th>
+                    <th className="p-3 font-bold">Due Date</th>
+                    <th className="p-3 font-bold">Owner</th>
+                    <th className="p-3 font-bold">Priority Tier</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {INDIA_FY2627_ANNUAL.map((r) => (
+                    <tr key={r.compliance} className="hover:bg-slate-50/60">
+                      <td className="p-3 font-bold text-[#0C1B3A]">{r.compliance}</td>
+                      <td className="p-3 text-slate-700">{r.formActivity}</td>
+                      <td className="p-3 font-semibold text-[#0C2D9C]">{r.dueDate}</td>
+                      <td className="p-3 text-slate-600">{r.owner}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${PRIORITY_TIER_META[r.priorityTier].badgeCls}`}>
+                          {r.priorityTier}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {calendarTab === "event" && (
+            <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xs">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="p-3 font-bold">Compliance</th>
+                    <th className="p-3 font-bold">Trigger Event</th>
+                    <th className="p-3 font-bold">Statutory Window</th>
+                    <th className="p-3 font-bold">Priority Tier</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {INDIA_EVENT_BASED.map((r) => (
+                    <tr key={r.compliance} className="hover:bg-slate-50/60">
+                      <td className="p-3 font-bold text-[#0C1B3A]">{r.compliance}</td>
+                      <td className="p-3 text-slate-700">{r.trigger}</td>
+                      <td className="p-3 font-bold text-rose-700">{r.statutoryWindow}</td>
+                      <td className="p-3">
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${PRIORITY_TIER_META[r.priorityTier].badgeCls}`}>
+                          {r.priorityTier}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {calendarTab === "icp" && (loading ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-xs text-slate-500">
               Loading statutory schedules...
             </div>
@@ -165,7 +346,7 @@ export default function ComplianceSchedulesPage() {
                 </table>
               </div>
             </div>
-          )}
+          ))}
         </div>
       </div>
     </Layout>

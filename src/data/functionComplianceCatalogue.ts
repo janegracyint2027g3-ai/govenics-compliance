@@ -27,7 +27,12 @@ export interface FunctionComplianceTemplate {
   department: string;
   responsibleRole: string;
   accountableRole: string;
+  reviewerRole: string;
   riskClassification: "Critical" | "High" | "Medium" | "Low";
+  priorityTier: "Priority 1" | "Priority 2" | "Priority 3";
+  formRef: string;
+  penaltyForDelay: string;
+  reminderSchedule: string;
   evidenceRequirement: string;
   applicabilityCriteria: {
     industries?: RegExp;
@@ -391,51 +396,91 @@ const RAW_CATALOGUE: Record<string, RawTemplateTuple[]> = {
 export const FUNCTION_COMPLIANCE_CATALOGUE: FunctionComplianceTemplate[] = FUNCTION_CATEGORIES.flatMap(
   (cat) => {
     const entries = RAW_CATALOGUE[cat.key] || [];
-    return entries.map((tuple, idx) => ({
-      templateId: `${cat.key.toUpperCase()}-${String(idx + 1).padStart(2, "0")}`,
-      functionKey: cat.key,
-      complianceName: tuple[0],
-      actAndRule: tuple[1],
-      sectionRef: tuple[2],
-      description: tuple[3],
-      defaultPeriodicity: tuple[4],
-      defaultDueRule: tuple[5],
-      department: cat.defaultDepartment,
-      responsibleRole: cat.responsibleRole,
-      accountableRole: cat.accountableRole,
-      riskClassification: tuple[6],
-      evidenceRequirement: tuple[7],
-      applicabilityCriteria: {
-        universal: tuple[8] === "universal",
-        industries:
-          tuple[8] === "manufacturing"
-            ? /manufactur|factory|industrial|auto|textile|pharma|chemical|steel|cement|engineering|food/i
-            : tuple[8] === "food"
-            ? /food|beverage|hospitality|restaurant|catering|fmcg|dairy/i
-            : tuple[8] === "it"
-            ? /it|software|tech|saas|telecom|digital|fintech|e-commerce|media/i
-            : tuple[8] === "trade"
-            ? /trade|export|import|retail|e-commerce|logistics|manufactur|distribut/i
-            : tuple[8] === "hazmat"
-            ? /chemical|firework|explosive|pharma|oil|gas|petrol|paint|manufactur|mining/i
-            : undefined,
-        operations:
-          tuple[8] === "manufacturing"
-            ? /manufactur|factory|plant|production/i
-            : tuple[8] === "trade"
-            ? /import|export|international|supply chain|distribution/i
-            : tuple[8] === "hazmat"
-            ? /hazardous|chemical|explosive|manufacturing/i
-            : tuple[8] === "it"
-            ? /cloud|data processing|software|consumer data/i
-            : undefined,
-        entityTypes:
-          tuple[8] === "corporate"
-            ? /private|public|company|opc|llp|limited|pvt|ltd|section 8/i
-            : undefined,
-      },
-      verifiedStatutoryRule: tuple[9],
-    }));
+    return entries.map((tuple, idx) => {
+      const name = tuple[0];
+      const act = tuple[1];
+      const sec = tuple[2];
+      const risk = tuple[6];
+      const formMatch = `${name} ${sec}`.match(
+        /(GSTR-[0-9A-Z]+|Form\s*[0-9A-Z/-]+|ITR-[0-9]+|ITNS-281|AOC-4|MGT-[0-9A-Z]+|DPT-3|DIR-[0-9]+|ADT-1|CHG-[0-9]+|PAS-6|MBP-[0-9]+|MSME-1|FC-GPR|FC-TRS|FLA|ECB-2|CRA-4|CSR-2|24Q|26Q|27Q|3CA\/3CB-3CD|RFD-01|D-1|DPIA|RoPA|CTE\/CTO|PESO|FSSAI|Udyam|BIS|VAPT|BRSR|LWF|ESIC|ECR)/i
+      );
+      const formRef = formMatch ? formMatch[1] : sec.split("/")[0].trim().slice(0, 22);
+
+      const priorityTier: "Priority 1" | "Priority 2" | "Priority 3" =
+        /gst|tds|tcs|epf|ecr|esic|advance tax|cto|factory licence|drug|fire noc|peso/i.test(
+          `${name} ${act}`
+        )
+          ? "Priority 1"
+          : /posh|hazardous|biomedical|pcpndt|aerb|str|pmla|cert-in|breach|accident|msme 45/i.test(
+              `${name} ${act}`
+            )
+          ? "Priority 2"
+          : "Priority 3";
+
+      const penaltyForDelay =
+        /gstr/i.test(name)
+          ? "Late fee u/s 47 CGST Act + 18% p.a. interest u/s 50"
+          : /tds|24q|26q/i.test(name)
+          ? "Rs. 200/day u/s 234E + 1%/1.5% p.m. interest u/s 201(1A)"
+          : /epf|esic/i.test(name)
+          ? "12% p.a. interest + damages (5%–25% p.a.)"
+          : /aoc-4|mgt-7|dpt-3|dir-3|adt-1/i.test(name)
+          ? "Additional fee Rs. 100/day + officer penalty u/s 454"
+          : risk === "Critical"
+          ? "Statutory penalty / licence suspension risk per Act"
+          : "Per governing Act / Regulatory review";
+
+      return {
+        templateId: `${cat.key.toUpperCase()}-${String(idx + 1).padStart(2, "0")}`,
+        functionKey: cat.key,
+        complianceName: name,
+        actAndRule: act,
+        sectionRef: sec,
+        description: tuple[3],
+        defaultPeriodicity: tuple[4],
+        defaultDueRule: tuple[5],
+        department: cat.defaultDepartment,
+        responsibleRole: cat.responsibleRole,
+        accountableRole: cat.accountableRole,
+        reviewerRole: cat.reviewerRole,
+        riskClassification: risk,
+        priorityTier,
+        formRef,
+        penaltyForDelay,
+        reminderSchedule: "T-30 · T-7 · T-1",
+        evidenceRequirement: tuple[7],
+        applicabilityCriteria: {
+          universal: tuple[8] === "universal",
+          industries:
+            tuple[8] === "manufacturing"
+              ? /manufactur|factory|industrial|auto|textile|pharma|chemical|steel|cement|engineering|food/i
+              : tuple[8] === "food"
+              ? /food|beverage|hospitality|restaurant|catering|fmcg|dairy/i
+              : tuple[8] === "it"
+              ? /it|software|tech|saas|telecom|digital|fintech|e-commerce|media/i
+              : tuple[8] === "trade"
+              ? /trade|export|import|retail|e-commerce|logistics|manufactur|distribut/i
+              : tuple[8] === "hazmat"
+              ? /chemical|firework|explosive|pharma|oil|gas|petrol|paint|manufactur|mining/i
+              : undefined,
+          operations:
+            tuple[8] === "manufacturing"
+              ? /manufactur|factory|plant|production/i
+              : tuple[8] === "trade"
+              ? /import|export|international|supply chain|distribution/i
+              : tuple[8] === "hazmat"
+              ? /hazardous|chemical|explosive|manufacturing/i
+              : tuple[8] === "it"
+              ? /cloud|data processing|software|consumer data/i
+              : undefined,
+          entityTypes:
+            tuple[8] === "corporate"
+              ? /private|public|company|opc|llp|limited|pvt|ltd|section 8/i
+              : undefined,
+        },
+        verifiedStatutoryRule: tuple[9],
+      };
+    });
   }
 );
 
