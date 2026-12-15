@@ -28,7 +28,6 @@ import {
   Download,
   ArrowRight,
   Info,
-  Layers,
   FileCheck2,
   Search,
   UserCheck,
@@ -38,7 +37,6 @@ import { getComplianceGovtCode } from "@/utils/complianceCodes";
 import type { DashboardDataBundle } from "./types";
 import {
   ROLE_DEFINITIONS,
-  RACI_WORKFLOWS,
   mapDesignationToRole,
   detectDefaultFunction,
   filterByFunctionScope,
@@ -1287,85 +1285,46 @@ export const RoleIntelligenceDashboard: React.FC<RoleIntelligenceDashboardProps>
         </div>
       </div>
 
-      {/* Grounded Insights + RACI Governance Matrix */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A] flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#2563EB]" />
-              <span>Grounded Intelligence Insights</span>
-            </h3>
-            <span className="text-[10px] font-bold text-slate-400 uppercase">Source-Backed</span>
-          </div>
-          <div className="space-y-2.5">
-            {insights.map((ins) => (
-              <div
-                key={ins.id}
-                className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${
-                  ins.severity === "Critical"
-                    ? "bg-rose-50/70 border-rose-200"
-                    : ins.severity === "High"
-                    ? "bg-amber-50/70 border-amber-200"
-                    : "bg-slate-50 border-slate-200"
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-[#0C1B3A]">{ins.category}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold">
-                      {ins.severity}
-                    </span>
-                  </div>
-                  <p className="text-slate-700 font-medium">{ins.message}</p>
-                  <p className="text-[11px] text-slate-500">{ins.recommendedAction}</p>
-                </div>
-                <button
-                  onClick={() => go(ins.route)}
-                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-[#0C2D9C] hover:bg-blue-50"
-                >
-                  <span>Open</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
+      {/* Grounded Intelligence Insights */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A] flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#2563EB]" />
+            <span>Grounded Intelligence Insights</span>
+          </h3>
+          <span className="text-[10px] font-bold text-slate-400 uppercase">Source-Backed</span>
         </div>
-
-        {/* RACI Governance Matrix */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A] flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#2563EB]" />
-              <span>RACI Responsibility Matrix</span>
-            </h3>
-            <span className="text-[10px] font-bold text-[#0C2D9C] bg-[#EAF1FF] px-2 py-0.5 rounded-full">
-              Active: {selectedRole}
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
-                <tr>
-                  <th className="p-2.5 font-bold">GRC Workflow</th>
-                  <th className="p-2.5 font-bold">R</th>
-                  <th className="p-2.5 font-bold">A</th>
-                  <th className="p-2.5 font-bold">C</th>
-                  <th className="p-2.5 font-bold">I</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {RACI_WORKFLOWS.map((row) => (
-                  <tr key={row.workflow} className="hover:bg-slate-50/70">
-                    <td className="p-2.5 font-semibold text-[#0C1B3A]">{row.workflow}</td>
-                    <td className={`p-2.5 font-mono text-[11px] ${row.responsible.includes(selectedRole) ? "font-extrabold text-[#2563EB]" : "text-slate-600"}`}>{row.responsible}</td>
-                    <td className={`p-2.5 font-mono text-[11px] ${row.accountable.includes(selectedRole) ? "font-extrabold text-[#2563EB]" : "text-slate-600"}`}>{row.accountable}</td>
-                    <td className={`p-2.5 font-mono text-[11px] ${row.consulted.includes(selectedRole) ? "font-extrabold text-[#2563EB]" : "text-slate-600"}`}>{row.consulted}</td>
-                    <td className={`p-2.5 font-mono text-[11px] ${row.informed.includes(selectedRole) ? "font-extrabold text-[#2563EB]" : "text-slate-600"}`}>{row.informed}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {insights.map((ins) => (
+            <div
+              key={ins.id}
+              className={`p-3 rounded-xl border text-xs flex items-start justify-between gap-3 ${
+                ins.severity === "Critical"
+                  ? "bg-rose-50/70 border-rose-200"
+                  : ins.severity === "High"
+                  ? "bg-amber-50/70 border-amber-200"
+                  : "bg-slate-50 border-slate-200"
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="font-extrabold text-[#0C1B3A]">{ins.category}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold">
+                    {ins.severity}
+                  </span>
+                </div>
+                <p className="text-slate-700 font-medium">{ins.message}</p>
+                <p className="text-[11px] text-slate-500">{ins.recommendedAction}</p>
+              </div>
+              <button
+                onClick={() => go(ins.route)}
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-[#0C2D9C] hover:bg-blue-50"
+              >
+                <span>Open</span>
+                <ArrowRight className="w-3 h-3" />
+              </button>
+            </div>
+          ))}
         </div>
       </div>
 
