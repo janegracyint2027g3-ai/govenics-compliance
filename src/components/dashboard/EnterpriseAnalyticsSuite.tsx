@@ -1,9 +1,9 @@
 // src/components/dashboard/EnterpriseAnalyticsSuite.tsx
-// Comprehensive Enterprise GRC Analytics Suite:
-// StatCards, Gauge, Bar, Column, Area, Pie, Donut, Treemap, Risk Heatmap, Radar,
-// Waterfall, Gantt, Funnel, Timeline, Box Distribution, and Pareto Charts — 100% real data.
+// Interactive, Intelligent Enterprise GRC Analytics Suite with SVG gradients,
+// interactive scope filters, click-to-drill-down, and real-data diagnostic callouts.
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ResponsiveContainer,
   BarChart,
@@ -32,6 +32,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { Sparkles, Filter, ArrowUpRight, AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
   FUNCTION_CATEGORIES,
@@ -47,7 +48,34 @@ interface EnterpriseAnalyticsSuiteProps {
   isLoading?: boolean;
 }
 
-const COLORS = ["#0C1B3A", "#0C2D9C", "#2563EB", "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#64748B"];
+const RICH_PALETTE = [
+  "#1D4ED8", // Royal Blue
+  "#0EA5E9", // Sky Cyan
+  "#6366F1", // Indigo
+  "#10B981", // Emerald
+  "#F59E0B", // Amber
+  "#EC4899", // Rose Pink
+  "#8B5CF6", // Violet
+  "#14B8A6", // Teal
+  "#EF4444", // Crimson
+  "#0C1B3A", // Deep Navy
+];
+
+const RISK_COLORS: Record<string, string> = {
+  Critical: "#EF4444",
+  High: "#F59E0B",
+  Medium: "#3B82F6",
+  Low: "#10B981",
+};
+
+const TOOLTIP_STYLE = {
+  backgroundColor: "#0C1B3A",
+  borderColor: "#1E3A8A",
+  borderRadius: "12px",
+  color: "#F8FAFC",
+  fontSize: "12px",
+  boxShadow: "0 10px 25px -5px rgba(12, 27, 58, 0.35)",
+};
 
 function toWorklistStatus(raw?: string): WorklistStatus {
   const s = (raw || "").toLowerCase();
@@ -69,8 +97,12 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   isLoading = false,
 }) => {
   const { company } = useAuth();
+  const navigate = useNavigate();
 
-  const evaluated = useMemo(() => {
+  const [scopeFilter, setScopeFilter] = useState<"all" | "open" | "critical" | "overdue">("all");
+  const [selectedFn, setSelectedFn] = useState<string>("all");
+
+  const baseEvaluated = useMemo(() => {
     return FUNCTION_COMPLIANCE_CATALOGUE.map((tpl) => {
       const ev = evaluateTemplateApplicability(tpl, company, bundle.checklistItems || []);
       const saved = worklistRecords[tpl.templateId] || {};
@@ -78,10 +110,22 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       const dueDate = saved.dueDate || ev.matchedChecklistItem?.deadline || "";
       const startDate = saved.startDate || (saved.updatedAt ? saved.updatedAt.slice(0, 10) : "");
       const days = parseDueDays(dueDate);
-      const overdue = status !== "Completed" && (ev.matchedChecklistItem?.status === "Overdue" || (days !== null && days < 0));
+      const overdue =
+        status !== "Completed" &&
+        (ev.matchedChecklistItem?.status === "Overdue" || (days !== null && days < 0));
       return { ...ev, status, dueDate, startDate, days, overdue };
     }).filter((e) => e.applicable);
   }, [company, bundle.checklistItems, worklistRecords]);
+
+  const evaluated = useMemo(() => {
+    let list = baseEvaluated;
+    if (selectedFn !== "all") list = list.filter((e) => e.functionKey === selectedFn);
+    if (scopeFilter === "open") list = list.filter((e) => e.status !== "Completed");
+    if (scopeFilter === "critical")
+      list = list.filter((e) => e.riskClassification === "Critical" || e.riskClassification === "High");
+    if (scopeFilter === "overdue") list = list.filter((e) => e.overdue);
+    return list;
+  }, [baseEvaluated, selectedFn, scopeFilter]);
 
   const stats = useMemo(() => {
     const total = evaluated.length;
@@ -91,11 +135,12 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
     const comp = evaluated.filter((e) => e.status === "Completed").length;
     const over = evaluated.filter((e) => e.overdue).length;
     const pct = total > 0 ? Math.round((comp / total) * 100) : 0;
-    const openCapas = (bundle.capas || []).filter((c) => c.status !== "Closed" && c.status !== "Completed").length;
+    const openCapas = (bundle.capas || []).filter(
+      (c) => c.status !== "Closed" && c.status !== "Completed"
+    ).length;
     return { total, toDo, inProg, inRev, comp, over, pct, openCapas };
   }, [evaluated, bundle.capas]);
 
-  // Function aggregation
   const byFunction = useMemo(() => {
     return FUNCTION_CATEGORIES.map((fn) => {
       const rows = evaluated.filter((e) => e.functionKey === fn.key);
@@ -113,11 +158,15 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
     }).filter((f) => f.total > 0);
   }, [evaluated]);
 
-  // Donut: Status
+  const topFunction = useMemo(() => {
+    if (byFunction.length === 0) return null;
+    return [...byFunction].sort((a, b) => b.open - a.open)[0];
+  }, [byFunction]);
+
   const statusDonut = useMemo(
     () =>
       [
-        { name: "To Do", value: stats.toDo, color: "#94A3B8" },
+        { name: "To Do", value: stats.toDo, color: "#64748B" },
         { name: "In Progress", value: stats.inProg, color: "#2563EB" },
         { name: "In Review", value: stats.inRev, color: "#F59E0B" },
         { name: "Completed", value: stats.comp, color: "#10B981" },
@@ -125,13 +174,13 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
     [stats]
   );
 
-  // Column & Pie: Risk / Priority
   const riskColumn = useMemo(
     () =>
       ["Critical", "High", "Medium", "Low"]
         .map((lvl) => ({
           level: lvl,
           count: evaluated.filter((e) => e.riskClassification === lvl).length,
+          fill: RISK_COLORS[lvl] || "#2563EB",
         }))
         .filter((d) => d.count > 0),
     [evaluated]
@@ -143,48 +192,52 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         .map((lvl) => ({
           name: lvl,
           value: bundle.risks.filter((r) => r.riskLevel === lvl).length,
+          color: RISK_COLORS[lvl],
         }))
         .filter((d) => d.value > 0);
     }
-    return riskColumn.map((r) => ({ name: r.level, value: r.count }));
+    return riskColumn.map((r) => ({ name: r.level, value: r.count, color: r.fill }));
   }, [bundle.risks, riskColumn]);
 
-  // Treemap
   const treemapData = useMemo(
-    () => byFunction.map((f, idx) => ({ name: f.name, size: f.total, fill: COLORS[idx % COLORS.length] })),
+    () =>
+      byFunction.map((f, idx) => ({
+        name: f.name,
+        size: f.total,
+        fill: RICH_PALETTE[idx % RICH_PALETTE.length],
+      })),
     [byFunction]
   );
 
-  // Radar
   const radarData = useMemo(
-    () => byFunction.slice(0, 8).map((f) => ({ subject: f.name.slice(0, 12), score: f.pct, total: f.total })),
+    () =>
+      byFunction
+        .slice(0, 8)
+        .map((f) => ({ subject: f.name.slice(0, 12), score: f.pct, total: f.total })),
     [byFunction]
   );
 
-  // Waterfall
   const waterfallData = useMemo(
     () => [
-      { step: "Applicable", base: 0, value: stats.total },
-      { step: "To Do", base: stats.total - stats.toDo, value: stats.toDo },
-      { step: "In Prog", base: stats.comp + stats.inRev, value: stats.inProg },
-      { step: "In Review", base: stats.comp, value: stats.inRev },
-      { step: "Completed", base: 0, value: stats.comp },
+      { step: "Applicable", base: 0, value: stats.total, fill: "#0C1B3A" },
+      { step: "To Do", base: Math.max(0, stats.total - stats.toDo), value: stats.toDo, fill: "#64748B" },
+      { step: "In Prog", base: stats.comp + stats.inRev, value: stats.inProg, fill: "#2563EB" },
+      { step: "In Review", base: stats.comp, value: stats.inRev, fill: "#F59E0B" },
+      { step: "Completed", base: 0, value: stats.comp, fill: "#10B981" },
     ],
     [stats]
   );
 
-  // Funnel
   const funnelData = useMemo(
     () => [
       { name: "Applicable", value: stats.total, fill: "#0C1B3A" },
-      { name: "Active (Prog+)", value: stats.inProg + stats.inRev + stats.comp, fill: "#0C2D9C" },
-      { name: "Reviewed+", value: stats.inRev + stats.comp, fill: "#2563EB" },
+      { name: "Active (Prog+)", value: stats.inProg + stats.inRev + stats.comp, fill: "#1D4ED8" },
+      { name: "In Review+", value: stats.inRev + stats.comp, fill: "#0EA5E9" },
       { name: "Completed", value: stats.comp, fill: "#10B981" },
     ],
     [stats]
   );
 
-  // Pareto (Top Functions by Open Obligations + Cumulative %)
   const paretoData = useMemo(() => {
     const sorted = [...byFunction].sort((a, b) => b.open - a.open).slice(0, 8);
     const totalOpen = sorted.reduce((acc, s) => acc + s.open, 0) || 1;
@@ -199,7 +252,6 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
     });
   }, [byFunction]);
 
-  // Box Plot Stats (Distribution of Completion % across Functions)
   const boxStats = useMemo(() => {
     if (byFunction.length === 0) return null;
     const vals = [...byFunction.map((f) => f.pct)].sort((a, b) => a - b);
@@ -213,7 +265,6 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
     };
   }, [byFunction]);
 
-  // 5x5 Risk Heatmap
   const heatmapCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     (bundle.risks || []).forEach((r) => {
@@ -224,50 +275,110 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
     return counts;
   }, [bundle.risks]);
 
-  // Gantt & Timeline items
   const timelineItems = useMemo(() => evaluated.slice(0, 8), [evaluated]);
+
+  const gaugeColor =
+    stats.pct >= 75 ? "#10B981" : stats.pct >= 40 ? "#2563EB" : "#F59E0B";
 
   return (
     <div className="space-y-6 text-left">
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2563EB]">
-            Enterprise GRC Analytics Suite · 100% Live Records
+      {/* Intelligent Analytics Command Header */}
+      <div className="bg-gradient-to-r from-[#0C1B3A] via-[#102D78] to-[#1D4ED8] text-white rounded-2xl p-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-extrabold uppercase tracking-wider text-cyan-200">
+            <Sparkles className="w-3 h-3" /> Intelligent GRC Analytics · Live Telemetry
           </div>
-          <h2 className="text-lg font-black text-[#0C1B3A] font-heading">
-            Comprehensive Compliance &amp; Risk Visualisations
+          <h2 className="text-lg sm:text-xl font-black font-heading">
+            Interactive Compliance &amp; Risk Intelligence Suite
           </h2>
+          <p className="text-xs text-blue-100">
+            {topFunction
+              ? `Highest open focus: ${topFunction.name} (${topFunction.open} open of ${topFunction.total}) · Overall Readiness: ${stats.pct}%`
+              : `Tracking ${evaluated.length} applicable obligations across active statutory functions.`}
+          </p>
         </div>
-        <span className="text-xs text-slate-500">
-          Evaluated across {evaluated.length} applicable obligations
-        </span>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1 bg-white/10 border border-white/20 rounded-xl p-1">
+            <Filter className="w-3.5 h-3.5 text-blue-200 ml-1.5" />
+            {(
+              [
+                { id: "all", label: "All" },
+                { id: "open", label: "Open" },
+                { id: "critical", label: "Critical/High" },
+                { id: "overdue", label: "Overdue" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setScopeFilter(f.id)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
+                  scopeFilter === f.id
+                    ? "bg-white text-[#0C1B3A] shadow-xs"
+                    : "text-blue-100 hover:bg-white/10"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={selectedFn}
+            onChange={(e) => setSelectedFn(e.target.value)}
+            className="px-3 py-1.5 rounded-xl bg-white/15 border border-white/25 text-xs font-bold text-white"
+            aria-label="Filter analytics by function"
+          >
+            <option value="all" className="text-slate-900">All 15 Functions</option>
+            {FUNCTION_CATEGORIES.map((fn) => (
+              <option key={fn.key} value={fn.key} className="text-slate-900">
+                {fn.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
-      {/* StatCards */}
+      {/* Interactive StatCards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
         {[
-          { label: "Applicable", val: stats.total, cls: "text-[#0C1B3A]" },
-          { label: "To Do", val: stats.toDo, cls: "text-slate-700" },
-          { label: "In Progress", val: stats.inProg, cls: "text-[#2563EB]" },
-          { label: "In Review", val: stats.inRev, cls: "text-amber-700" },
-          { label: "Completed", val: stats.comp, cls: "text-emerald-700" },
-          { label: "Overdue", val: stats.over, cls: "text-rose-700" },
-          { label: "Readiness %", val: `${stats.pct}%`, cls: "text-[#0C2D9C]" },
-          { label: "Open CAPAs", val: stats.openCapas, cls: "text-indigo-700" },
+          { label: "Applicable", val: stats.total, accent: "border-t-[#0C1B3A] text-[#0C1B3A]", bg: "bg-white", to: "/compliance-assessment" },
+          { label: "To Do", val: stats.toDo, accent: "border-t-slate-500 text-slate-700", bg: "bg-slate-50/70", to: "/grc/schedules" },
+          { label: "In Progress", val: stats.inProg, accent: "border-t-[#2563EB] text-[#0C2D9C]", bg: "bg-blue-50/50", to: "/compliance-assessment" },
+          { label: "In Review", val: stats.inRev, accent: "border-t-amber-500 text-amber-800", bg: "bg-amber-50/50", to: "/grc/evidence" },
+          { label: "Completed", val: stats.comp, accent: "border-t-emerald-500 text-emerald-800", bg: "bg-emerald-50/50", to: "/compliance-assessment" },
+          { label: "Overdue", val: stats.over, accent: "border-t-rose-500 text-rose-700", bg: "bg-rose-50/60", to: "/grc/penalties" },
+          { label: "Readiness %", val: `${stats.pct}%`, accent: "border-t-cyan-500 text-cyan-800", bg: "bg-cyan-50/50", to: "/grc/analytics" },
+          { label: "Open CAPAs", val: stats.openCapas, accent: "border-t-violet-500 text-violet-800", bg: "bg-violet-50/50", to: "/grc/remediation" },
         ].map((c) => (
-          <div key={c.label} className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-            <div className="text-[10px] font-bold uppercase text-slate-500">{c.label}</div>
-            <div className={`text-xl font-black tabular-nums mt-1 ${c.cls}`}>
+          <button
+            key={c.label}
+            type="button"
+            onClick={() => navigate(c.to)}
+            className={`text-left ${c.bg} border border-slate-200 border-t-4 ${c.accent} rounded-xl p-3.5 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all group`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-bold uppercase text-slate-500">{c.label}</span>
+              <ArrowUpRight className="w-3 h-3 text-slate-300 group-hover:text-[#2563EB]" />
+            </div>
+            <div className="text-xl font-black tabular-nums mt-1">
               {isLoading ? "—" : c.val}
             </div>
-          </div>
+          </button>
         ))}
       </div>
 
       {/* Row 1: Gauge + Donut + Pie */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Gauge Chart · Compliance Readiness</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Gauge Chart · Compliance Readiness</h3>
+            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#0C2D9C] text-[10px] font-bold">
+              {stats.pct >= 75 ? "Strong" : stats.pct >= 40 ? "Building" : "Action Needed"}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 mb-2">Live completion ratio across filtered scope</p>
           <div className="h-52 relative">
             <ResponsiveContainer width="100%" height="100%">
               <RadialBarChart
@@ -277,47 +388,57 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 outerRadius="100%"
                 startAngle={180}
                 endAngle={0}
-                data={[{ name: "Readiness", value: stats.pct, fill: "#2563EB" }]}
+                data={[{ name: "Readiness", value: stats.pct, fill: gaugeColor }]}
               >
-                <RadialBar background dataKey="value" cornerRadius={8} />
-                <Tooltip />
+                <RadialBar background={{ fill: "#E2E8F0" }} dataKey="value" cornerRadius={10} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
               </RadialBarChart>
             </ResponsiveContainer>
             <div className="absolute inset-x-0 bottom-6 text-center">
-              <div className="text-2xl font-black text-[#0C1B3A]">{stats.pct}%</div>
-              <div className="text-[11px] text-slate-500">{stats.comp} of {stats.total} completed</div>
+              <div className="text-3xl font-black text-[#0C1B3A] tabular-nums">{stats.pct}%</div>
+              <div className="text-[11px] font-semibold text-slate-500">{stats.comp} of {stats.total} completed</div>
             </div>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Donut Chart · Workflow Status</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Donut Chart · Workflow Status</h3>
+            <span className="text-[10px] font-bold text-slate-400">4 Stages</span>
+          </div>
+          <p className="text-[11px] text-slate-500 mb-2">To Do, In Progress, In Review &amp; Completed split</p>
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={statusDonut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={45} outerRadius={75} label>
+                <Pie data={statusDonut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={46} outerRadius={76} paddingAngle={3} label>
                   {statusDonut.map((e) => (
                     <Cell key={e.name} fill={e.color} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Pie Chart · Risk Severity Mix</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <div className="flex items-center justify-between mb-1">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Pie Chart · Risk Severity Mix</h3>
+            <button onClick={() => navigate("/grc/risk-register")} className="text-[10px] font-bold text-[#2563EB] hover:underline">
+              Risk Register →
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 mb-2">Critical, High, Medium &amp; Low exposure distribution</p>
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={pieRiskData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={75} label>
-                  {pieRiskData.map((_, i) => (
-                    <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                <Pie data={pieRiskData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={76} paddingAngle={2} label>
+                  {pieRiskData.map((e, i) => (
+                    <Cell key={i} fill={e.color || RICH_PALETTE[i % RICH_PALETTE.length]} />
                   ))}
                 </Pie>
-                <Tooltip />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
               </PieChart>
             </ResponsiveContainer>
@@ -327,48 +448,78 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
       {/* Row 2: Bar + Column + Area */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Bar Chart · Obligations by Function</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Bar Chart · Obligations by Function</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Click any bar to open that function workspace</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={byFunction.slice(0, 8)} layout="vertical">
+              <BarChart
+                data={byFunction.slice(0, 8)}
+                layout="vertical"
+                onClick={(st: any) => {
+                  const key = st?.activePayload?.[0]?.payload?.key;
+                  if (key) navigate(`/grc/functions/${key}`);
+                }}
+              >
+                <defs>
+                  <linearGradient id="fnBarGrad" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor="#0C2D9C" />
+                    <stop offset="100%" stopColor="#0EA5E9" />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                 <YAxis dataKey="name" type="category" width={105} tick={{ fontSize: 9 }} />
-                <Tooltip />
-                <Bar dataKey="total" fill="#0C2D9C" radius={[0, 4, 4, 0]} name="Applicable" />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Bar dataKey="total" fill="url(#fnBarGrad)" radius={[0, 6, 6, 0]} name="Applicable" className="cursor-pointer" />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Column Chart · Risk Classification</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Column Chart · Risk Classification</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Obligation count per statutory risk tier</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={riskColumn}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis dataKey="level" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="count" fill="#2563EB" radius={[6, 6, 0, 0]} name="Obligations" />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Bar dataKey="count" radius={[6, 6, 0, 0]} name="Obligations">
+                  {riskColumn.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.fill} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Area Chart · Function Workload Curve</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Area Chart · Function Workload Curve</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Total vs Completed obligations across functions</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={byFunction.slice(0, 8)}>
+                <defs>
+                  <linearGradient id="areaTotal" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366F1" stopOpacity={0.45} />
+                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0.04} />
+                  </linearGradient>
+                  <linearGradient id="areaComp" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.5} />
+                    <stop offset="95%" stopColor="#10B981" stopOpacity={0.05} />
+                  </linearGradient>
+                </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis dataKey="name" tick={{ fontSize: 9 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
-                <Tooltip />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
-                <Area type="monotone" dataKey="total" stroke="#0C1B3A" fill="#0C2D9C" fillOpacity={0.18} name="Total" />
-                <Area type="monotone" dataKey="completed" stroke="#10B981" fill="#10B981" fillOpacity={0.25} name="Completed" />
+                <Area type="monotone" dataKey="total" stroke="#4F46E5" strokeWidth={2} fill="url(#areaTotal)" name="Total" />
+                <Area type="monotone" dataKey="completed" stroke="#10B981" strokeWidth={2} fill="url(#areaComp)" name="Completed" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -377,34 +528,41 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
       {/* Row 3: Treemap + Radar + Risk Heatmap */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Treemap · Function Density</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Treemap · Function Density</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Proportional statutory footprint by function</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <Treemap data={treemapData} dataKey="size" stroke="#fff" fill="#2563EB">
-                <Tooltip />
+              <Treemap data={treemapData} dataKey="size" stroke="#fff">
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
               </Treemap>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Radar Chart · Function Readiness %</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Radar Chart · Function Readiness %</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Multi-domain maturity balance (0–100%)</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={radarData}>
                 <PolarGrid stroke="#CBD5E1" />
-                <PolarAngleAxis dataKey="subject" tick={{ fontSize: 9 }} />
+                <PolarAngleAxis dataKey="subject" tick={{ fontSize: 9, fill: "#334155" }} />
                 <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 8 }} />
-                <Tooltip />
-                <Radar name="Completion %" dataKey="score" stroke="#0C2D9C" fill="#2563EB" fillOpacity={0.3} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
+                <Radar name="Completion %" dataKey="score" stroke="#8B5CF6" fill="#6366F1" fillOpacity={0.35} />
               </RadarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-2">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Risk Heatmap Matrix</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Risk Heatmap Matrix</h3>
+            <button onClick={() => navigate("/grc/risk-register")} className="text-[10px] font-bold text-[#2563EB] hover:underline">
+              Details →
+            </button>
+          </div>
           <p className="text-[11px] text-slate-500">Likelihood × Impact ({(bundle.risks || []).length} recorded risks)</p>
           <div className="grid grid-cols-5 gap-1.5 pt-1">
             {[5, 4, 3, 2, 1].map((l) =>
@@ -413,14 +571,18 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 const score = l * i;
                 const cls =
                   score >= 16
-                    ? "bg-rose-100 border-rose-300 text-rose-800"
+                    ? "bg-rose-500/20 border-rose-400 text-rose-800"
                     : score >= 10
-                    ? "bg-amber-100 border-amber-300 text-amber-800"
+                    ? "bg-amber-400/25 border-amber-400 text-amber-900"
                     : score >= 5
-                    ? "bg-blue-50 border-blue-200 text-[#0C2D9C]"
-                    : "bg-emerald-50 border-emerald-200 text-emerald-800";
+                    ? "bg-sky-400/20 border-sky-300 text-sky-900"
+                    : "bg-emerald-400/20 border-emerald-300 text-emerald-900";
                 return (
-                  <div key={`${l}-${i}`} className={`h-8 rounded-lg border flex items-center justify-center text-xs font-bold ${cls}`}>
+                  <div
+                    key={`${l}-${i}`}
+                    title={`Likelihood ${l} × Impact ${i} (Score ${score}): ${count} risk(s)`}
+                    className={`h-8 rounded-lg border flex items-center justify-center text-xs font-extrabold tabular-nums ${cls}`}
+                  >
                     {count > 0 ? count : "·"}
                   </div>
                 );
@@ -432,28 +594,34 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
       {/* Row 4: Waterfall + Funnel + Pareto */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Waterfall Chart · Net Progression</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Waterfall Chart · Net Progression</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Bridge from Applicable total down to Completed</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={waterfallData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis dataKey="step" tick={{ fontSize: 10 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
-                <Tooltip />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Bar dataKey="base" stackId="w" fill="transparent" />
-                <Bar dataKey="value" stackId="w" fill="#2563EB" radius={[4, 4, 0, 0]} name="Obligations" />
+                <Bar dataKey="value" stackId="w" radius={[6, 6, 0, 0]} name="Obligations">
+                  {waterfallData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.fill} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Funnel Chart · Execution Pipeline</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Funnel Chart · Execution Pipeline</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Stage-to-stage completion conversion</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <FunnelChart>
-                <Tooltip />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Funnel dataKey="value" data={funnelData} isAnimationActive={false}>
                   <LabelList position="right" fill="#0C1B3A" stroke="none" dataKey="name" />
                 </Funnel>
@@ -462,8 +630,9 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-2">Pareto Chart · Open Workload (80/20)</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Pareto Chart · Open Workload (80/20)</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Functions driving cumulative open obligations</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={paretoData}>
@@ -471,10 +640,10 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 <XAxis dataKey="name" tick={{ fontSize: 9 }} />
                 <YAxis yAxisId="left" allowDecimals={false} tick={{ fontSize: 10 }} />
                 <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} />
-                <Tooltip />
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
-                <Bar yAxisId="left" dataKey="open" fill="#0C2D9C" radius={[4, 4, 0, 0]} name="Open Items" />
-                <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="#EF4444" strokeWidth={2} name="Cum %" />
+                <Bar yAxisId="left" dataKey="open" fill="#0EA5E9" radius={[4, 4, 0, 0]} name="Open Items" />
+                <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="#EC4899" strokeWidth={2.5} dot={{ r: 3 }} name="Cum %" />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -483,31 +652,33 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
       {/* Row 5: Box Distribution + Gantt Chart + Statutory Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Box Plot Distribution */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Box Plot · Completion % Spread</h3>
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-4">
+          <div>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Box Plot · Completion % Spread</h3>
+            <p className="text-[11px] text-slate-500">Quartile dispersion across active functions</p>
+          </div>
           {boxStats ? (
             <div className="space-y-4 pt-2">
-              <div className="relative h-10 bg-slate-100 rounded-lg border border-slate-200 flex items-center px-2">
+              <div className="relative h-12 bg-gradient-to-r from-rose-50 via-blue-50 to-emerald-50 rounded-xl border border-slate-200 flex items-center px-2">
                 <div
-                  className="absolute h-1 bg-slate-400"
+                  className="absolute h-1 bg-slate-500"
                   style={{ left: `${boxStats.min}%`, width: `${Math.max(2, boxStats.max - boxStats.min)}%` }}
                 />
                 <div
-                  className="absolute h-6 bg-[#2563EB]/30 border-2 border-[#0C2D9C] rounded"
+                  className="absolute h-7 bg-gradient-to-r from-[#2563EB]/40 to-[#0EA5E9]/40 border-2 border-[#0C2D9C] rounded-md"
                   style={{ left: `${boxStats.q1}%`, width: `${Math.max(4, boxStats.q3 - boxStats.q1)}%` }}
                 />
                 <div
-                  className="absolute h-7 w-1 bg-emerald-600 rounded"
+                  className="absolute h-8 w-1.5 bg-emerald-600 rounded-full shadow-xs"
                   style={{ left: `${boxStats.median}%` }}
                 />
               </div>
               <div className="grid grid-cols-5 text-center text-[11px] font-bold">
-                <div><div className="text-slate-400 text-[9px]">MIN</div>{boxStats.min}%</div>
-                <div><div className="text-slate-400 text-[9px]">Q1</div>{boxStats.q1}%</div>
-                <div><div className="text-emerald-700 text-[9px]">MEDIAN</div>{boxStats.median}%</div>
-                <div><div className="text-slate-400 text-[9px]">Q3</div>{boxStats.q3}%</div>
-                <div><div className="text-slate-400 text-[9px]">MAX</div>{boxStats.max}%</div>
+                <div className="p-1.5 rounded-lg bg-slate-50"><div className="text-slate-400 text-[9px]">MIN</div>{boxStats.min}%</div>
+                <div className="p-1.5 rounded-lg bg-blue-50/60"><div className="text-slate-500 text-[9px]">Q1</div>{boxStats.q1}%</div>
+                <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-800"><div className="text-emerald-600 text-[9px]">MEDIAN</div>{boxStats.median}%</div>
+                <div className="p-1.5 rounded-lg bg-blue-50/60"><div className="text-slate-500 text-[9px]">Q3</div>{boxStats.q3}%</div>
+                <div className="p-1.5 rounded-lg bg-slate-50"><div className="text-slate-400 text-[9px]">MAX</div>{boxStats.max}%</div>
               </div>
             </div>
           ) : (
@@ -515,15 +686,30 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
           )}
         </div>
 
-        {/* Gantt Chart */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-2.5">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Gantt Chart · Active Schedules</h3>
-          <div className="space-y-2 max-h-48 overflow-y-auto">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Gantt Chart · Active Schedules</h3>
+            <span className="text-[10px] font-bold text-[#2563EB]">Click to Open</span>
+          </div>
+          <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
             {timelineItems.map((it) => {
-              const barW = it.status === "Completed" ? "100%" : it.status === "In Review" ? "75%" : it.status === "In Progress" ? "45%" : "18%";
-              const barColor = it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : it.status === "In Review" ? "bg-amber-500" : "bg-[#2563EB]";
+              const barW =
+                it.status === "Completed" ? "100%" : it.status === "In Review" ? "75%" : it.status === "In Progress" ? "48%" : "18%";
+              const barColor =
+                it.status === "Completed"
+                  ? "bg-gradient-to-r from-emerald-500 to-teal-500"
+                  : it.overdue
+                  ? "bg-gradient-to-r from-rose-500 to-pink-500"
+                  : it.status === "In Review"
+                  ? "bg-gradient-to-r from-amber-400 to-orange-500"
+                  : "bg-gradient-to-r from-[#0C2D9C] to-[#0EA5E9]";
               return (
-                <div key={it.templateId} className="space-y-0.5 text-[11px]">
+                <button
+                  key={it.templateId}
+                  type="button"
+                  onClick={() => navigate(`/grc/functions/${it.functionKey}`)}
+                  className="w-full text-left space-y-1 text-[11px] hover:bg-slate-50 p-1 rounded-lg transition-colors"
+                >
                   <div className="flex justify-between font-semibold text-slate-700">
                     <span className="truncate max-w-[170px]">{it.complianceName}</span>
                     <span className="text-[10px] text-slate-400">{it.dueDate || it.defaultDueRule}</span>
@@ -531,22 +717,44 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                   <div className="h-2.5 bg-slate-100 rounded-full overflow-hidden">
                     <div className={`h-full rounded-full ${barColor}`} style={{ width: barW }} />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
         </div>
 
-        {/* Timeline */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-2.5">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Timeline · Statutory Milestones</h3>
-          <div className="relative pl-4 border-l-2 border-blue-200 space-y-2.5 max-h-48 overflow-y-auto">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Timeline · Statutory Milestones</h3>
+            <span className="text-[10px] font-bold text-slate-400">Live Status</span>
+          </div>
+          <div className="relative pl-4 border-l-2 border-indigo-200 space-y-2.5 max-h-52 overflow-y-auto pr-1">
             {timelineItems.map((it) => (
-              <div key={it.templateId} className="relative text-[11px]">
-                <span className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-1 ${it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : "bg-[#2563EB]"}`} />
-                <div className="font-bold text-[#0C1B3A] truncate">{it.complianceName}</div>
-                <div className="text-[10px] text-slate-500">{it.status} · {it.dueDate || it.defaultDueRule}</div>
-              </div>
+              <button
+                key={it.templateId}
+                type="button"
+                onClick={() => navigate(`/grc/functions/${it.functionKey}`)}
+                className="w-full text-left relative text-[11px] hover:bg-slate-50 p-1 rounded-lg transition-colors block"
+              >
+                <span
+                  className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-2 ring-2 ring-white ${
+                    it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : "bg-[#2563EB]"
+                  }`}
+                />
+                <div className="font-bold text-[#0C1B3A] truncate flex items-center gap-1.5">
+                  {it.status === "Completed" ? (
+                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                  ) : it.overdue ? (
+                    <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                  ) : (
+                    <Clock className="w-3 h-3 text-[#2563EB] shrink-0" />
+                  )}
+                  <span className="truncate">{it.complianceName}</span>
+                </div>
+                <div className="text-[10px] text-slate-500 pl-4">
+                  {it.status} · {it.dueDate || it.defaultDueRule}
+                </div>
+              </button>
             ))}
           </div>
         </div>
