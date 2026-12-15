@@ -104,13 +104,16 @@ export default function FunctionComplianceWorkspacePage() {
     setPage(1);
   }, [fnMeta.name]);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (syncJira = true) => {
     setLoading(true);
     try {
       const orgId = company?.companyId || user?.companyId || "";
+      const wlQs = new URLSearchParams();
+      if (orgId) wlQs.set("companyId", orgId);
+      if (syncJira) wlQs.set("syncJira", "1");
       const [chkRes, wlRes, jiraRes, evRes] = await Promise.allSettled([
         fetch("/api/compliance/checklist", { credentials: "include" }),
-        fetch(`/api/compliance/function-worklist${orgId ? `?companyId=${encodeURIComponent(orgId)}` : ""}`, {
+        fetch(`/api/compliance/function-worklist?${wlQs.toString()}`, {
           credentials: "include",
         }),
         fetch(`/api/compliance/jira-automation${orgId ? `?companyId=${encodeURIComponent(orgId)}` : ""}`, {
@@ -230,6 +233,12 @@ export default function FunctionComplianceWorkspacePage() {
           templateId: row.templateId,
           functionKey: fnMeta.key,
           companyId: company?.companyId || user?.companyId,
+          companyName: company?.companyName,
+          category: fnMeta.name,
+          complianceName: row.complianceName,
+          statutoryReference: `${row.actAndRule} (${row.sectionRef})`,
+          periodicity: row.defaultPeriodicity,
+          jiraIssueKey: row.jiraIssueKey,
           status: nextStatus,
           ...extra,
         }),
@@ -240,7 +249,10 @@ export default function FunctionComplianceWorkspacePage() {
         if (selectedRow?.templateId === row.templateId) {
           setSelectedRow((prev: any) => (prev ? { ...prev, ...json.record, status: json.record.status } : null));
         }
-        setFeedback({ ok: true, text: `${row.complianceName} updated to ${nextStatus}.` });
+        const jiraNote = json.jiraPush?.jiraIssueKey
+          ? ` (Synced with Jira ${json.jiraPush.jiraIssueKey})`
+          : "";
+        setFeedback({ ok: true, text: `${row.complianceName} updated to ${nextStatus}.${jiraNote}` });
       } else {
         setFeedback({ ok: false, text: json.error || "Failed to update workflow status." });
       }
@@ -408,8 +420,9 @@ export default function FunctionComplianceWorkspacePage() {
                 <span>{jiraSyncing ? "Syncing Jira..." : "Sync to Jira (GV)"}</span>
               </button>
               <button
-                onClick={loadData}
+                onClick={() => loadData(true)}
                 disabled={loading}
+                title="Sync statuses from Jira GV"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
