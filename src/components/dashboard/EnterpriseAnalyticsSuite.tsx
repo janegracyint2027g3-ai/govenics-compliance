@@ -373,7 +373,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-1">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Gauge Chart · Compliance Readiness</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Compliance Readiness</h3>
             <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#0C2D9C] text-[10px] font-bold">
               {stats.pct >= 75 ? "Strong" : stats.pct >= 40 ? "Building" : "Action Needed"}
             </span>
@@ -403,7 +403,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-1">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Donut Chart · Workflow Status</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Workflow Status</h3>
             <span className="text-[10px] font-bold text-slate-400">4 Stages</span>
           </div>
           <p className="text-[11px] text-slate-500 mb-2">To Do, In Progress, In Review &amp; Completed split</p>
@@ -424,7 +424,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
           <div className="flex items-center justify-between mb-1">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Pie Chart · Risk Severity Mix</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk Severity Mix</h3>
             <button onClick={() => navigate("/grc/risk-register")} className="text-[10px] font-bold text-[#2563EB] hover:underline">
               Risk Register →
             </button>
@@ -449,7 +449,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       {/* Row 2: Bar + Column + Area */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Bar Chart · Obligations by Function</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Obligations by Function</h3>
           <p className="text-[11px] text-slate-500 mb-2">Click any bar to open that function workspace</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -478,7 +478,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Column Chart · Risk Classification</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk Classification</h3>
           <p className="text-[11px] text-slate-500 mb-2">Obligation count per statutory risk tier</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -498,7 +498,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Area Chart · Function Workload Curve</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Workload Curve</h3>
           <p className="text-[11px] text-slate-500 mb-2">Total vs Completed obligations across functions</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -529,7 +529,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       {/* Row 3: Treemap + Radar + Risk Heatmap */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Treemap · Function Density</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Density</h3>
           <p className="text-[11px] text-slate-500 mb-2">Proportional statutory footprint by function</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -541,7 +541,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Radar Chart · Function Readiness %</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Readiness %</h3>
           <p className="text-[11px] text-slate-500 mb-2">Multi-domain maturity balance (0–100%)</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -558,7 +558,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Risk Heatmap Matrix</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Risk Heatmap</h3>
             <button onClick={() => navigate("/grc/risk-register")} className="text-[10px] font-bold text-[#2563EB] hover:underline">
               Details →
             </button>
@@ -595,7 +595,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       {/* Row 4: Waterfall + Funnel + Pareto */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Waterfall Chart · Net Progression</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Net Compliance Progression</h3>
           <p className="text-[11px] text-slate-500 mb-2">Bridge from Applicable total down to Completed</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -616,7 +616,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Funnel Chart · Execution Pipeline</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Execution Pipeline</h3>
           <p className="text-[11px] text-slate-500 mb-2">Stage-to-stage completion conversion</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -631,7 +631,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         </div>
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Pareto Chart · Open Workload (80/20)</h3>
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Open Workload Concentration (80/20)</h3>
           <p className="text-[11px] text-slate-500 mb-2">Functions driving cumulative open obligations</p>
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
@@ -654,7 +654,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-4">
           <div>
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Box Plot · Completion % Spread</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Completion % Spread</h3>
             <p className="text-[11px] text-slate-500">Quartile dispersion across active functions</p>
           </div>
           {boxStats ? (
@@ -688,7 +688,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Gantt Chart · Active Schedules</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Active Obligation Schedules</h3>
             <span className="text-[10px] font-bold text-[#2563EB]">Click to Open</span>
           </div>
           <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
@@ -725,7 +725,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs hover:shadow-md transition-shadow space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Timeline · Statutory Milestones</h3>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Statutory Milestones</h3>
             <span className="text-[10px] font-bold text-slate-400">Live Status</span>
           </div>
           <div className="relative pl-4 border-l-2 border-indigo-200 space-y-2.5 max-h-52 overflow-y-auto pr-1">
