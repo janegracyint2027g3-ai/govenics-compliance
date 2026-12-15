@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
-  ComplianceOfficerAndDomainBar,
   OFFICER_AND_DOMAIN_TABS,
 } from "@/components/compliance/ComplianceOfficerAndDomainBar";
 import {
@@ -607,8 +606,6 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
             </button>
           </div>
         </header>
-
-        <ComplianceOfficerAndDomainBar />
 
         <main
           className={`grc-main flex-1 ${noPadding ? "" : "p-4 sm:p-6 lg:p-7"} max-w-[1460px] w-full mx-auto`}
