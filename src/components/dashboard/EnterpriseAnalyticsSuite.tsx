@@ -23,9 +23,6 @@ import {
   RadialBar,
   ComposedChart,
   Line,
-  FunnelChart,
-  Funnel,
-  LabelList,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -736,18 +733,56 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
       {/* ROW 5 (4 / 4 / 4): Execution Pipeline + Risk Classification + Workflow Status */}
       <div className="grid grid-cols-12 gap-5">
-        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Execution Pipeline</h3>
-          <p className="text-[11px] text-slate-500 mb-2">Stage-to-stage completion conversion</p>
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <FunnelChart>
-                <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Funnel dataKey="value" data={funnelData} isAnimationActive={false}>
-                  <LabelList position="right" fill="#0C1B3A" stroke="none" dataKey="name" />
-                </Funnel>
-              </FunnelChart>
-            </ResponsiveContainer>
+        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Execution Pipeline</h3>
+              <p className="text-[11px] text-slate-500">Stage-to-stage completion conversion</p>
+            </div>
+            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#102D78] text-[10px] font-extrabold tabular-nums">
+              {stats.total > 0 ? Math.round((stats.comp / stats.total) * 100) : 0}% Done
+            </span>
+          </div>
+          <div className="space-y-3 my-auto">
+            {funnelData.map((stage, idx) => {
+              const base = funnelData[0]?.value || 1;
+              const pct = Math.round((stage.value / base) * 100);
+              const barPct = stage.value > 0 ? Math.max(10, pct) : 4;
+              const gradients = [
+                "from-[#0C1B3A] to-[#102D78]",
+                "from-[#102D78] to-[#2457D6]",
+                "from-[#2457D6] to-[#3B82F6]",
+                "from-[#3B82F6] to-[#60A5FA]",
+              ];
+              return (
+                <div
+                  key={stage.name}
+                  className="group p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/40 transition-all"
+                >
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: stage.fill }}
+                      />
+                      <span className="font-bold text-[#0C1B3A]">{stage.name}</span>
+                    </div>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <span className="font-black text-[#102D78]">{stage.value}</span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                        {pct}%
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full bg-gradient-to-r ${gradients[idx % gradients.length]} transition-all duration-500`}
+                      style={{ width: `${barPct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
