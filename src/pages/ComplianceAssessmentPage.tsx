@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   ShieldAlert,
   MessageSquarePlus,
+  Send,
 } from "lucide-react";
 
 interface ChecklistItem {
@@ -41,6 +42,7 @@ interface ChecklistItem {
   status: "Not Started" | "In Progress" | "Completed" | "Overdue" | "Not Applicable" | "Under Review";
   notes?: string;
   internalDeadline?: string;
+  jiraIssueKey?: string | null;
   updatedAt?: string;
 }
 
@@ -66,6 +68,7 @@ export default function ComplianceAssessmentPage() {
   const [icpLabel, setIcpLabel] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
+  const [jiraSyncing, setJiraSyncing] = useState<boolean>(false);
   const [showGeneratorPanel, setShowGeneratorPanel] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
@@ -86,10 +89,12 @@ export default function ComplianceAssessmentPage() {
     document.title = "Intelligent Statutory Compliance Checklist | GOVENICS";
   }, []);
 
-  const fetchChecklist = useCallback(async () => {
+  const fetchChecklist = useCallback(async (syncJira = true) => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/compliance/checklist", { credentials: "include" });
+      const res = await fetch(`/api/compliance/checklist${syncJira ? "?syncJira=1" : ""}`, {
+        credentials: "include",
+      });
       const json = await res.json();
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
@@ -155,8 +160,12 @@ export default function ComplianceAssessmentPage() {
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
         setSummary(json.checklist.summary || null);
-        setSaveToast(`Status updated to "${newStatus}" and synced across GRC pages.`);
-        setTimeout(() => setSaveToast(null), 2500);
+        const jiraNote =
+          Array.isArray(json.jiraPushes) && json.jiraPushes.length > 0
+            ? ` & Jira (${json.jiraPushes.join(", ")})`
+            : "";
+        setSaveToast(`Status updated to "${newStatus}" and synced across GRC pages${jiraNote}.`);
+        setTimeout(() => setSaveToast(null), 3000);
       }
     } catch (err) {
       console.error("Failed to auto-save status change", err);
@@ -210,6 +219,29 @@ export default function ComplianceAssessmentPage() {
       console.error("Failed to save changes", err);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSyncJiraChecklist = async () => {
+    setJiraSyncing(true);
+    try {
+      const res = await fetch("/api/compliance/checklist", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ syncAllToJira: true }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.checklist) {
+        setItems(json.checklist.items || []);
+        setSummary(json.checklist.summary || null);
+        setSaveToast(json.message || "Checklist synced with Jira Project GV.");
+        setTimeout(() => setSaveToast(null), 4000);
+      }
+    } catch (err) {
+      console.error("Failed to sync checklist to Jira", err);
+    } finally {
+      setJiraSyncing(false);
     }
   };
 
@@ -289,13 +321,23 @@ export default function ComplianceAssessmentPage() {
               )}
 
               {items.length > 0 && (
-                <button
-                  onClick={() => setShowGeneratorPanel((prev) => !prev)}
-                  className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-blue-50 text-[#0C2D9C] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>{showGeneratorPanel ? "Hide Configuration" : "Configure & Regenerate"}</span>
-                </button>
+                <>
+                  <button
+                    onClick={handleSyncJiraChecklist}
+                    disabled={jiraSyncing}
+                    className="px-4 py-2.5 bg-[#0C2D9C] hover:bg-[#1D4ED8] disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{jiraSyncing ? "Syncing Jira..." : "Sync Checklist with Jira (GV)"}</span>
+                  </button>
+                  <button
+                    onClick={() => setShowGeneratorPanel((prev) => !prev)}
+                    className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-blue-50 text-[#0C2D9C] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>{showGeneratorPanel ? "Hide Configuration" : "Configure & Regenerate"}</span>
+                  </button>
+                </>
               )}
 
               <a
@@ -495,6 +537,11 @@ export default function ComplianceAssessmentPage() {
                           <span className="text-[11px] font-bold text-slate-400">
                             {item.legislation}
                           </span>
+                          {item.jiraIssueKey && (
+                            <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0C2D9C] border border-blue-200 font-mono text-[10px] font-bold">
+                              Jira: {item.jiraIssueKey}
+                            </span>
+                          )}
                         </div>
 
                         <h3 className="text-base font-bold text-slate-900 font-heading">

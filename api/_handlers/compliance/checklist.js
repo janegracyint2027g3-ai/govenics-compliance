@@ -6,6 +6,55 @@ import { redis, KEYS } from "../../_lib/redis.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 import { buildChecklistSummary } from "./generate.js";
 
+const SUPABASE_URL = (
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  process.env.Project_URL ||
+  ""
+).replace(/\/$/, "");
+
+const SUPABASE_SERVICE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SERVICE_KEY ||
+  process.env.Secret_key ||
+  "";
+
+function mapChecklistStatusToJira(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "completed") return "Completed";
+  if (s === "in progress") return "In Progress";
+  if (s === "under review" || s === "needs review" || s === "in review") return "In Review";
+  return "To Do";
+}
+
+function mapJiraStatusToChecklist(jiraStatus) {
+  const s = String(jiraStatus || "").toLowerCase();
+  if (s.includes("done") || s.includes("complete") || s.includes("closed") || s.includes("resolved")) {
+    return "Completed";
+  }
+  if (s.includes("review")) return "Under Review";
+  if (s.includes("progress") || s.includes("doing")) return "In Progress";
+  return "Not Started";
+}
+
+async function callJiraEngine(payload) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/jira-compliance-engine`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+        apikey: SUPABASE_SERVICE_KEY,
+      },
+      body: JSON.stringify(payload),
+    });
+    return await res.json().catch(() => null);
+  } catch {
+    return null;
+  }
+}
+
 function normalizeChecklist(checklist) {
   const items = (checklist.items || []).map((item) => {
     const normalizedStatus = item.status || item.completionStatus || "Not Started";
@@ -60,17 +109,52 @@ export default async function handler(req, res) {
       }
       const parsed =
         typeof checklistRaw === "string" ? JSON.parse(checklistRaw) : checklistRaw;
+
+      // Bi-directional pull from Jira Project GV when ?syncJira=1
+      let jiraSyncedCount = 0;
+      if (req.query?.syncJira === "1" || req.query?.syncJira === "true") {
+        const syncRes = await callJiraEngine({
+          action: "sync_status",
+          companyId: effectiveCompanyId,
+          actor: user.email || user.fullName || "compliance-portal",
+        });
+        if (syncRes?.success && Array.isArray(syncRes.tasks) && syncRes.tasks.length > 0) {
+          let changed = false;
+          parsed.items = (parsed.items || []).map((item) => {
+            const jt = syncRes.tasks.find(
+              (t) =>
+                t.obligation_id === item.ruleId ||
+                (t.compliance_name || "").toLowerCase() === (item.title || "").toLowerCase()
+            );
+            if (!jt) return item;
+            const mapped = mapJiraStatusToChecklist(jt.status);
+            const nextKey = jt.jira_issue_key || item.jiraIssueKey;
+            if (nextKey !== item.jiraIssueKey || (mapped !== item.status && item.status !== "Not Applicable")) {
+              changed = true;
+              jiraSyncedCount++;
+              return {
+                ...item,
+                jiraIssueKey: nextKey,
+                status: item.status === "Not Applicable" ? item.status : mapped,
+                completionStatus: item.status === "Not Applicable" ? item.status : mapped,
+                updatedAt: new Date().toISOString(),
+              };
+            }
+            return item;
+          });
+          if (changed) {
+            await redis.set(KEYS.checklist(effectiveCompanyId), JSON.stringify(normalizeChecklist(parsed)));
+          }
+        }
+      }
+
       const checklist = normalizeChecklist(parsed);
-      return successResponse(res, { checklist });
+      return successResponse(res, { checklist, jiraSyncedCount });
     }
 
     if (req.method === "PUT") {
-      // Update individual item statuses / notes / deadlines
-      const { itemUpdates } = req.body || {};
-
-      if (!Array.isArray(itemUpdates) || itemUpdates.length === 0) {
-        return errorResponse(res, 400, "itemUpdates array is required.");
-      }
+      // Update individual item statuses / notes / deadlines OR bulk-sync checklist to Jira
+      const { itemUpdates, syncAllToJira } = req.body || {};
 
       const checklistRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
       if (!checklistRaw) {
@@ -78,6 +162,66 @@ export default async function handler(req, res) {
       }
       const checklist =
         typeof checklistRaw === "string" ? JSON.parse(checklistRaw) : checklistRaw;
+
+      if (syncAllToJira) {
+        const applicableItems = (checklist.items || []).filter(
+          (it) => it.status !== "Not Applicable"
+        );
+        const period = new Date().toISOString().slice(0, 7);
+        const jiraRes = await callJiraEngine({
+          action: "activate_category",
+          companyId: effectiveCompanyId,
+          companyName: user.companyName || "GOVENICS Organization",
+          category: "Statutory Compliance Checklist",
+          assigneeEmail: user.email,
+          assigneeUserId: user.userId,
+          obligations: applicableItems.map((it) => ({
+            obligationId: it.ruleId,
+            complianceName: it.title,
+            statutoryReference: it.legislation || "Applicable Regulation",
+            compliancePeriod: String(it.frequency || "").toLowerCase().includes("annual")
+              ? String(new Date().getFullYear())
+              : period,
+            periodicity: it.frequency || "Monthly",
+            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(it.internalDeadline || it.deadline || "")
+              ? it.internalDeadline || it.deadline
+              : undefined,
+            jurisdiction: "India",
+            authority: it.category || "Compliance & Legal",
+            requiredDocuments: Array.isArray(it.requiredDocuments)
+              ? it.requiredDocuments.join(", ")
+              : it.requiredDocuments || "",
+            priority: it.priority || "Medium",
+            riskLevel: it.priority || "Medium",
+          })),
+        });
+
+        const keyMap = {};
+        for (const cr of jiraRes?.created || []) {
+          if (cr.obligation_id && cr.jira_issue_key) keyMap[cr.obligation_id] = cr.jira_issue_key;
+        }
+        for (const sk of jiraRes?.skipped || []) {
+          if (sk.obligation_id && sk.jira_issue_key) keyMap[sk.obligation_id] = sk.jira_issue_key;
+        }
+
+        checklist.items = (checklist.items || []).map((it) =>
+          keyMap[it.ruleId] ? { ...it, jiraIssueKey: keyMap[it.ruleId] } : it
+        );
+        const normalizedBulk = normalizeChecklist(checklist);
+        await redis.set(KEYS.checklist(effectiveCompanyId), JSON.stringify(normalizedBulk));
+
+        return successResponse(res, {
+          checklist: normalizedBulk,
+          jiraSync: jiraRes,
+          message: jiraRes?.success
+            ? `Checklist synced with Jira (${jiraRes.created?.length || 0} created, ${jiraRes.skipped?.length || 0} linked).`
+            : "Checklist Jira sync attempted.",
+        });
+      }
+
+      if (!Array.isArray(itemUpdates) || itemUpdates.length === 0) {
+        return errorResponse(res, 400, "itemUpdates array is required.");
+      }
 
       const VALID_STATUSES = [
         "Not Started",
@@ -113,6 +257,36 @@ export default async function handler(req, res) {
         updatedCount++;
         return updated;
       });
+
+      // Push updated checklist items to Jira Project GV (workflow + status sync)
+      const jiraPushes = [];
+      const actor = user.fullName || user.email || user.userId;
+      for (const upd of itemUpdates) {
+        const matchedItem = checklist.items.find((it) => it.ruleId === upd.ruleId);
+        if (!matchedItem || matchedItem.status === "Not Applicable") continue;
+        const pushRes = await callJiraEngine({
+          action: "push_worklist_update",
+          companyId: effectiveCompanyId,
+          companyName: user.companyName || "GOVENICS Organization",
+          category: matchedItem.category || "Statutory Compliance Checklist",
+          obligationId: matchedItem.ruleId,
+          complianceName: matchedItem.title,
+          statutoryReference: matchedItem.legislation || "",
+          compliancePeriod: new Date().toISOString().slice(0, 7),
+          periodicity: matchedItem.frequency || "Monthly",
+          status: mapChecklistStatusToJira(matchedItem.status),
+          dueDate: matchedItem.internalDeadline || matchedItem.deadline || undefined,
+          comment: matchedItem.notes || "",
+          jiraIssueKey: matchedItem.jiraIssueKey || undefined,
+          assigneeEmail: user.email,
+          assigneeUserId: user.userId,
+          actor,
+        });
+        if (pushRes?.success && pushRes.jiraIssueKey) {
+          matchedItem.jiraIssueKey = pushRes.jiraIssueKey;
+          jiraPushes.push(pushRes.jiraIssueKey);
+        }
+      }
 
       checklist.lastUpdated = new Date().toISOString();
       checklist.lastUpdatedBy = user.userId;
@@ -182,7 +356,8 @@ export default async function handler(req, res) {
 
       return successResponse(res, {
         checklist: normalized,
-        message: `${updatedCount} checklist item(s) updated successfully.`,
+        jiraPushes,
+        message: `${updatedCount} checklist item(s) updated${jiraPushes.length ? ` and synced with Jira (${jiraPushes.join(", ")})` : " successfully"}.`,
       });
     }
   } catch (err) {
