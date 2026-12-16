@@ -399,9 +399,8 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 key={f.id}
                 type="button"
                 onClick={() => setScopeFilter(f.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${
-                  scopeFilter === f.id ? "bg-white text-[#0C1B3A] shadow-xs" : "text-blue-100 hover:bg-white/10"
-                }`}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all ${scopeFilter === f.id ? "bg-white text-[#0C1B3A] shadow-xs" : "text-blue-100 hover:bg-white/10"
+                  }`}
               >
                 {f.label}
               </button>
@@ -619,10 +618,10 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 it.status === "Completed"
                   ? "bg-gradient-to-r from-emerald-500 to-teal-500"
                   : it.overdue
-                  ? "bg-gradient-to-r from-rose-500 to-pink-500"
-                  : it.status === "In Review"
-                  ? "bg-gradient-to-r from-amber-400 to-orange-500"
-                  : "bg-gradient-to-r from-[#0C2D9C] to-[#0EA5E9]";
+                    ? "bg-gradient-to-r from-rose-500 to-pink-500"
+                    : it.status === "In Review"
+                      ? "bg-gradient-to-r from-amber-400 to-orange-500"
+                      : "bg-gradient-to-r from-[#0C2D9C] to-[#0EA5E9]";
               return (
                 <button
                   key={it.templateId}
@@ -660,10 +659,10 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                   score >= 16
                     ? "bg-rose-500/25 border-rose-400 text-rose-900"
                     : score >= 10
-                    ? "bg-amber-400/30 border-amber-400 text-amber-900"
-                    : score >= 5
-                    ? "bg-sky-400/25 border-sky-300 text-sky-900"
-                    : "bg-emerald-400/25 border-emerald-300 text-emerald-900";
+                      ? "bg-amber-400/30 border-amber-400 text-amber-900"
+                      : score >= 5
+                        ? "bg-sky-400/25 border-sky-300 text-sky-900"
+                        : "bg-emerald-400/25 border-emerald-300 text-emerald-900";
                 return (
                   <div
                     key={`${l}-${i}`}
@@ -689,9 +688,8 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 className="w-full text-left relative text-[11px] hover:bg-slate-50 p-1 rounded-lg transition-colors block"
               >
                 <span
-                  className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-2 ring-2 ring-white ${
-                    it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : "bg-[#2563EB]"
-                  }`}
+                  className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-2 ring-2 ring-white ${it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : "bg-[#2563EB]"
+                    }`}
                 />
                 <div className="font-bold text-[#0C1B3A] truncate flex items-center gap-1.5">
                   {it.status === "Completed" ? (
