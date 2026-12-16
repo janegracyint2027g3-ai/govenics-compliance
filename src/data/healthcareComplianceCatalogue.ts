@@ -2047,9 +2047,12 @@ export function isHealthcareAccount(
   company: { industryMode?: string; industrySector?: string; subIndustry?: string; companyName?: string } | null | undefined,
   user?: { designation?: string; role?: string; companyName?: string } | null
 ): boolean {
-  if (String(company?.industryMode || "").toLowerCase() === "healthcare") return true;
-  const text = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""} ${user?.designation || ""} ${user?.role || ""}`;
-  return HEALTHCARE_PATTERN.test(text);
+  const companyText = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""} ${user?.companyName || ""}`;
+  if (FACTORY_PATTERN.test(companyText)) return false;
+  if (HEALTHCARE_PATTERN.test(`${companyText} ${user?.designation || ""} ${user?.role || ""}`)) {
+    return true;
+  }
+  return false;
 }
 
 export function isFactoryAccount(
@@ -2057,7 +2060,7 @@ export function isFactoryAccount(
   user?: { designation?: string; role?: string; companyName?: string } | null
 ): boolean {
   if (String(company?.industryMode || "").toLowerCase() === "factory") return true;
-  const text = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""} ${user?.designation || ""}`;
+  const text = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""} ${user?.companyName || ""} ${user?.designation || ""}`;
   return FACTORY_PATTERN.test(text);
 }
 
@@ -2065,13 +2068,10 @@ export function detectIndustryMode(
   company: { industryMode?: string; industrySector?: string; subIndustry?: string; companyName?: string } | null | undefined,
   user?: { designation?: string; role?: string; companyName?: string } | null
 ): "healthcare" | "factory" | "other" {
-  const explicit = String(company?.industryMode || "").toLowerCase();
-  if (explicit === "healthcare") return "healthcare";
-  if (explicit === "factory") return "factory";
-  if (explicit === "other") return "other";
-
   if (isHealthcareAccount(company, user)) return "healthcare";
   if (isFactoryAccount(company, user)) return "factory";
+  const explicit = String(company?.industryMode || "").toLowerCase();
+  if (explicit === "factory") return "factory";
   return "other";
 }
 

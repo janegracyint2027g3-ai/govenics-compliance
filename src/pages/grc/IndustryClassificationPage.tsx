@@ -48,6 +48,9 @@ export default function IndustryClassificationPage() {
     document.title = "Industry Classification Engine | GOVENICS";
   }, []);
 
+  const hcAccount = isHealthcareAccount(company, user);
+  const factoryAccount = !hcAccount && isFactoryAccount(company, user);
+
   const loadClassification = useCallback(async () => {
     const res = await fetch("/api/grc/industry-classification", { credentials: "include" });
     if (res.ok) {
@@ -57,9 +60,15 @@ export default function IndustryClassificationPage() {
         if (j.saved) {
           setResult(j.saved);
           if (j.saved.industryMode) {
+            const safeMode =
+              j.saved.industryMode === "healthcare" && !hcAccount
+                ? factoryAccount
+                  ? "factory"
+                  : "other"
+                : j.saved.industryMode;
             setForm((prev) => ({
               ...prev,
-              industryMode: j.saved.industryMode,
+              industryMode: safeMode,
               facilityClassification:
                 (j.saved.facilityClassification as HealthcareFacilityKey) || prev.facilityClassification,
             }));
@@ -67,7 +76,7 @@ export default function IndustryClassificationPage() {
         }
       }
     }
-  }, []);
+  }, [hcAccount, factoryAccount]);
 
   useEffect(() => {
     loadClassification();
@@ -164,8 +173,8 @@ export default function IndustryClassificationPage() {
               </span>
             </div>
 
-            {/* Primary Industry Category: Scoped dynamically to logged-in user/organization */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {/* Primary Industry Category: Scoped strictly to logged-in user/organization */}
+            <div className={`grid grid-cols-1 ${hcAccount ? "md:grid-cols-1" : "md:grid-cols-2"} gap-3`}>
               {[
                 {
                   id: "healthcare" as const,
@@ -186,13 +195,7 @@ export default function IndustryClassificationPage() {
                   Icon: Briefcase,
                 },
               ]
-                .filter((opt) => {
-                  const hcAccount = isHealthcareAccount(company, user);
-                  const factoryAccount = !hcAccount && isFactoryAccount(company, user);
-                  if (hcAccount) return opt.id === "healthcare";
-                  if (factoryAccount) return opt.id !== "healthcare";
-                  return true;
-                })
+                .filter((opt) => (hcAccount ? opt.id === "healthcare" : opt.id !== "healthcare"))
                 .map((opt) => {
                 const active = form.industryMode === opt.id;
                 const Icon = opt.Icon;
@@ -256,7 +259,7 @@ export default function IndustryClassificationPage() {
             </div>
 
             {/* Healthcare Sub-Classifications (4 Facility Tiers) */}
-            {form.industryMode === "healthcare" && (
+            {hcAccount && form.industryMode === "healthcare" && (
               <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -348,12 +351,8 @@ export default function IndustryClassificationPage() {
                 <select value={form.primaryIndustry} onChange={(e) => setForm({ ...form, primaryIndustry: e.target.value })} className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white">
                   {catalog
                     .filter((c) => {
-                      const hcAccount = isHealthcareAccount(company, user);
-                      const factoryAccount = !hcAccount && isFactoryAccount(company, user);
                       const isHcOption = /health|pharma|hospital|medical/i.test(String(c.industry));
-                      if (hcAccount) return isHcOption;
-                      if (factoryAccount) return !/health|hospital|medical/i.test(String(c.industry));
-                      return true;
+                      return hcAccount ? isHcOption : !/health|hospital|medical/i.test(String(c.industry));
                     })
                     .map((c) => (
                       <option key={c.industry} value={c.industry}>{c.industry}</option>
