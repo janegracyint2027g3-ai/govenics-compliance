@@ -22,6 +22,14 @@ import {
   ArrowRight,
   Search,
   AlertTriangle,
+  Stethoscope,
+  HeartPulse,
+  Syringe,
+  Trash2,
+  Cpu,
+  FileText,
+  HardHat,
+  ClipboardCheck,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -30,6 +38,13 @@ import {
   evaluateTemplateApplicability,
   type WorklistStatus,
 } from "@/data/functionComplianceCatalogue";
+import {
+  HEALTHCARE_FUNCTIONS,
+  HEALTHCARE_COMPLIANCE_CATALOGUE,
+  HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  detectIndustryMode,
+  normalizeFacilityKey,
+} from "@/data/healthcareComplianceCatalogue";
 
 const FUNCTION_ICONS: Record<string, any> = {
   ehs: Leaf,
@@ -47,6 +62,18 @@ const FUNCTION_ICONS: Record<string, any> = {
   "quality-management": BadgeCheck,
   "general-admin": Wrench,
   "data-privacy": Lock,
+  "hc-regulatory": Scale,
+  "hc-licensing": ClipboardCheck,
+  "hc-clinical-safety": HeartPulse,
+  "hc-infection-control": Syringe,
+  "hc-biomedical-waste": Trash2,
+  "hc-medical-equipment": Cpu,
+  "hc-medical-records": FileText,
+  "hc-governance": Building2,
+  "hc-ehs": Leaf,
+  "hc-labour-hr": Users,
+  "hc-finance-tax": Landmark,
+  "hc-facility-safety": HardHat,
 };
 
 interface FunctionWorkspaceGridProps {
@@ -78,11 +105,27 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
 
+  const industryMode = detectIndustryMode(company);
+  const facilityKey = normalizeFacilityKey(company);
+  const facilityMeta = HEALTHCARE_FACILITY_CLASSIFICATIONS.find((f) => f.key === facilityKey);
+
   const functionCards = useMemo(() => {
-    return FUNCTION_CATEGORIES.map((fn) => {
-      const templates = FUNCTION_COMPLIANCE_CATALOGUE.filter((t) => t.functionKey === fn.key);
+    const activeFunctions =
+      industryMode === "healthcare" ? HEALTHCARE_FUNCTIONS : FUNCTION_CATEGORIES;
+
+    return activeFunctions.map((fn) => {
+      const templates =
+        industryMode === "healthcare"
+          ? HEALTHCARE_COMPLIANCE_CATALOGUE.filter(
+              (t) => t.functionKey === fn.key && t.facilityApplicability.includes(facilityKey)
+            )
+          : FUNCTION_COMPLIANCE_CATALOGUE.filter((t) => t.functionKey === fn.key);
+
       const evaluated = templates.map((t) => evaluateTemplateApplicability(t, company, checklistItems));
-      const applicable = evaluated.filter((e) => e.applicable);
+      const applicable =
+        industryMode === "healthcare"
+          ? evaluated
+          : evaluated.filter((e) => e.applicable);
 
       let toDo = 0;
       let inProgress = 0;
@@ -122,7 +165,7 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
         completionPct,
       };
     });
-  }, [company, checklistItems, worklistRecords]);
+  }, [company, checklistItems, worklistRecords, industryMode, facilityKey]);
 
   const filtered = useMemo(() => {
     if (!search.trim()) return functionCards;
@@ -139,14 +182,26 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
     <div className="space-y-4 text-left">
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2563EB]">
-            Function-Wise Compliance Management · 15 Statutory Domains
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2563EB] flex items-center gap-1.5">
+            {industryMode === "healthcare" && <Stethoscope className="w-3.5 h-3.5" />}
+            <span>
+              {industryMode === "healthcare"
+                ? `Healthcare Compliance Management · 12 Functions · ${facilityMeta?.name || "Hospital"}`
+                : "Function-Wise Compliance Management · 15 Statutory Domains"}
+            </span>
           </div>
           <h2 className="text-lg sm:text-xl font-black text-[#0C1B3A] font-heading mt-0.5">
-            Function-Wise Compliance Workspace
+            {industryMode === "healthcare"
+              ? `Healthcare Function-Wise Compliance Workspace (${facilityMeta?.name || "Facility"})`
+              : "Function-Wise Compliance Workspace"}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Applicability calibrated for {company?.companyName || "your organization"} ({company?.industrySector || "General Industry"} · {company?.state || company?.country || "India"}). Select any function to open its Register, Worklist, Timeline, Analytics &amp; Jira Sync.
+            Applicability calibrated for {company?.companyName || "your organization"} (
+            {industryMode === "healthcare"
+              ? `Healthcare · ${facilityMeta?.name || "Facility"}`
+              : `${company?.industrySector || "General Industry"}`}
+            {" · "}
+            {company?.state || company?.country || "India"}). Select any function to open its Register, Worklist, Timeline, Analytics &amp; Jira Sync.
           </p>
         </div>
 
@@ -156,7 +211,7 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter 15 functions..."
+            placeholder={`Filter ${functionCards.length} functions...`}
             className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
           />
         </div>

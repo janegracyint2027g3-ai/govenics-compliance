@@ -3,10 +3,16 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
-import { Building2, Sparkles, CheckCircle2, ExternalLink, Layers } from "lucide-react";
+import { Building2, Sparkles, CheckCircle2, ExternalLink, Layers, Stethoscope, Factory, Briefcase } from "lucide-react";
+import {
+  detectIndustryMode,
+  normalizeFacilityKey,
+  HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  type HealthcareFacilityKey,
+} from "@/data/healthcareComplianceCatalogue";
 
 export default function IndustryClassificationPage() {
-  const { user, company } = useAuth();
+  const { user, company, refreshUser } = useAuth();
   const [catalog, setCatalog] = useState<any[]>([]);
   const [result, setResult] = useState<any>(null);
   const [saving, setSaving] = useState(false);
@@ -31,6 +37,8 @@ export default function IndustryClassificationPage() {
     licencesAndPermits: "",
     isManufacturing: true,
     syncToChecklist: true,
+    industryMode: "factory" as "healthcare" | "factory" | "other",
+    facilityClassification: "private-hospitals" as HealthcareFacilityKey,
   });
 
   useEffect(() => {
@@ -43,7 +51,17 @@ export default function IndustryClassificationPage() {
       const j = await res.json();
       if (j.success) {
         setCatalog(j.catalog || []);
-        if (j.saved) setResult(j.saved);
+        if (j.saved) {
+          setResult(j.saved);
+          if (j.saved.industryMode) {
+            setForm((prev) => ({
+              ...prev,
+              industryMode: j.saved.industryMode,
+              facilityClassification:
+                (j.saved.facilityClassification as HealthcareFacilityKey) || prev.facilityClassification,
+            }));
+          }
+        }
       }
     }
   }, []);
@@ -64,6 +82,8 @@ export default function IndustryClassificationPage() {
       subIndustry: company?.subIndustry || prev.subIndustry,
       businessActivities: (company?.businessOperations || []).join(", ") || prev.businessActivities,
       entityType: company?.businessRegistrationType || prev.entityType,
+      industryMode: company ? detectIndustryMode(company) : prev.industryMode,
+      facilityClassification: company ? normalizeFacilityKey(company) : prev.facilityClassification,
     }));
   }, [user, company]);
 
@@ -97,7 +117,12 @@ export default function IndustryClassificationPage() {
       const j = await res.json();
       if (res.ok && j.success) {
         setResult(j);
-        setToast("MCA & NIC classification mapped and obligations generated.");
+        await refreshUser?.();
+        setToast(
+          form.industryMode === "healthcare"
+            ? "Healthcare facility classification saved — Healthcare compliance workspace & workflows activated."
+            : "MCA & NIC classification mapped and obligations generated."
+        );
       }
     } finally {
       setSaving(false);
@@ -129,7 +154,142 @@ export default function IndustryClassificationPage() {
           )}
 
           <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-5">
-            <h2 className="text-sm font-black text-[#0C1B3A]">Classification Registration Form</h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <h2 className="text-sm font-black text-[#0C1B3A]">Classification Registration Form</h2>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Select primary industry category to dynamically load applicable compliance functions
+              </span>
+            </div>
+
+            {/* Primary Industry Category: Healthcare | Factory | Other */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {[
+                {
+                  id: "healthcare" as const,
+                  title: "Healthcare",
+                  subtitle: "Diagnostic Labs, Small, Private & Large Hospitals (12 Healthcare Functions)",
+                  Icon: Stethoscope,
+                },
+                {
+                  id: "factory" as const,
+                  title: "Factory",
+                  subtitle: "Manufacturing, Industrial Operations & Plant Compliance Environment",
+                  Icon: Factory,
+                },
+                {
+                  id: "other" as const,
+                  title: "Other",
+                  subtitle: "IT, BFSI, Corporate Services, Retail & Diversified Enterprises",
+                  Icon: Briefcase,
+                },
+              ].map((opt) => {
+                const active = form.industryMode === opt.id;
+                const Icon = opt.Icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      const nextPrimary =
+                        opt.id === "healthcare"
+                          ? catalog.find((c) => String(c.industry).toLowerCase().includes("health"))?.industry ||
+                            "Healthcare and Pharmaceuticals"
+                          : opt.id === "factory"
+                            ? catalog.find((c) => String(c.industry).toLowerCase().includes("manufactur"))?.industry ||
+                              "Manufacturing"
+                            : form.primaryIndustry &&
+                                !String(form.primaryIndustry).toLowerCase().includes("health") &&
+                                !String(form.primaryIndustry).toLowerCase().includes("manufactur")
+                              ? form.primaryIndustry
+                              : catalog.find(
+                                  (c) =>
+                                    !String(c.industry).toLowerCase().includes("health") &&
+                                    !String(c.industry).toLowerCase().includes("manufactur")
+                                )?.industry || "Information Technology";
+                      setForm((prev) => ({
+                        ...prev,
+                        industryMode: opt.id,
+                        primaryIndustry: nextPrimary,
+                        isManufacturing: opt.id === "factory",
+                        subIndustry:
+                          opt.id === "healthcare" ? prev.facilityClassification : prev.subIndustry,
+                      }));
+                    }}
+                    className={`text-left p-4 rounded-xl border transition-all flex items-start gap-3 ${
+                      active
+                        ? "border-[#2457D6] bg-[#EAF1FF]/70 ring-2 ring-[#2457D6]/20"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div
+                      className={`p-2 rounded-lg shrink-0 ${
+                        active ? "bg-[#2457D6] text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-black text-[#0C1B3A] flex items-center gap-2">
+                        <span>{opt.title}</span>
+                        {active && (
+                          <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#2457D6] text-white">
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">{opt.subtitle}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Healthcare Sub-Classifications (4 Facility Tiers) */}
+            {form.industryMode === "healthcare" && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xs font-black text-[#0C1B3A]">
+                      Healthcare Facility Classification
+                    </h3>
+                    <p className="text-[11px] text-slate-600">
+                      Applicability of Healthcare obligations, licensing, clinical safety, BMW and equipment rules depends on facility tier.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {HEALTHCARE_FACILITY_CLASSIFICATIONS.map((fac) => {
+                    const selected = form.facilityClassification === fac.key;
+                    return (
+                      <button
+                        key={fac.key}
+                        type="button"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            facilityClassification: fac.key,
+                            subIndustry: fac.key,
+                          }))
+                        }
+                        className={`text-left p-3.5 rounded-xl border transition-all ${
+                          selected
+                            ? "border-[#2457D6] bg-white shadow-sm ring-2 ring-[#2457D6]/20"
+                            : "border-slate-200 bg-white/80 hover:border-blue-300"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-[#0C1B3A]">{fac.name}</span>
+                          {selected && <CheckCircle2 className="w-3.5 h-3.5 text-[#2457D6] shrink-0" />}
+                        </div>
+                        <p className="text-[10px] font-bold text-[#2457D6] mt-0.5">{fac.bedCapacityOrScope}</p>
+                        <p className="text-[11px] text-slate-500 mt-1 leading-snug">{fac.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Company Name</label>

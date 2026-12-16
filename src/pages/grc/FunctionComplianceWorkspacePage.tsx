@@ -40,6 +40,14 @@ import {
   evaluateTemplateApplicability,
   type WorklistStatus,
 } from "@/data/functionComplianceCatalogue";
+import {
+  HEALTHCARE_FUNCTIONS,
+  HEALTHCARE_COMPLIANCE_CATALOGUE,
+  HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  detectIndustryMode,
+  normalizeFacilityKey,
+  type HealthcareWorkflowTemplate,
+} from "@/data/healthcareComplianceCatalogue";
 import { STANDARD_COMPLIANCE_CYCLE, PRIORITY_TIER_META } from "@/data/indiaGrcCalendarData";
 
 type WorkspaceTab = "worklist" | "timeline" | "calendar" | "analytics";
@@ -66,8 +74,16 @@ export default function FunctionComplianceWorkspacePage() {
   const navigate = useNavigate();
   const { user, company } = useAuth();
 
+  const industryMode = detectIndustryMode(company);
+  const facilityKey = normalizeFacilityKey(company);
+  const isHealthcareFn = functionKey.startsWith("hc-") || industryMode === "healthcare";
+
   const fnMeta =
-    FUNCTION_CATEGORIES.find((f) => f.key === functionKey) || FUNCTION_CATEGORIES[0];
+    (isHealthcareFn
+      ? HEALTHCARE_FUNCTIONS.find((f) => f.key === functionKey)
+      : undefined) ||
+    FUNCTION_CATEGORIES.find((f) => f.key === functionKey) ||
+    (industryMode === "healthcare" ? HEALTHCARE_FUNCTIONS[0] : FUNCTION_CATEGORIES[0]);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("worklist");
   const [viewMode, setViewMode] = useState<WorklistViewMode>("table");
@@ -149,11 +165,21 @@ export default function FunctionComplianceWorkspacePage() {
     loadData();
   }, [loadData]);
 
-  // Merge 10 Master Templates for this Function with live Worklist + Checklist + Jira data
+  // Merge Master Templates for this Function with live Worklist + Checklist + Jira data
   const mergedRows = useMemo(() => {
-    const templates = FUNCTION_COMPLIANCE_CATALOGUE.filter((t) => t.functionKey === fnMeta.key);
+    const isHc = fnMeta.key.startsWith("hc-");
+    const templates = isHc
+      ? HEALTHCARE_COMPLIANCE_CATALOGUE.filter(
+          (t) => t.functionKey === fnMeta.key && t.facilityApplicability.includes(facilityKey)
+        )
+      : FUNCTION_COMPLIANCE_CATALOGUE.filter((t) => t.functionKey === fnMeta.key);
+
     return templates.map((tpl) => {
       const evalItem = evaluateTemplateApplicability(tpl, company, checklistItems);
+      const hcTpl = isHc ? (tpl as HealthcareWorkflowTemplate) : null;
+      const facilityLabel =
+        HEALTHCARE_FACILITY_CLASSIFICATIONS.find((f) => f.key === facilityKey)?.name ||
+        facilityKey;
       const saved = worklistRecords[tpl.templateId] || {};
       const matched = evalItem.matchedChecklistItem;
 
@@ -178,6 +204,16 @@ export default function FunctionComplianceWorkspacePage() {
 
       return {
         ...evalItem,
+        applicable: isHc ? true : evalItem.applicable,
+        applicabilityReason: isHc
+          ? `Applicable to ${facilityLabel} (${evalItem.applicabilityReason})`
+          : evalItem.applicabilityReason,
+        authority: hcTpl?.authority,
+        complianceObjective: hcTpl?.complianceObjective,
+        implementationRequirements: hcTpl?.implementationRequirements,
+        implementationSteps: hcTpl?.implementationSteps,
+        raciAssignment: hcTpl?.raciAssignment,
+        capaGuidance: hcTpl?.capaGuidance,
         status,
         dueDate,
         startDate,
@@ -193,7 +229,7 @@ export default function FunctionComplianceWorkspacePage() {
         comments: saved.comments || [],
       };
     });
-  }, [fnMeta.key, company, checklistItems, worklistRecords, jiraTasks, user?.fullName]);
+  }, [fnMeta.key, facilityKey, company, checklistItems, worklistRecords, jiraTasks, user?.fullName]);
 
   const filteredRows = useMemo(() => {
     let list = mergedRows;
@@ -283,6 +319,8 @@ export default function FunctionComplianceWorkspacePage() {
           companyId: company?.companyId || "ORG-DEFAULT",
           companyName: company?.companyName || "Organisation",
           category: fnMeta.name,
+          industry: fnMeta.key.startsWith("hc-") ? "Healthcare" : company?.industrySector,
+          facilityClassification: fnMeta.key.startsWith("hc-") ? facilityKey : undefined,
           assigneeEmail: user?.email,
           obligations: applicable.map((r) => ({
             obligationId: r.templateId,
@@ -294,7 +332,7 @@ export default function FunctionComplianceWorkspacePage() {
             periodicity: r.defaultPeriodicity,
             dueDate: /^\d{4}-\d{2}-\d{2}$/.test(r.dueDate || "") ? r.dueDate : undefined,
             jurisdiction: company?.state ? `${company.state}, India` : "India",
-            authority: r.department,
+            authority: (r as any).authority || r.department,
             requiredDocuments: r.evidenceRequirement,
             priority: r.riskClassification,
             riskLevel: r.riskClassification,
@@ -928,10 +966,44 @@ export default function FunctionComplianceWorkspacePage() {
                 </div>
 
                 <div className="text-xs text-slate-700 space-y-1.5 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  {selectedRow.authority && (
+                    <div><strong>Regulatory Authority:</strong> {selectedRow.authority}</div>
+                  )}
                   <div><strong>Applicability:</strong> {selectedRow.applicabilityReason}</div>
+                  {selectedRow.complianceObjective && (
+                    <div><strong>Compliance Objective:</strong> {selectedRow.complianceObjective}</div>
+                  )}
+                  {selectedRow.implementationRequirements && (
+                    <div><strong>Implementation Requirements:</strong> {selectedRow.implementationRequirements}</div>
+                  )}
                   <div><strong>Evidence Requirement:</strong> {selectedRow.evidenceRequirement}</div>
                   <div><strong>Statutory Due Rule:</strong> {selectedRow.defaultDueRule}</div>
+                  {selectedRow.penaltyNote && (
+                    <div><strong>Penalty / Consequence:</strong> {selectedRow.penaltyNote}</div>
+                  )}
+                  {selectedRow.capaGuidance && (
+                    <div><strong>CAPA / Corrective Action:</strong> {selectedRow.capaGuidance}</div>
+                  )}
                 </div>
+
+                {selectedRow.implementationSteps?.length > 0 && (
+                  <div className="bg-blue-50/40 border border-blue-200/80 rounded-xl p-3.5 space-y-2 text-xs">
+                    <div className="font-black text-[#0C1B3A]">Step-by-Step Implementation Procedure</div>
+                    <ol className="list-decimal list-inside space-y-1 text-slate-700">
+                      {selectedRow.implementationSteps.map((step: string, idx: number) => (
+                        <li key={idx}>{step}</li>
+                      ))}
+                    </ol>
+                    {selectedRow.raciAssignment && (
+                      <div className="pt-2 border-t border-blue-200/60 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                        <div><span className="font-bold text-[#0C2D9C]">R:</span> {selectedRow.raciAssignment.responsible}</div>
+                        <div><span className="font-bold text-[#0C2D9C]">A:</span> {selectedRow.raciAssignment.accountable}</div>
+                        <div><span className="font-bold text-[#0C2D9C]">C:</span> {selectedRow.raciAssignment.consulted}</div>
+                        <div><span className="font-bold text-[#0C2D9C]">I:</span> {selectedRow.raciAssignment.informed}</div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>

@@ -47,6 +47,12 @@ import {
   evaluateTemplateApplicability,
   type WorklistStatus,
 } from "@/data/functionComplianceCatalogue";
+import {
+  HEALTHCARE_FUNCTIONS,
+  HEALTHCARE_COMPLIANCE_CATALOGUE,
+  detectIndustryMode,
+  normalizeFacilityKey,
+} from "@/data/healthcareComplianceCatalogue";
 import type { DashboardDataBundle } from "./types";
 
 interface EnterpriseAnalyticsSuiteProps {
@@ -156,8 +162,24 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   const [scopeFilter, setScopeFilter] = useState<"all" | "open" | "critical" | "overdue">("all");
   const [selectedFn, setSelectedFn] = useState<string>("all");
 
+  const industryMode = detectIndustryMode(company);
+  const facilityKey = normalizeFacilityKey(company);
+  const activeCategories = useMemo(
+    () => (industryMode === "healthcare" ? HEALTHCARE_FUNCTIONS : FUNCTION_CATEGORIES),
+    [industryMode]
+  );
+  const activeCatalogue = useMemo(
+    () =>
+      industryMode === "healthcare"
+        ? HEALTHCARE_COMPLIANCE_CATALOGUE.filter((t) =>
+            t.facilityApplicability.includes(facilityKey)
+          )
+        : FUNCTION_COMPLIANCE_CATALOGUE,
+    [industryMode, facilityKey]
+  );
+
   const baseEvaluated = useMemo(() => {
-    return FUNCTION_COMPLIANCE_CATALOGUE.map((tpl) => {
+    return activeCatalogue.map((tpl) => {
       const ev = evaluateTemplateApplicability(tpl, company, bundle.checklistItems || []);
       const saved = worklistRecords[tpl.templateId] || {};
       const status: WorklistStatus = saved.status || toWorklistStatus(ev.matchedChecklistItem?.status);
@@ -167,9 +189,9 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       const overdue =
         status !== "Completed" &&
         (ev.matchedChecklistItem?.status === "Overdue" || (days !== null && days < 0));
-      return { ...ev, status, dueDate, startDate, days, overdue };
+      return { ...ev, applicable: industryMode === "healthcare" ? true : ev.applicable, status, dueDate, startDate, days, overdue };
     }).filter((e) => e.applicable);
-  }, [company, bundle.checklistItems, worklistRecords]);
+  }, [activeCatalogue, industryMode, company, bundle.checklistItems, worklistRecords]);
 
   const evaluated = useMemo(() => {
     let list = baseEvaluated;
@@ -187,7 +209,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   );
 
   const byFunction = useMemo(() => {
-    const live = FUNCTION_CATEGORIES.map((fn) => {
+    const live = activeCategories.map((fn) => {
       const rows = evaluated.filter((e) => e.functionKey === fn.key);
       const comp = rows.filter((r) => r.status === "Completed").length;
       const inProg = rows.filter((r) => r.status === "In Progress" || r.status === "In Review").length;
@@ -196,12 +218,12 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
       return { key: fn.key, name: fn.shortName, total: rows.length, completed: comp, inProg, open, pct };
     }).filter((f) => f.total > 0);
 
-    if (live.length > 0 && liveHasActivity) return live;
+    if (live.length > 0 && (liveHasActivity || industryMode === "healthcare")) return live;
     if (selectedFn !== "all") {
       return BASELINE_FUNCTION_DATA.filter((b) => b.key === selectedFn);
     }
     return BASELINE_FUNCTION_DATA;
-  }, [evaluated, liveHasActivity, selectedFn]);
+  }, [evaluated, liveHasActivity, selectedFn, activeCategories, industryMode]);
 
   const stats = useMemo(() => {
     if (evaluated.length > 0 && liveHasActivity) {
@@ -351,13 +373,13 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
 
   const timelineItems = useMemo(() => {
     if (evaluated.length > 0) return evaluated.slice(0, 8);
-    return FUNCTION_COMPLIANCE_CATALOGUE.slice(0, 8).map((t, i) => ({
+    return activeCatalogue.slice(0, 8).map((t, i) => ({
       ...t,
       status: (["Completed", "In Review", "In Progress", "To Do"][i % 4]) as WorklistStatus,
       dueDate: "",
       overdue: i === 3,
     }));
-  }, [evaluated]);
+  }, [evaluated, activeCatalogue]);
 
   const gaugeColor = stats.pct >= 75 ? "#10B981" : stats.pct >= 40 ? "#2563EB" : "#F59E0B";
 
@@ -413,8 +435,8 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
             className="px-3 py-1.5 rounded-xl bg-white/15 border border-white/25 text-xs font-bold text-white"
             aria-label="Filter analytics by function"
           >
-            <option value="all" className="text-slate-900">All 15 Functions</option>
-            {FUNCTION_CATEGORIES.map((fn) => (
+            <option value="all" className="text-slate-900">All {activeCategories.length} Functions</option>
+            {activeCategories.map((fn) => (
               <option key={fn.key} value={fn.key} className="text-slate-900">
                 {fn.name}
               </option>
