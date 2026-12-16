@@ -128,6 +128,8 @@ export default async function handler(req, res) {
             city: company.city,
             industrySector: company.industrySector,
             subIndustry: company.subIndustry,
+            industryMode: company.industryMode || null,
+            facilityClassification: company.facilityClassification || null,
             employeeCount: company.employeeCount ?? null,
             companySize: company.companySize,
             businessOperations: company.businessOperations,
