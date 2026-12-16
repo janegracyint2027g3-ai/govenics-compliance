@@ -527,7 +527,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         <div className="col-span-12 lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
           <h3 className="text-sm font-extrabold text-[#0C1B3A]">Obligations by Function (Completed vs Open)</h3>
           <p className="text-[11px] text-slate-500 mb-2">Click any function bar to open its dedicated workspace</p>
-          <div className="h-68">
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={byFunction.slice(0, 10)}
@@ -552,7 +552,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         <div className="col-span-12 lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
           <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Readiness vs Target Benchmark</h3>
           <p className="text-[11px] text-slate-500 mb-2">Actual readiness % compared against 85% enterprise target</p>
-          <div className="h-68">
+          <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={radarData}>
                 <PolarGrid stroke="#CBD5E1" />
