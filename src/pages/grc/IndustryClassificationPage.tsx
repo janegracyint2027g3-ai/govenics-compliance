@@ -7,6 +7,8 @@ import { useAuth } from "@/context/AuthContext";
 import { Building2, Sparkles, CheckCircle2, ExternalLink, Layers, Stethoscope, Factory, Briefcase } from "lucide-react";
 import {
   detectIndustryMode,
+  isHealthcareAccount,
+  isFactoryAccount,
   normalizeFacilityKey,
   HEALTHCARE_FACILITY_CLASSIFICATIONS,
   type HealthcareFacilityKey,
@@ -83,7 +85,7 @@ export default function IndustryClassificationPage() {
       subIndustry: company?.subIndustry || prev.subIndustry,
       businessActivities: (company?.businessOperations || []).join(", ") || prev.businessActivities,
       entityType: company?.businessRegistrationType || prev.entityType,
-      industryMode: company ? detectIndustryMode(company) : prev.industryMode,
+      industryMode: company ? detectIndustryMode(company, user) : prev.industryMode,
       facilityClassification: company ? normalizeFacilityKey(company) : prev.facilityClassification,
     }));
   }, [user, company]);
@@ -162,13 +164,13 @@ export default function IndustryClassificationPage() {
               </span>
             </div>
 
-            {/* Primary Industry Category: Healthcare | Factory | Other */}
+            {/* Primary Industry Category: Scoped dynamically to logged-in user/organization */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {[
                 {
                   id: "healthcare" as const,
                   title: "Healthcare",
-                  subtitle: "Diagnostic Labs, Small, Private & Large Hospitals (12 Healthcare Functions)",
+                  subtitle: "Diagnostic Labs, Small, Private & Large Hospitals (4 Independent Sets)",
                   Icon: Stethoscope,
                 },
                 {
@@ -183,7 +185,15 @@ export default function IndustryClassificationPage() {
                   subtitle: "IT, BFSI, Corporate Services, Retail & Diversified Enterprises",
                   Icon: Briefcase,
                 },
-              ].map((opt) => {
+              ]
+                .filter((opt) => {
+                  const hcAccount = isHealthcareAccount(company, user);
+                  const factoryAccount = !hcAccount && isFactoryAccount(company, user);
+                  if (hcAccount) return opt.id === "healthcare";
+                  if (factoryAccount) return opt.id !== "healthcare";
+                  return true;
+                })
+                .map((opt) => {
                 const active = form.industryMode === opt.id;
                 const Icon = opt.Icon;
                 return (
@@ -336,9 +346,18 @@ export default function IndustryClassificationPage() {
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Primary Industry</label>
                 <select value={form.primaryIndustry} onChange={(e) => setForm({ ...form, primaryIndustry: e.target.value })} className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white">
-                  {catalog.map((c) => (
-                    <option key={c.industry} value={c.industry}>{c.industry}</option>
-                  ))}
+                  {catalog
+                    .filter((c) => {
+                      const hcAccount = isHealthcareAccount(company, user);
+                      const factoryAccount = !hcAccount && isFactoryAccount(company, user);
+                      const isHcOption = /health|pharma|hospital|medical/i.test(String(c.industry));
+                      if (hcAccount) return isHcOption;
+                      if (factoryAccount) return !/health|hospital|medical/i.test(String(c.industry));
+                      return true;
+                    })
+                    .map((c) => (
+                      <option key={c.industry} value={c.industry}>{c.industry}</option>
+                    ))}
                 </select>
               </div>
               <div>

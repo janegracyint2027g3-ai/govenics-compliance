@@ -496,9 +496,9 @@ export function evaluateTemplateApplicability(
   company: any,
   checklistItems: any[] = []
 ): EvaluatedTemplate {
-  const industry = `${company?.industrySector || ""} ${company?.subIndustry || ""}`.toLowerCase();
+  const industry = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""}`.toLowerCase();
   const entityType = `${company?.businessRegistrationType || ""} ${company?.companyName || ""}`.toLowerCase();
-  const ops = Array.isArray(company?.businessOperations) ? company.businessOperations.join(" ").toLowerCase() : "";
+  const ops = `${Array.isArray(company?.businessOperations) ? company.businessOperations.join(" ") : ""} ${company?.companyName || ""}`.toLowerCase();
 
   // Check if already matched in saved checklist
   const matched = checklistItems.find((it) => {

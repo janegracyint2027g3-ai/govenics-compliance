@@ -75,7 +75,7 @@ export default function FunctionComplianceWorkspacePage() {
   const navigate = useNavigate();
   const { user, company } = useAuth();
 
-  const industryMode = detectIndustryMode(company);
+  const industryMode = detectIndustryMode(company, user);
   const facilityKey = normalizeFacilityKey(company);
   const isHealthcareFn =
     /^(hc-|dl-|sh-|ph-|lh-)/.test(functionKey) || industryMode === "healthcare";

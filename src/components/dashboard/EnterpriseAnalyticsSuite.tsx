@@ -153,13 +153,13 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   worklistRecords = {},
   isLoading = false,
 }) => {
-  const { company } = useAuth();
+  const { company, user } = useAuth();
   const navigate = useNavigate();
 
   const [scopeFilter, setScopeFilter] = useState<"all" | "open" | "critical" | "overdue">("all");
   const [selectedFn, setSelectedFn] = useState<string>("all");
 
-  const industryMode = detectIndustryMode(company);
+  const industryMode = detectIndustryMode(company, user);
   const facilityKey = normalizeFacilityKey(company);
   const activeCategories = useMemo(
     () =>

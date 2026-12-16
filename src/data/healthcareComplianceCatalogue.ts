@@ -2038,27 +2038,40 @@ export function getObligationsForFacility(
   );
 }
 
+const HEALTHCARE_PATTERN =
+  /health|hospital|diagnostic|clinic|medical|nursing|pathology|radiology|doctor|healthcare/i;
+const FACTORY_PATTERN =
+  /manufactur|factory|firework|explosive|pyrotechnic|match|chemical|industrial|cement|textile|automotive|steel|plant/i;
+
+export function isHealthcareAccount(
+  company: { industryMode?: string; industrySector?: string; subIndustry?: string; companyName?: string } | null | undefined,
+  user?: { designation?: string; role?: string; companyName?: string } | null
+): boolean {
+  if (String(company?.industryMode || "").toLowerCase() === "healthcare") return true;
+  const text = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""} ${user?.designation || ""} ${user?.role || ""}`;
+  return HEALTHCARE_PATTERN.test(text);
+}
+
+export function isFactoryAccount(
+  company: { industryMode?: string; industrySector?: string; subIndustry?: string; companyName?: string } | null | undefined,
+  user?: { designation?: string; role?: string; companyName?: string } | null
+): boolean {
+  if (String(company?.industryMode || "").toLowerCase() === "factory") return true;
+  const text = `${company?.industrySector || ""} ${company?.subIndustry || ""} ${company?.companyName || ""} ${user?.designation || ""}`;
+  return FACTORY_PATTERN.test(text);
+}
+
 export function detectIndustryMode(
-  company: { industryMode?: string; industrySector?: string; subIndustry?: string } | null | undefined
+  company: { industryMode?: string; industrySector?: string; subIndustry?: string; companyName?: string } | null | undefined,
+  user?: { designation?: string; role?: string; companyName?: string } | null
 ): "healthcare" | "factory" | "other" {
-  // Switch to Healthcare ONLY when explicitly selected & saved in Industry Classification
   const explicit = String(company?.industryMode || "").toLowerCase();
   if (explicit === "healthcare") return "healthcare";
   if (explicit === "factory") return "factory";
   if (explicit === "other") return "other";
 
-  const combined = `${company?.industrySector || ""} ${company?.subIndustry || ""}`.toLowerCase();
-  if (
-    combined.includes("manufactur") ||
-    combined.includes("factory") ||
-    combined.includes("industrial") ||
-    combined.includes("cement") ||
-    combined.includes("textile") ||
-    combined.includes("chemical") ||
-    combined.includes("automotive")
-  ) {
-    return "factory";
-  }
+  if (isHealthcareAccount(company, user)) return "healthcare";
+  if (isFactoryAccount(company, user)) return "factory";
   return "other";
 }
 

@@ -101,11 +101,11 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
   worklistRecords,
   isLoading = false,
 }) => {
-  const { company } = useAuth();
+  const { company, user } = useAuth();
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
 
-  const industryMode = detectIndustryMode(company);
+  const industryMode = detectIndustryMode(company, user);
   const facilityKey = normalizeFacilityKey(company);
   const facilityMeta = HEALTHCARE_FACILITY_CLASSIFICATIONS.find((f) => f.key === facilityKey);
 
