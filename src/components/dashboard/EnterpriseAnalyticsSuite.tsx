@@ -603,14 +603,14 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
         </div>
       </div>
 
-      {/* ROW 4 (5 / 4 / 3): Gantt Schedules + 5x5 Risk Heatmap + Timeline */}
+      {/* ROW 4 (4 / 3 / 5): Gantt Schedules + 5x5 Risk Heatmap + Expanded Statutory Milestones */}
       <div className="grid grid-cols-12 gap-5">
-        <div className="col-span-12 lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold text-[#0C1B3A]">Active Obligation Schedules</h3>
             <span className="text-[10px] font-bold text-[#2563EB]">Click to Open</span>
           </div>
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
             {timelineItems.map((it) => {
               const barW =
                 it.status === "Completed" ? "100%" : it.status === "In Review" ? "75%" : it.status === "In Progress" ? "48%" : "20%";
@@ -642,7 +642,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
           </div>
         </div>
 
-        <div className="col-span-12 sm:col-span-6 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-2.5">
+        <div className="col-span-12 sm:col-span-6 lg:col-span-3 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-2.5">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Risk Heatmap</h3>
             <button onClick={() => navigate("/grc/risk-register")} className="text-[10px] font-bold text-[#2563EB] hover:underline">
@@ -677,31 +677,36 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
           </div>
         </div>
 
-        <div className="col-span-12 sm:col-span-6 lg:col-span-3 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Statutory Milestones</h3>
-          <div className="relative pl-4 border-l-2 border-indigo-200 space-y-2.5 max-h-56 overflow-y-auto pr-1">
+        <div className="col-span-12 sm:col-span-6 lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Statutory Milestones</h3>
+            <span className="text-[10px] font-bold text-[#2563EB]">Live Timeline</span>
+          </div>
+          <div className="relative pl-5 border-l-2 border-indigo-200 space-y-3 max-h-72 overflow-y-auto pr-1">
             {timelineItems.map((it) => (
               <button
                 key={it.templateId}
                 type="button"
                 onClick={() => navigate(`/grc/functions/${it.functionKey}`)}
-                className="w-full text-left relative text-[11px] hover:bg-slate-50 p-1 rounded-lg transition-colors block"
+                className="w-full text-left relative text-xs hover:bg-slate-50 p-2 rounded-xl border border-transparent hover:border-slate-200 transition-all block"
               >
                 <span
-                  className={`w-2.5 h-2.5 rounded-full absolute -left-[21px] top-2 ring-2 ring-white ${it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : "bg-[#2563EB]"
+                  className={`w-3 h-3 rounded-full absolute -left-[27px] top-2.5 ring-2 ring-white ${it.status === "Completed" ? "bg-emerald-500" : it.overdue ? "bg-rose-500" : "bg-[#2563EB]"
                     }`}
                 />
-                <div className="font-bold text-[#0C1B3A] truncate flex items-center gap-1.5">
+                <div className="font-bold text-[#0C1B3A] flex items-start gap-2 leading-snug">
                   {it.status === "Completed" ? (
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                   ) : it.overdue ? (
-                    <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
+                    <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
                   ) : (
-                    <Clock className="w-3 h-3 text-[#2563EB] shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-[#2563EB] shrink-0 mt-0.5" />
                   )}
-                  <span className="truncate">{it.complianceName}</span>
+                  <span>{it.complianceName}</span>
                 </div>
-                <div className="text-[10px] text-slate-500 pl-4">{it.status} · {it.dueDate || it.defaultDueRule}</div>
+                <div className="text-[11px] text-slate-500 pl-5 mt-0.5">
+                  <span className="font-semibold text-slate-700">{it.status}</span> · {it.dueDate || it.defaultDueRule}
+                </div>
               </button>
             ))}
           </div>
