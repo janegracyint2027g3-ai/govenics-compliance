@@ -391,11 +391,11 @@ export default function FunctionComplianceWorkspacePage() {
           <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#1D4ED8] text-white rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
             <div className="space-y-1">
               <Link
-                to="/dashboard"
+                to="/grc/workflows"
                 className="inline-flex items-center gap-1.5 text-[11px] font-bold text-blue-200 hover:text-white"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to 15-Function Workspace</span>
+                <span>Back to Compliance Workflows</span>
               </Link>
               <h1 className="text-xl sm:text-2xl font-black font-heading">{fnMeta.name} Compliance Workspace</h1>
               <p className="text-xs text-blue-100 max-w-2xl">{fnMeta.description}</p>

@@ -36,6 +36,7 @@ import {
   ChevronRight,
   Search,
   Sparkles,
+  Layers,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -59,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Command & Overview",
     items: [
       { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
+      { to: "/grc/workflows", label: "Compliance Workflows", icon: Layers },
       { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
       { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
     ],

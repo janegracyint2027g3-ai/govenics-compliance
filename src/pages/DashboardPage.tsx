@@ -13,7 +13,6 @@ import {
 import { useAuth, getStoredToken } from "@/context/AuthContext";
 import { Layout } from "@/components/layout/Layout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
-import { FunctionWorkspaceGrid } from "@/components/dashboard/FunctionWorkspaceGrid";
 import { EnterpriseAnalyticsSuite } from "@/components/dashboard/EnterpriseAnalyticsSuite";
 import { ComplianceAnalyticsSection } from "@/components/dashboard/ComplianceAnalyticsSection";
 import { AiComplianceIntelligencePanel } from "@/components/dashboard/AiComplianceIntelligencePanel";
@@ -261,7 +260,7 @@ export default function DashboardPage() {
   };
 
   const sections: { id: DashboardSection; label: string; icon: any }[] = [
-    { id: "overview", label: "Function Workspace", icon: LayoutDashboard },
+    { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
     { id: "analytics", label: "Analytics", icon: BarChart3 },
     { id: "intelligence", label: "AI Intelligence", icon: Sparkles },
     { id: "operations", label: "Operations Centre", icon: Layers },
@@ -357,11 +356,6 @@ export default function DashboardPage() {
           {/* 4. Active Section Content */}
           {activeSection === "overview" && (
             <div className="space-y-6">
-              <FunctionWorkspaceGrid
-                checklistItems={bundle.checklistItems}
-                worklistRecords={functionWorklist}
-                isLoading={isLoading}
-              />
               <EnterpriseAnalyticsSuite
                 bundle={bundle}
                 worklistRecords={functionWorklist}

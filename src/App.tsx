@@ -29,6 +29,7 @@ import IndustryClassificationPage from "@/pages/grc/IndustryClassificationPage";
 import HslCorePage from "@/pages/grc/HslCorePage";
 import HslClausePage from "@/pages/grc/HslClausePage";
 import FunctionComplianceWorkspacePage from "@/pages/grc/FunctionComplianceWorkspacePage";
+import ComplianceWorkflowsPage from "@/pages/grc/ComplianceWorkflowsPage";
 import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
 import DomainCompliancePage from "@/pages/grc/DomainCompliancePage";
 
@@ -269,6 +270,7 @@ function App() {
           <Route path="/grc/hsl-core/documents" element={<ProtectedRoute><HslClausePage section="documents" /></ProtectedRoute>} />
           <Route path="/grc/hsl-core/audits" element={<ProtectedRoute><HslClausePage section="audits" /></ProtectedRoute>} />
           <Route path="/grc/hsl-core/reports" element={<ProtectedRoute><HslClausePage section="reports" /></ProtectedRoute>} />
+          <Route path="/grc/workflows" element={<ProtectedRoute><ComplianceWorkflowsPage /></ProtectedRoute>} />
           <Route path="/grc/functions/:functionKey" element={<ProtectedRoute><FunctionComplianceWorkspacePage /></ProtectedRoute>} />
           <Route path="/grc/periodicity" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="overview" /></ProtectedRoute>} />
           <Route path="/grc/periodicity/register" element={<ProtectedRoute><CompliancePeriodicityPage initialTab="register" /></ProtectedRoute>} />
