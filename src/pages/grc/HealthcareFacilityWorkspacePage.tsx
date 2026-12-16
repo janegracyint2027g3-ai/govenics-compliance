@@ -76,7 +76,7 @@ const TABS: { id: FacilityTab; label: string }[] = [
   { id: "jira", label: "Jira Integration" },
 ];
 
-const STATUS_COLORS = ["#94A3B8", "#2457D6", "#F59E0B", "#10B981", "#EF4444"];
+const STATUS_COLORS = ["#93C5FD", "#60A5FA", "#2457D6", "#102D78", "#0C1B3A"];
 
 export default function HealthcareFacilityWorkspacePage() {
   const { facilityKey = "private-hospitals" } = useParams<{ facilityKey: string }>();
@@ -887,8 +887,8 @@ export default function HealthcareFacilityWorkspacePage() {
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                       <Tooltip />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="Completed" stackId="a" fill="#10B981" />
-                      <Bar dataKey="Open" stackId="a" fill="#EF4444" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Completed" stackId="a" fill="#102D78" />
+                      <Bar dataKey="Open" stackId="a" fill="#60A5FA" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1037,9 +1037,9 @@ export default function HealthcareFacilityWorkspacePage() {
                       <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                       <Tooltip />
                       <Legend wrapperStyle={{ fontSize: 11 }} />
-                      <Bar dataKey="Total" fill="#94A3B8" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Total" fill="#93C5FD" radius={[4, 4, 0, 0]} />
                       <Bar dataKey="Activated" fill="#2457D6" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="Completed" fill="#10B981" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="Completed" fill="#102D78" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

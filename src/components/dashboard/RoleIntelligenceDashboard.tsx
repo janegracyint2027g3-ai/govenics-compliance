@@ -56,7 +56,7 @@ interface RoleIntelligenceDashboardProps {
   onDrillDown?: (route: string) => void;
 }
 
-const NAVY_PALETTE = ["#10B981", "#2563EB", "#F59E0B", "#EF4444", "#0C1B3A", "#64748B"];
+const NAVY_PALETTE = ["#0C1B3A", "#102D78", "#2457D6", "#3B82F6", "#60A5FA", "#93C5FD"];
 
 const TONE_CLASSES: Record<TracedKpi["tone"], string> = {
   navy: "border-t-[#0C1B3A] text-[#0C1B3A]",

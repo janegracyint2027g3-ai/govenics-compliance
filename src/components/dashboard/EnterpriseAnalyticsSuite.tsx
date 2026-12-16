@@ -62,32 +62,32 @@ interface EnterpriseAnalyticsSuiteProps {
 }
 
 const RICH_PALETTE = [
+  "#0C1B3A",
+  "#102D78",
+  "#2457D6",
   "#2563EB",
+  "#3B82F6",
+  "#0284C7",
   "#0EA5E9",
-  "#6366F1",
-  "#10B981",
-  "#F59E0B",
-  "#EC4899",
-  "#8B5CF6",
-  "#14B8A6",
-  "#F97316",
-  "#0C2D9C",
+  "#60A5FA",
+  "#1D4ED8",
+  "#93C5FD",
 ];
 
 const RISK_COLORS: Record<string, string> = {
-  Critical: "#EF4444",
-  High: "#F59E0B",
-  Medium: "#3B82F6",
-  Low: "#10B981",
+  Critical: "#0C1B3A",
+  High: "#102D78",
+  Medium: "#2457D6",
+  Low: "#60A5FA",
 };
 
 const TOOLTIP_STYLE = {
-  backgroundColor: "#0C1B3A",
-  borderColor: "#1E3A8A",
+  backgroundColor: "#FFFFFF",
+  borderColor: "#BFDBFE",
   borderRadius: "12px",
-  color: "#F8FAFC",
+  color: "#0C1B3A",
   fontSize: "12px",
-  boxShadow: "0 10px 25px -5px rgba(12, 27, 58, 0.4)",
+  boxShadow: "0 10px 25px -5px rgba(12, 27, 58, 0.14)",
 };
 
 const BASELINE_FUNCTION_DATA = [
@@ -256,10 +256,10 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   const statusDonut = useMemo(
     () =>
       [
-        { name: "To Do", value: stats.toDo, color: "#64748B" },
-        { name: "In Progress", value: stats.inProg, color: "#2563EB" },
-        { name: "In Review", value: stats.inRev, color: "#F59E0B" },
-        { name: "Completed", value: stats.comp, color: "#10B981" },
+        { name: "To Do", value: stats.toDo, color: "#93C5FD" },
+        { name: "In Progress", value: stats.inProg, color: "#3B82F6" },
+        { name: "In Review", value: stats.inRev, color: "#2457D6" },
+        { name: "Completed", value: stats.comp, color: "#102D78" },
       ].filter((d) => d.value > 0),
     [stats]
   );
@@ -312,10 +312,10 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   const waterfallData = useMemo(
     () => [
       { step: "Applicable", base: 0, value: stats.total, fill: "#0C1B3A" },
-      { step: "To Do", base: Math.max(0, stats.total - stats.toDo), value: stats.toDo, fill: "#64748B" },
-      { step: "In Prog", base: stats.comp + stats.inRev, value: stats.inProg, fill: "#2563EB" },
-      { step: "In Review", base: stats.comp, value: stats.inRev, fill: "#F59E0B" },
-      { step: "Completed", base: 0, value: stats.comp, fill: "#10B981" },
+      { step: "To Do", base: Math.max(0, stats.total - stats.toDo), value: stats.toDo, fill: "#93C5FD" },
+      { step: "In Prog", base: stats.comp + stats.inRev, value: stats.inProg, fill: "#3B82F6" },
+      { step: "In Review", base: stats.comp, value: stats.inRev, fill: "#2457D6" },
+      { step: "Completed", base: 0, value: stats.comp, fill: "#102D78" },
     ],
     [stats]
   );
@@ -323,9 +323,9 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   const funnelData = useMemo(
     () => [
       { name: "Applicable", value: stats.total, fill: "#0C1B3A" },
-      { name: "Active (Prog+)", value: stats.inProg + stats.inRev + stats.comp, fill: "#1D4ED8" },
-      { name: "In Review+", value: stats.inRev + stats.comp, fill: "#0EA5E9" },
-      { name: "Completed", value: stats.comp, fill: "#10B981" },
+      { name: "Active (Prog+)", value: stats.inProg + stats.inRev + stats.comp, fill: "#102D78" },
+      { name: "In Review+", value: stats.inRev + stats.comp, fill: "#2457D6" },
+      { name: "Completed", value: stats.comp, fill: "#60A5FA" },
     ],
     [stats]
   );
@@ -486,16 +486,16 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
               <AreaChart data={byFunction.slice(0, 10)}>
                 <defs>
                   <linearGradient id="areaTotal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.45} />
-                    <stop offset="95%" stopColor="#4F46E5" stopOpacity={0.04} />
+                    <stop offset="5%" stopColor="#0C1B3A" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#0C1B3A" stopOpacity={0.04} />
                   </linearGradient>
                   <linearGradient id="areaProg" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0EA5E9" stopOpacity={0.4} />
-                    <stop offset="95%" stopColor="#0EA5E9" stopOpacity={0.04} />
+                    <stop offset="5%" stopColor="#60A5FA" stopOpacity={0.45} />
+                    <stop offset="95%" stopColor="#60A5FA" stopOpacity={0.05} />
                   </linearGradient>
                   <linearGradient id="areaComp" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10B981" stopOpacity={0.5} />
-                    <stop offset="95%" stopColor="#10B981" stopOpacity={0.05} />
+                    <stop offset="5%" stopColor="#2457D6" stopOpacity={0.45} />
+                    <stop offset="95%" stopColor="#2457D6" stopOpacity={0.05} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
@@ -503,9 +503,9 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
-                <Area type="monotone" dataKey="total" stroke="#4F46E5" strokeWidth={2.5} fill="url(#areaTotal)" name="Total Applicable" />
-                <Area type="monotone" dataKey="inProg" stroke="#0EA5E9" strokeWidth={2} fill="url(#areaProg)" name="In Progress" />
-                <Area type="monotone" dataKey="completed" stroke="#10B981" strokeWidth={2.5} fill="url(#areaComp)" name="Completed" />
+                <Area type="monotone" dataKey="total" stroke="#0C1B3A" strokeWidth={2.5} fill="url(#areaTotal)" name="Total Applicable" />
+                <Area type="monotone" dataKey="inProg" stroke="#60A5FA" strokeWidth={2} fill="url(#areaProg)" name="In Progress" />
+                <Area type="monotone" dataKey="completed" stroke="#2457D6" strokeWidth={2.5} fill="url(#areaComp)" name="Completed" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -535,7 +535,7 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
                 <Bar yAxisId="left" dataKey="open" fill="url(#paretoBar)" radius={[6, 6, 0, 0]} name="Open Items" />
-                <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="#EC4899" strokeWidth={3} dot={{ r: 3.5, fill: "#EC4899" }} name="Cumulative %" />
+                <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="#0C1B3A" strokeWidth={3} dot={{ r: 3.5, fill: "#0C1B3A" }} name="Cumulative %" />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -562,8 +562,8 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
                 <YAxis dataKey="name" type="category" width={110} tick={{ fontSize: 10 }} />
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
                 <Legend />
-                <Bar dataKey="completed" stackId="a" fill="#10B981" name="Completed" className="cursor-pointer" />
-                <Bar dataKey="open" stackId="a" fill="#2563EB" radius={[0, 6, 6, 0]} name="Open" className="cursor-pointer" />
+                <Bar dataKey="completed" stackId="a" fill="#102D78" name="Completed" className="cursor-pointer" />
+                <Bar dataKey="open" stackId="a" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Open" className="cursor-pointer" />
               </BarChart>
             </ResponsiveContainer>
           </div>

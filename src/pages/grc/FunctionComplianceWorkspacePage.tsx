@@ -62,7 +62,7 @@ const STATUS_COLORS: Record<WorklistStatus, string> = {
   "In Review": "bg-amber-50 text-amber-800 border-amber-200",
   Completed: "bg-emerald-50 text-emerald-800 border-emerald-200",
 };
-const PIE_COLORS = ["#94A3B8", "#2563EB", "#F59E0B", "#10B981"];
+const PIE_COLORS = ["#93C5FD", "#3B82F6", "#2457D6", "#102D78"];
 
 function parseDays(dateStr?: string | null): number | null {
   if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(dateStr.trim())) return null;
@@ -939,8 +939,8 @@ export default function FunctionComplianceWorkspacePage() {
                           <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                           <Tooltip />
                           <Legend />
-                          <Bar dataKey="completed" stackId="a" fill="#10B981" name="Completed" />
-                          <Bar dataKey="open" stackId="a" fill="#F59E0B" name="Open" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="completed" stackId="a" fill="#102D78" name="Completed" />
+                          <Bar dataKey="open" stackId="a" fill="#60A5FA" name="Open" radius={[4, 4, 0, 0]} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>

@@ -363,10 +363,10 @@ export default function HealthcareLandingPage() {
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#334155" }} />
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="Catalogue" fill="#94A3B8" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Catalogue" fill="#93C5FD" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="Activated" fill="#2457D6" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Completed" fill="#10B981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Overdue" fill="#EF4444" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Completed" fill="#102D78" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Overdue" fill="#0C1B3A" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

@@ -28,11 +28,11 @@ const TIME_RANGES: { id: TimeRange; label: string; days: number }[] = [
 ];
 
 const STATUS_COLORS: Record<string, string> = {
-  Completed: "#059669",
-  "In Progress": "#2563EB",
-  "Under Review": "#0C2D9C",
-  Overdue: "#DC2626",
-  "Not Started": "#94A3B8",
+  Completed: "#102D78",
+  "In Progress": "#2457D6",
+  "Under Review": "#3B82F6",
+  Overdue: "#0C1B3A",
+  "Not Started": "#93C5FD",
   "Not Applicable": "#CBD5E1",
 };
 
