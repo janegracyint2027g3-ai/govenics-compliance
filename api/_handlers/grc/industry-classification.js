@@ -43,19 +43,13 @@ export default async function handler(req, res) {
 
       const rawMode = String(body.industryMode || "").toLowerCase();
       const industryMode =
-        rawMode === "healthcare" ||
-        rawMode === "factory" ||
-        rawMode === "other"
+        rawMode === "healthcare" || rawMode === "factory" || rawMode === "other"
           ? rawMode
-          : String(body.primaryIndustry || "").toLowerCase().includes("health") ||
-              String(body.primaryIndustry || "").toLowerCase().includes("hospital") ||
-              String(body.primaryIndustry || "").toLowerCase().includes("diagnostic")
-            ? "healthcare"
-            : body.isManufacturing ||
-                String(body.primaryIndustry || "").toLowerCase().includes("manufactur") ||
-                String(body.primaryIndustry || "").toLowerCase().includes("factory")
-              ? "factory"
-              : "other";
+          : body.isManufacturing ||
+              String(body.primaryIndustry || "").toLowerCase().includes("manufactur") ||
+              String(body.primaryIndustry || "").toLowerCase().includes("factory")
+            ? "factory"
+            : "other";
 
       const facilityClassification =
         industryMode === "healthcare"

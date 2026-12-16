@@ -2041,20 +2041,13 @@ export function getObligationsForFacility(
 export function detectIndustryMode(
   company: { industryMode?: string; industrySector?: string; subIndustry?: string } | null | undefined
 ): "healthcare" | "factory" | "other" {
+  // Switch to Healthcare ONLY when explicitly selected & saved in Industry Classification
   const explicit = String(company?.industryMode || "").toLowerCase();
-  if (explicit === "healthcare" || explicit === "factory" || explicit === "other") {
-    return explicit;
-  }
+  if (explicit === "healthcare") return "healthcare";
+  if (explicit === "factory") return "factory";
+  if (explicit === "other") return "other";
+
   const combined = `${company?.industrySector || ""} ${company?.subIndustry || ""}`.toLowerCase();
-  if (
-    combined.includes("health") ||
-    combined.includes("hospital") ||
-    combined.includes("diagnostic") ||
-    combined.includes("clinic") ||
-    combined.includes("medical")
-  ) {
-    return "healthcare";
-  }
   if (
     combined.includes("manufactur") ||
     combined.includes("factory") ||
