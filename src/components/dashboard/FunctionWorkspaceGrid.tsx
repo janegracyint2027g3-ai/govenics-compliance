@@ -39,9 +39,9 @@ import {
   type WorklistStatus,
 } from "@/data/functionComplianceCatalogue";
 import {
-  HEALTHCARE_FUNCTIONS,
-  HEALTHCARE_COMPLIANCE_CATALOGUE,
   HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  getFunctionsForFacility,
+  getObligationsForFacility,
   detectIndustryMode,
   normalizeFacilityKey,
 } from "@/data/healthcareComplianceCatalogue";
@@ -111,14 +111,16 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
 
   const functionCards = useMemo(() => {
     const activeFunctions =
-      industryMode === "healthcare" ? HEALTHCARE_FUNCTIONS : FUNCTION_CATEGORIES;
+      industryMode === "healthcare"
+        ? getFunctionsForFacility(facilityKey)
+        : FUNCTION_CATEGORIES;
+    const hcObligations =
+      industryMode === "healthcare" ? getObligationsForFacility(facilityKey) : [];
 
     return activeFunctions.map((fn) => {
       const templates =
         industryMode === "healthcare"
-          ? HEALTHCARE_COMPLIANCE_CATALOGUE.filter(
-              (t) => t.functionKey === fn.key && t.facilityApplicability.includes(facilityKey)
-            )
+          ? hcObligations.filter((t) => t.functionKey === fn.key)
           : FUNCTION_COMPLIANCE_CATALOGUE.filter((t) => t.functionKey === fn.key);
 
       const evaluated = templates.map((t) => evaluateTemplateApplicability(t, company, checklistItems));
@@ -186,7 +188,7 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
             {industryMode === "healthcare" && <Stethoscope className="w-3.5 h-3.5" />}
             <span>
               {industryMode === "healthcare"
-                ? `Healthcare Compliance Management · 12 Functions · ${facilityMeta?.name || "Hospital"}`
+                ? `Healthcare Compliance Management · ${functionCards.length} Functions · ${facilityMeta?.name || "Hospital"}`
                 : "Function-Wise Compliance Management · 15 Statutory Domains"}
             </span>
           </div>

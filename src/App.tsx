@@ -26,6 +26,8 @@ import PenaltyMonitorPage from "@/pages/grc/PenaltyMonitorPage";
 import CcoWorkspacePage from "@/pages/grc/CcoWorkspacePage";
 import FcoWorkspacePage from "@/pages/grc/FcoWorkspacePage";
 import IndustryClassificationPage from "@/pages/grc/IndustryClassificationPage";
+import HealthcareLandingPage from "@/pages/grc/HealthcareLandingPage";
+import HealthcareFacilityWorkspacePage from "@/pages/grc/HealthcareFacilityWorkspacePage";
 import HslCorePage from "@/pages/grc/HslCorePage";
 import HslClausePage from "@/pages/grc/HslClausePage";
 import FunctionComplianceWorkspacePage from "@/pages/grc/FunctionComplianceWorkspacePage";
@@ -249,6 +251,22 @@ function App() {
             element={
               <ProtectedRoute>
                 <IndustryClassificationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/healthcare"
+            element={
+              <ProtectedRoute>
+                <HealthcareLandingPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/healthcare/:facilityKey"
+            element={
+              <ProtectedRoute>
+                <HealthcareFacilityWorkspacePage />
               </ProtectedRoute>
             }
           />

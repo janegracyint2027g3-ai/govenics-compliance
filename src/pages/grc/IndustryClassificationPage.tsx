@@ -1,6 +1,7 @@
 // src/pages/grc/IndustryClassificationPage.tsx
 // Phase 5 & 6 — MCA Industry Classification & NIC 2025/2008 Mapping Engine
 import React, { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
 import { Building2, Sparkles, CheckCircle2, ExternalLink, Layers, Stethoscope, Factory, Briefcase } from "lucide-react";
@@ -247,14 +248,28 @@ export default function IndustryClassificationPage() {
             {/* Healthcare Sub-Classifications (4 Facility Tiers) */}
             {form.industryMode === "healthcare" && (
               <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-xs font-black text-[#0C1B3A]">
                       Healthcare Facility Classification
                     </h3>
                     <p className="text-[11px] text-slate-600">
-                      Applicability of Healthcare obligations, licensing, clinical safety, BMW and equipment rules depends on facility tier.
+                      Each classification loads its own independent Compliance Set (12–18 dedicated functions).
                     </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Link
+                      to="/grc/healthcare"
+                      className="px-3 py-1.5 rounded-lg border border-blue-300 bg-white text-[#102D78] text-[11px] font-bold hover:bg-blue-50"
+                    >
+                      Open Healthcare Hub
+                    </Link>
+                    <Link
+                      to={`/grc/healthcare/${form.facilityClassification}`}
+                      className="px-3 py-1.5 rounded-lg bg-[#2457D6] text-white text-[11px] font-bold hover:bg-[#102D78]"
+                    >
+                      Open Facility Workspace →
+                    </Link>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

@@ -48,8 +48,8 @@ import {
   type WorklistStatus,
 } from "@/data/functionComplianceCatalogue";
 import {
-  HEALTHCARE_FUNCTIONS,
-  HEALTHCARE_COMPLIANCE_CATALOGUE,
+  getFunctionsForFacility,
+  getObligationsForFacility,
   detectIndustryMode,
   normalizeFacilityKey,
 } from "@/data/healthcareComplianceCatalogue";
@@ -165,15 +165,14 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
   const industryMode = detectIndustryMode(company);
   const facilityKey = normalizeFacilityKey(company);
   const activeCategories = useMemo(
-    () => (industryMode === "healthcare" ? HEALTHCARE_FUNCTIONS : FUNCTION_CATEGORIES),
-    [industryMode]
+    () =>
+      industryMode === "healthcare" ? getFunctionsForFacility(facilityKey) : FUNCTION_CATEGORIES,
+    [industryMode, facilityKey]
   );
   const activeCatalogue = useMemo(
     () =>
       industryMode === "healthcare"
-        ? HEALTHCARE_COMPLIANCE_CATALOGUE.filter((t) =>
-            t.facilityApplicability.includes(facilityKey)
-          )
+        ? getObligationsForFacility(facilityKey)
         : FUNCTION_COMPLIANCE_CATALOGUE,
     [industryMode, facilityKey]
   );

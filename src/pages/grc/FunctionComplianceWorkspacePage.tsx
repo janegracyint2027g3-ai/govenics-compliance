@@ -42,8 +42,9 @@ import {
 } from "@/data/functionComplianceCatalogue";
 import {
   HEALTHCARE_FUNCTIONS,
-  HEALTHCARE_COMPLIANCE_CATALOGUE,
   HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  getFunctionsForFacility,
+  getObligationsForFacility,
   detectIndustryMode,
   normalizeFacilityKey,
   type HealthcareWorkflowTemplate,
@@ -76,14 +77,15 @@ export default function FunctionComplianceWorkspacePage() {
 
   const industryMode = detectIndustryMode(company);
   const facilityKey = normalizeFacilityKey(company);
-  const isHealthcareFn = functionKey.startsWith("hc-") || industryMode === "healthcare";
+  const isHealthcareFn =
+    /^(hc-|dl-|sh-|ph-|lh-)/.test(functionKey) || industryMode === "healthcare";
 
   const fnMeta =
     (isHealthcareFn
       ? HEALTHCARE_FUNCTIONS.find((f) => f.key === functionKey)
       : undefined) ||
     FUNCTION_CATEGORIES.find((f) => f.key === functionKey) ||
-    (industryMode === "healthcare" ? HEALTHCARE_FUNCTIONS[0] : FUNCTION_CATEGORIES[0]);
+    (industryMode === "healthcare" ? getFunctionsForFacility(facilityKey)[0] : FUNCTION_CATEGORIES[0]);
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("worklist");
   const [viewMode, setViewMode] = useState<WorklistViewMode>("table");
@@ -167,11 +169,9 @@ export default function FunctionComplianceWorkspacePage() {
 
   // Merge Master Templates for this Function with live Worklist + Checklist + Jira data
   const mergedRows = useMemo(() => {
-    const isHc = fnMeta.key.startsWith("hc-");
+    const isHc = /^(hc-|dl-|sh-|ph-|lh-)/.test(fnMeta.key);
     const templates = isHc
-      ? HEALTHCARE_COMPLIANCE_CATALOGUE.filter(
-          (t) => t.functionKey === fnMeta.key && t.facilityApplicability.includes(facilityKey)
-        )
+      ? getObligationsForFacility(facilityKey).filter((t) => t.functionKey === fnMeta.key)
       : FUNCTION_COMPLIANCE_CATALOGUE.filter((t) => t.functionKey === fnMeta.key);
 
     return templates.map((tpl) => {
