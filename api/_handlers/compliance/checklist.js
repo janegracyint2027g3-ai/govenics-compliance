@@ -123,20 +123,39 @@ export default async function handler(req, res) {
           parsed.items = (parsed.items || []).map((item) => {
             const jt = syncRes.tasks.find(
               (t) =>
+                (item.jiraIssueKey && t.jira_issue_key === item.jiraIssueKey) ||
                 t.obligation_id === item.ruleId ||
                 (t.compliance_name || "").toLowerCase() === (item.title || "").toLowerCase()
             );
             if (!jt) return item;
-            const mapped = mapJiraStatusToChecklist(jt.status);
+            const mappedStatus = mapJiraStatusToChecklist(jt.status);
             const nextKey = jt.jira_issue_key || item.jiraIssueKey;
-            if (nextKey !== item.jiraIssueKey || (mapped !== item.status && item.status !== "Not Applicable")) {
+            const nextTitle =
+              (jt.compliance_name || jt.summary || "").trim() || item.title;
+            const nextAct =
+              (jt.statutory_reference || "").trim() || item.legislation;
+            const nextDue =
+              (jt.due_date || "").trim() || item.internalDeadline;
+
+            const statusChanged =
+              item.status !== "Not Applicable" && mappedStatus !== item.status;
+            const titleChanged = nextTitle !== item.title;
+            const actChanged = nextAct !== item.legislation;
+            const keyChanged = nextKey !== item.jiraIssueKey;
+            const dueChanged = nextDue && nextDue !== item.internalDeadline;
+
+            if (keyChanged || statusChanged || titleChanged || actChanged || dueChanged) {
               changed = true;
               jiraSyncedCount++;
               return {
                 ...item,
                 jiraIssueKey: nextKey,
-                status: item.status === "Not Applicable" ? item.status : mapped,
-                completionStatus: item.status === "Not Applicable" ? item.status : mapped,
+                title: nextTitle,
+                legislation: nextAct,
+                internalDeadline: nextDue,
+                status: item.status === "Not Applicable" ? item.status : mappedStatus,
+                completionStatus:
+                  item.status === "Not Applicable" ? item.status : mappedStatus,
                 updatedAt: new Date().toISOString(),
               };
             }
@@ -245,6 +264,12 @@ export default async function handler(req, res) {
         if (incomingStatus && VALID_STATUSES.includes(incomingStatus)) {
           updated.status = incomingStatus;
           updated.completionStatus = incomingStatus;
+        }
+        if (typeof update.title === "string" && update.title.trim()) {
+          updated.title = update.title.trim().slice(0, 300);
+        }
+        if (typeof update.legislation === "string" && update.legislation.trim()) {
+          updated.legislation = update.legislation.trim().slice(0, 300);
         }
         if (typeof update.notes === "string") {
           updated.notes = update.notes.slice(0, 2000); // Sanitise length

@@ -235,6 +235,7 @@ export default function ComplianceAssessmentPage() {
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
         setSummary(json.checklist.summary || null);
+        await fetchChecklist(true);
         setSaveToast(json.message || "Checklist synced with Jira Project GV.");
         setTimeout(() => setSaveToast(null), 4000);
       }
