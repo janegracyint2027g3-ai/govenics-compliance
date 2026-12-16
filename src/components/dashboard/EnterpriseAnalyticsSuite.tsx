@@ -806,21 +806,61 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
           </div>
         </div>
 
-        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Workflow Status</h3>
-          <p className="text-[11px] text-slate-500 mb-2">To Do, In Progress, In Review &amp; Completed</p>
-          <div className="h-52">
+        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-2 mb-1">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Workflow Status</h3>
+              <p className="text-[11px] text-slate-500">To Do, In Progress, In Review &amp; Completed</p>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#102D78] text-[10px] font-extrabold tabular-nums">
+              {stats.total} Total
+            </span>
+          </div>
+          <div className="h-44 relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={statusDonut} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={44} outerRadius={72} paddingAngle={3} label>
+                <Pie
+                  data={statusDonut}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={48}
+                  outerRadius={68}
+                  paddingAngle={3}
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
+                >
                   {statusDonut.map((e) => (
                     <Cell key={e.name} fill={e.color} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend />
               </PieChart>
             </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xl font-black text-[#0C1B3A] tabular-nums">{stats.total}</span>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Tasks</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+            {statusDonut.map((e) => {
+              const pct = stats.total > 0 ? Math.round((e.value / stats.total) * 100) : 0;
+              return (
+                <div
+                  key={e.name}
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50/80 border border-slate-100 text-[11px]"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: e.color }} />
+                    <span className="font-semibold text-slate-700 truncate">{e.name}</span>
+                  </div>
+                  <span className="font-extrabold text-[#0C1B3A] tabular-nums ml-1">
+                    {e.value} <span className="text-[10px] font-semibold text-slate-400">({pct}%)</span>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -856,21 +896,56 @@ export const EnterpriseAnalyticsSuite: React.FC<EnterpriseAnalyticsSuiteProps> =
           </div>
         </div>
 
-        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
-          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk Severity Mix</h3>
-          <p className="text-[11px] text-slate-500 mb-1">Exposure distribution across tiers</p>
-          <div className="h-48">
+        <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+          <div>
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk Severity Mix</h3>
+            <p className="text-[11px] text-slate-500 mb-1">Exposure distribution across tiers</p>
+          </div>
+          <div className="h-40 relative">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={pieRiskData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={68} paddingAngle={2} label>
+                <Pie
+                  data={pieRiskData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={42}
+                  outerRadius={64}
+                  paddingAngle={2}
+                  stroke="#FFFFFF"
+                  strokeWidth={2}
+                >
                   {pieRiskData.map((e, i) => (
                     <Cell key={i} fill={e.color || RICH_PALETTE[i % RICH_PALETTE.length]} />
                   ))}
                 </Pie>
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
-                <Legend />
               </PieChart>
             </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-lg font-black text-[#0C1B3A] tabular-nums">
+                {pieRiskData.reduce((s, d) => s + d.value, 0)}
+              </span>
+              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Risks</span>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100">
+            {pieRiskData.map((e, i) => (
+              <div
+                key={e.name}
+                className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-50/80 border border-slate-100 text-[11px]"
+              >
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: e.color || RICH_PALETTE[i % RICH_PALETTE.length] }}
+                  />
+                  <span className="font-semibold text-slate-700 truncate">{e.name}</span>
+                </div>
+                <span className="font-extrabold text-[#0C1B3A] tabular-nums">{e.value}</span>
+              </div>
+            ))}
           </div>
         </div>
 
