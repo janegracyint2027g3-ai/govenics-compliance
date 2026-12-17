@@ -2,7 +2,7 @@
 // Dedicated Compliance Workflows Tab under Command & Overview — houses all 15 Jira-like Function Workspaces
 
 import { useState, useEffect, useCallback } from "react";
-import { RefreshCw, Layers } from "lucide-react";
+import { Layers } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
@@ -62,17 +62,9 @@ export default function ComplianceWorkflowsPage() {
                 Compliance Workflows
               </h1>
               <p className="text-xs text-blue-100 mt-0.5">
-                15 Function-Wise Compliance Workspaces with To Do, In Progress, In Review &amp; Completed Kanban, Timeline &amp; Bi-Directional Jira (GV) Sync.
+                Function-Wise Compliance Workspaces with To Do, In Progress, In Review &amp; Completed Kanban, Timeline &amp; Automated Workflow Tracking.
               </p>
             </div>
-            <button
-              onClick={loadWorkflows}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold self-start sm:self-auto"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-              <span>Sync Jira &amp; Workflows</span>
-            </button>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">

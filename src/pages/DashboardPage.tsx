@@ -341,16 +341,6 @@ export default function DashboardPage() {
                 );
               })}
             </div>
-
-            <button
-              type="button"
-              onClick={fetchDashboardData}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:text-[#0C2D9C] hover:bg-slate-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              <span>Sync</span>
-            </button>
           </div>
 
           {/* 4. Active Section Content */}
