@@ -1,0 +1,2007 @@
+// src/components/dashboard/UnifiedEnterpriseDashboard.tsx
+// ONE unified, vertically scrollable 6-section Enterprise GRC Intelligence Dashboard
+// Centralized data engine, shared sticky global filters, full cross-filtering & obligation drill-down.
+
+import React, { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  AreaChart,
+  Area,
+  PieChart,
+  Pie,
+  Cell,
+  Treemap,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+  RadialBarChart,
+  RadialBar,
+  ComposedChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from "recharts";
+import {
+  Filter,
+  RotateCcw,
+  X,
+  CheckCircle2,
+  Layers,
+  Calendar as CalendarIcon,
+  Users,
+  ExternalLink,
+  ClipboardCheck,
+  Briefcase,
+  Activity,
+  FileCheck2,
+  Wrench,
+  ArrowUpRight,
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+import {
+  FUNCTION_CATEGORIES,
+  FUNCTION_COMPLIANCE_CATALOGUE,
+  evaluateTemplateApplicability,
+  type WorklistStatus,
+} from "@/data/functionComplianceCatalogue";
+import {
+  HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  getFunctionsForFacility,
+  getObligationsForFacility,
+  detectIndustryMode,
+  normalizeFacilityKey,
+} from "@/data/healthcareComplianceCatalogue";
+import type { DashboardDataBundle } from "./types";
+
+export interface UnifiedEnterpriseDashboardProps {
+  bundle: DashboardDataBundle;
+  worklistRecords: Record<string, any>;
+  jiraTasks?: any[];
+  isLoading?: boolean;
+}
+
+interface UnifiedObligation {
+  id: string;
+  functionKey: string;
+  functionName: string;
+  functionShortName: string;
+  department: string;
+  complianceName: string;
+  regulation: string;
+  sectionRef: string;
+  authority: string;
+  periodicity: string;
+  dueRule: string;
+  dueDate: string;
+  daysLeft: number | null;
+  riskSeverity: "Critical" | "High" | "Medium" | "Low";
+  status: WorklistStatus;
+  overdue: boolean;
+  owner: string;
+  accountable: string;
+  reviewer: string;
+  evidenceRequirement: string;
+  evidenceRef: string;
+  penaltyNote: string;
+  capaGuidance: string;
+  jiraIssueKey: string | null;
+  jiraStatus: string | null;
+  jiraSubtasks: any[];
+  updatedAt: string;
+  likelihood: number;
+  impact: number;
+}
+
+const BLUE_PALETTE = [
+  "#0C1B3A",
+  "#102D78",
+  "#2457D6",
+  "#2563EB",
+  "#3B82F6",
+  "#0284C7",
+  "#0EA5E9",
+  "#60A5FA",
+  "#1D4ED8",
+  "#93C5FD",
+];
+
+const RISK_COLORS: Record<string, string> = {
+  Critical: "#0C1B3A",
+  High: "#102D78",
+  Medium: "#2457D6",
+  Low: "#60A5FA",
+};
+
+const STATUS_COLORS: Record<string, string> = {
+  "To Do": "#93C5FD",
+  "In Progress": "#3B82F6",
+  "In Review": "#2457D6",
+  Completed: "#102D78",
+};
+
+const TOOLTIP_STYLE = {
+  backgroundColor: "#FFFFFF",
+  borderColor: "#BFDBFE",
+  borderRadius: "12px",
+  color: "#0C1B3A",
+  fontSize: "12px",
+  boxShadow: "0 10px 25px -5px rgba(12, 27, 58, 0.14)",
+};
+
+function toWorklistStatus(raw?: string): WorklistStatus {
+  const s = (raw || "").toLowerCase();
+  if (s === "completed" || s === "done" || s === "compliant") return "Completed";
+  if (s === "in review" || s === "under review") return "In Review";
+  if (s === "in progress") return "In Progress";
+  return "To Do";
+}
+
+function parseDueDays(d?: string | null): number | null {
+  if (!d || !/^\d{4}-\d{2}-\d{2}/.test(d.trim())) return null;
+  const ms = new Date(d.trim().slice(0, 10)).getTime();
+  return Number.isNaN(ms) ? null : Math.ceil((ms - Date.now()) / 86400000);
+}
+
+function normalizeRisk(raw?: string): "Critical" | "High" | "Medium" | "Low" {
+  const s = String(raw || "").toLowerCase();
+  if (s === "critical") return "Critical";
+  if (s === "high") return "High";
+  if (s === "low") return "Low";
+  return "Medium";
+}
+
+function defaultMatrixCoords(risk: "Critical" | "High" | "Medium" | "Low") {
+  if (risk === "Critical") return { likelihood: 5, impact: 5 };
+  if (risk === "High") return { likelihood: 4, impact: 4 };
+  if (risk === "Medium") return { likelihood: 3, impact: 3 };
+  return { likelihood: 2, impact: 2 };
+}
+
+const TreemapTile = (props: any) => {
+  const { x, y, width, height, name, size, index, onPick } = props;
+  if (width < 28 || height < 22) return null;
+  const fill = BLUE_PALETTE[(index || 0) % BLUE_PALETTE.length];
+  return (
+    <g
+      onClick={() => onPick?.(props.fnKey)}
+      style={{ cursor: onPick ? "pointer" : "default" }}
+    >
+      <rect x={x} y={y} width={width} height={height} rx={6} fill={fill} stroke="#FFFFFF" strokeWidth={2} />
+      {width > 56 && height > 34 && (
+        <>
+          <text x={x + 8} y={y + 18} fill="#FFFFFF" fontSize={11} fontWeight={700}>
+            {String(name || "").slice(0, 14)}
+          </text>
+          <text x={x + 8} y={y + 33} fill="#DBEAFE" fontSize={10} fontWeight={600}>
+            {size} rules
+          </text>
+        </>
+      )}
+    </g>
+  );
+};
+
+const SectionHeading: React.FC<{
+  id: string;
+  number: string;
+  title: string;
+  description: string;
+  badge?: string;
+}> = ({ id, number, title, description, badge }) => (
+  <div id={id} className="scroll-mt-36 pt-2 flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-slate-200/90 pb-3">
+    <div>
+      <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#2457D6]">
+        Section {number}
+      </div>
+      <h2 className="text-lg sm:text-xl font-black text-[#0C1B3A] font-heading tracking-tight">
+        {title}
+      </h2>
+      <p className="text-xs text-slate-500 mt-0.5">{description}</p>
+    </div>
+    {badge && (
+      <span className="px-3 py-1 rounded-full bg-[#EAF1FF] text-[#102D78] border border-blue-200/80 text-[11px] font-bold self-start sm:self-auto">
+        {badge}
+      </span>
+    )}
+  </div>
+);
+
+export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProps> = ({
+  bundle,
+  worklistRecords = {},
+  jiraTasks = [],
+  isLoading = false,
+}) => {
+  const { company, user } = useAuth();
+  const navigate = useNavigate();
+
+  // Shared global filter state (single source of truth across all 6 sections)
+  const [periodFilter, setPeriodFilter] = useState<"all" | "30d" | "90d" | "180d" | "365d">("all");
+  const [functionFilter, setFunctionFilter] = useState<string>("all");
+  const [riskFilter, setRiskFilter] = useState<string>("all");
+  const [employeeFilter, setEmployeeFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [selectedObligation, setSelectedObligation] = useState<UnifiedObligation | null>(null);
+
+  const industryMode = detectIndustryMode(company, user);
+  const facilityKey = normalizeFacilityKey(company);
+  const facilityMeta = HEALTHCARE_FACILITY_CLASSIFICATIONS.find((f) => f.key === facilityKey);
+
+  const activeCategories = useMemo(
+    () => (industryMode === "healthcare" ? getFunctionsForFacility(facilityKey) : FUNCTION_CATEGORIES),
+    [industryMode, facilityKey]
+  );
+
+  const activeCatalogue = useMemo(
+    () => (industryMode === "healthcare" ? getObligationsForFacility(facilityKey) : FUNCTION_COMPLIANCE_CATALOGUE),
+    [industryMode, facilityKey]
+  );
+
+  // ── CENTRALIZED OBLIGATION DATASET (Zero Duplicate Counting, Live Records Only) ──
+  const allObligations: UnifiedObligation[] = useMemo(() => {
+    const catMap = new Map(activeCategories.map((c) => [c.key, c]));
+    const rows: UnifiedObligation[] = [];
+    const seenIds = new Set<string>();
+
+    for (const tpl of activeCatalogue) {
+      const ev = evaluateTemplateApplicability(tpl, company, bundle.checklistItems || []);
+      const applicable = industryMode === "healthcare" ? true : ev.applicable;
+      if (!applicable) continue;
+
+      const saved = worklistRecords[tpl.templateId] || {};
+      const matched = ev.matchedChecklistItem;
+      const fnMeta = catMap.get(tpl.functionKey);
+
+      const status: WorklistStatus = saved.status
+        ? toWorklistStatus(saved.status)
+        : toWorklistStatus(matched?.status);
+      const dueDate = saved.dueDate || matched?.internalDeadline || matched?.deadline || "";
+      const daysLeft = parseDueDays(dueDate);
+      const overdue =
+        status !== "Completed" &&
+        (String(matched?.status || "").toLowerCase() === "overdue" ||
+          (daysLeft !== null && daysLeft < 0));
+
+      const matchedJira = jiraTasks.find(
+        (jt) =>
+          jt.obligation_id === tpl.templateId ||
+          (matched?.ruleId && jt.obligation_id === matched.ruleId) ||
+          (jt.compliance_name || "").toLowerCase() === tpl.complianceName.toLowerCase()
+      );
+      const subtasks = jiraTasks.filter(
+        (jt) => matchedJira?.jira_issue_key && jt.parent_jira_key === matchedJira.jira_issue_key
+      );
+
+      const riskSeverity = normalizeRisk(matched?.priority || tpl.riskClassification);
+      const coords = defaultMatrixCoords(riskSeverity);
+      const owner =
+        saved.responsibleEmployee ||
+        matched?.owner ||
+        user?.fullName ||
+        tpl.responsibleRole ||
+        "Compliance Owner";
+
+      seenIds.add(tpl.templateId);
+      if (matched?.ruleId) seenIds.add(matched.ruleId);
+
+      rows.push({
+        id: tpl.templateId,
+        functionKey: tpl.functionKey,
+        functionName: fnMeta?.name || tpl.department,
+        functionShortName: fnMeta?.shortName || tpl.department,
+        department: tpl.department,
+        complianceName: tpl.complianceName,
+        regulation: tpl.actAndRule,
+        sectionRef: tpl.sectionRef,
+        authority: (tpl as any).authority || matched?.authority || tpl.department,
+        periodicity: tpl.defaultPeriodicity || matched?.frequency || "Periodic",
+        dueRule: tpl.defaultDueRule || matched?.deadline || "Configured Statutory Cycle",
+        dueDate,
+        daysLeft,
+        riskSeverity,
+        status,
+        overdue,
+        owner,
+        accountable: saved.accountableEmployee || tpl.accountableRole || "CCO",
+        reviewer: tpl.reviewerRole || "IA",
+        evidenceRequirement: tpl.evidenceRequirement || matched?.documentation || "Statutory Filing Receipt",
+        evidenceRef: saved.evidenceRef || "",
+        penaltyNote: (tpl as any).penaltyNote || tpl.penaltyForDelay || "",
+        capaGuidance: (tpl as any).capaGuidance || "Initiate root-cause review and document corrective evidence.",
+        jiraIssueKey: saved.jiraIssueKey || matched?.jiraIssueKey || matchedJira?.jira_issue_key || null,
+        jiraStatus: matchedJira?.status || null,
+        jiraSubtasks: subtasks,
+        updatedAt: saved.updatedAt || matched?.updatedAt || new Date().toISOString(),
+        likelihood: coords.likelihood,
+        impact: coords.impact,
+      });
+    }
+
+    return rows;
+  }, [activeCatalogue, activeCategories, industryMode, company, bundle.checklistItems, worklistRecords, jiraTasks, user?.fullName]);
+
+  const ownerOptions = useMemo(() => {
+    const set = new Set<string>();
+    allObligations.forEach((o) => {
+      if (o.owner) set.add(o.owner);
+    });
+    return Array.from(set).sort();
+  }, [allObligations]);
+
+  // ── SHARED CROSS-FILTERED OBLIGATIONS ──
+  const filteredObligations = useMemo(() => {
+    const maxDays =
+      periodFilter === "30d"
+        ? 30
+        : periodFilter === "90d"
+          ? 90
+          : periodFilter === "180d"
+            ? 180
+            : periodFilter === "365d"
+              ? 365
+              : null;
+
+    return allObligations.filter((o) => {
+      if (functionFilter !== "all" && o.functionKey !== functionFilter) return false;
+      if (riskFilter !== "all" && o.riskSeverity !== riskFilter) return false;
+      if (employeeFilter !== "all" && o.owner !== employeeFilter) return false;
+      if (statusFilter === "Overdue") {
+        if (!o.overdue) return false;
+      } else if (statusFilter !== "all" && o.status !== statusFilter) {
+        return false;
+      }
+      if (maxDays !== null && o.daysLeft !== null && o.daysLeft > maxDays) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          o.complianceName.toLowerCase().includes(q) ||
+          o.regulation.toLowerCase().includes(q) ||
+          o.functionName.toLowerCase().includes(q) ||
+          o.owner.toLowerCase().includes(q) ||
+          (o.jiraIssueKey || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [allObligations, periodFilter, functionFilter, riskFilter, employeeFilter, statusFilter, searchQuery]);
+
+  // ── SHARED METRIC DEFINITIONS (Single Source of Truth) ──
+  const metrics = useMemo(() => {
+    const total = filteredObligations.length;
+    const toDo = filteredObligations.filter((o) => o.status === "To Do").length;
+    const inProgress = filteredObligations.filter((o) => o.status === "In Progress").length;
+    const inReview = filteredObligations.filter((o) => o.status === "In Review").length;
+    const completed = filteredObligations.filter((o) => o.status === "Completed").length;
+    const open = total - completed;
+    const overdue = filteredObligations.filter((o) => o.overdue).length;
+    const critical = filteredObligations.filter((o) => o.riskSeverity === "Critical").length;
+    const high = filteredObligations.filter((o) => o.riskSeverity === "High").length;
+    const completionPct = total > 0 ? Math.round((completed / total) * 100) : 0;
+    return { total, toDo, inProgress, inReview, completed, open, overdue, critical, high, completionPct };
+  }, [filteredObligations]);
+
+  // ── SECTION 1: MONTHLY COMPLIANCE TREND (Live Timestamps) ──
+  const monthlyTrend = useMemo(() => {
+    const map = new Map<string, { month: string; completed: number; open: number; rate: number }>();
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+      map.set(key, { month: label, completed: 0, open: 0, rate: 0 });
+    }
+    filteredObligations.forEach((o) => {
+      const key = (o.updatedAt || "").slice(0, 7);
+      const bucket = map.get(key) || Array.from(map.values())[map.size - 1];
+      if (!bucket) return;
+      if (o.status === "Completed") bucket.completed += 1;
+      else bucket.open += 1;
+    });
+    return Array.from(map.values()).map((b) => {
+      const tot = b.completed + b.open;
+      return { ...b, rate: tot > 0 ? Math.round((b.completed / tot) * 100) : 0 };
+    });
+  }, [filteredObligations]);
+
+  // ── SECTION 2: RISK & EXPOSURE INTELLIGENCE ──
+  const heatmapCounts = useMemo(() => {
+    const map: Record<string, { count: number; severity: string }> = {};
+    const liveRisks = (bundle.risks || []).filter((r) => {
+      if (riskFilter !== "all" && normalizeRisk(r.riskLevel) !== riskFilter) return false;
+      return true;
+    });
+    if (liveRisks.length > 0) {
+      liveRisks.forEach((r) => {
+        const l = Math.min(5, Math.max(1, Number(r.likelihood) || 3));
+        const i = Math.min(5, Math.max(1, Number(r.impact) || 3));
+        const key = `${l}-${i}`;
+        map[key] = { count: (map[key]?.count || 0) + 1, severity: normalizeRisk(r.riskLevel) };
+      });
+    } else {
+      filteredObligations.forEach((o) => {
+        const key = `${o.likelihood}-${o.impact}`;
+        map[key] = { count: (map[key]?.count || 0) + 1, severity: o.riskSeverity };
+      });
+    }
+    return map;
+  }, [bundle.risks, filteredObligations, riskFilter]);
+
+  const riskTiersData = useMemo(
+    () =>
+      (["Critical", "High", "Medium", "Low"] as const).map((lvl) => {
+        const items = filteredObligations.filter((o) => o.riskSeverity === lvl);
+        return {
+          level: lvl,
+          count: items.length,
+          open: items.filter((i) => i.status !== "Completed").length,
+          completed: items.filter((i) => i.status === "Completed").length,
+          fill: RISK_COLORS[lvl],
+        };
+      }),
+    [filteredObligations]
+  );
+
+  const riskByFunctionData = useMemo(() => {
+    return activeCategories
+      .map((fn) => {
+        const rows = filteredObligations.filter((o) => o.functionKey === fn.key);
+        return {
+          key: fn.key,
+          name: fn.shortName,
+          criticalHigh: rows.filter((r) => r.riskSeverity === "Critical" || r.riskSeverity === "High").length,
+          mediumLow: rows.filter((r) => r.riskSeverity === "Medium" || r.riskSeverity === "Low").length,
+          total: rows.length,
+        };
+      })
+      .filter((r) => r.total > 0)
+      .slice(0, 10);
+  }, [activeCategories, filteredObligations]);
+
+  const capaSummary = useMemo(() => {
+    const list = bundle.capas || [];
+    const closed = list.filter((c) => /closed|complete|verif/i.test(c.status || "")).length;
+    const inProg = list.filter((c) => /progress/i.test(c.status || "")).length;
+    const open = Math.max(0, list.length - closed - inProg);
+    return {
+      total: list.length,
+      closed,
+      inProg,
+      open,
+      rate: list.length > 0 ? Math.round((closed / list.length) * 100) : 0,
+      chart: [
+        { stage: "Open", count: open, fill: "#0C1B3A" },
+        { stage: "In Progress", count: inProg, fill: "#2457D6" },
+        { stage: "Closed", count: closed, fill: "#60A5FA" },
+      ],
+    };
+  }, [bundle.capas]);
+
+  // ── SECTION 3: OBLIGATION & EXECUTION INTELLIGENCE ──
+  const statusDonut = useMemo(
+    () =>
+      ([
+        { name: "To Do", value: metrics.toDo, color: STATUS_COLORS["To Do"] },
+        { name: "In Progress", value: metrics.inProgress, color: STATUS_COLORS["In Progress"] },
+        { name: "In Review", value: metrics.inReview, color: STATUS_COLORS["In Review"] },
+        { name: "Completed", value: metrics.completed, color: STATUS_COLORS["Completed"] },
+      ]).filter((d) => d.value > 0),
+    [metrics]
+  );
+
+  const pipelineStages = useMemo(
+    () => [
+      { name: "Applicable", filterStatus: "all", value: metrics.total, color: "#0C1B3A" },
+      { name: "In Progress+", filterStatus: "In Progress", value: metrics.inProgress + metrics.inReview + metrics.completed, color: "#102D78" },
+      { name: "In Review+", filterStatus: "In Review", value: metrics.inReview + metrics.completed, color: "#2457D6" },
+      { name: "Completed", filterStatus: "Completed", value: metrics.completed, color: "#60A5FA" },
+    ],
+    [metrics]
+  );
+
+  const waterfallData = useMemo(
+    () => [
+      { step: "Applicable", base: 0, value: metrics.total, fill: "#0C1B3A" },
+      { step: "To Do", base: Math.max(0, metrics.total - metrics.toDo), value: metrics.toDo, fill: "#93C5FD" },
+      { step: "In Prog", base: metrics.completed + metrics.inReview, value: metrics.inProgress, fill: "#3B82F6" },
+      { step: "In Review", base: metrics.completed, value: metrics.inReview, fill: "#2457D6" },
+      { step: "Completed", base: 0, value: metrics.completed, fill: "#102D78" },
+    ],
+    [metrics]
+  );
+
+  // ── SECTION 4: FUNCTION & SECTOR PERFORMANCE ──
+  const byFunction = useMemo(() => {
+    return activeCategories
+      .map((fn) => {
+        const rows = filteredObligations.filter((o) => o.functionKey === fn.key);
+        const completed = rows.filter((r) => r.status === "Completed").length;
+        const inProg = rows.filter((r) => r.status === "In Progress" || r.status === "In Review").length;
+        const open = rows.length - completed;
+        const pct = rows.length > 0 ? Math.round((completed / rows.length) * 100) : 0;
+        return { key: fn.key, name: fn.shortName, fullName: fn.name, total: rows.length, completed, inProg, open, pct };
+      })
+      .filter((f) => f.total > 0);
+  }, [activeCategories, filteredObligations]);
+
+  const paretoData = useMemo(() => {
+    const sorted = [...byFunction].sort((a, b) => b.open - a.open).slice(0, 8);
+    const totalOpen = sorted.reduce((acc, s) => acc + s.open, 0) || 1;
+    let running = 0;
+    return sorted.map((s) => {
+      running += s.open;
+      return {
+        key: s.key,
+        name: s.name.slice(0, 12),
+        open: s.open,
+        cumPct: Math.round((running / totalOpen) * 100),
+      };
+    });
+  }, [byFunction]);
+
+  const radarData = useMemo(
+    () =>
+      byFunction.slice(0, 8).map((f) => ({
+        subject: f.name.slice(0, 12),
+        score: f.pct,
+        target: 85,
+      })),
+    [byFunction]
+  );
+
+  const treemapData = useMemo(
+    () => byFunction.map((f) => ({ name: f.name, size: f.total, fnKey: f.key })),
+    [byFunction]
+  );
+
+  // ── SECTION 5: REGULATORY & STATUTORY INTELLIGENCE ──
+  const periodicityBreakdown = useMemo(() => {
+    const buckets: Record<string, number> = {};
+    filteredObligations.forEach((o) => {
+      const raw = o.periodicity.toLowerCase();
+      const label = raw.includes("month")
+        ? "Monthly"
+        : raw.includes("quarter")
+          ? "Quarterly"
+          : raw.includes("half")
+            ? "Half-Yearly"
+            : raw.includes("annual")
+              ? "Annually"
+              : raw.includes("renew")
+                ? "Renewal"
+                : raw.includes("event")
+                  ? "Event-Based"
+                  : "Ongoing";
+      buckets[label] = (buckets[label] || 0) + 1;
+    });
+    return Object.entries(buckets).map(([period, count]) => ({ period, count }));
+  }, [filteredObligations]);
+
+  // ── SECTION 6: GOVERNANCE & ACCOUNTABILITY ──
+  const employeeWorkload = useMemo(() => {
+    const map = new Map<string, { owner: string; completed: number; open: number; overdue: number }>();
+    filteredObligations.forEach((o) => {
+      const cur = map.get(o.owner) || { owner: o.owner, completed: 0, open: 0, overdue: 0 };
+      if (o.status === "Completed") cur.completed += 1;
+      else cur.open += 1;
+      if (o.overdue) cur.overdue += 1;
+      map.set(o.owner, cur);
+    });
+    return Array.from(map.values()).slice(0, 8);
+  }, [filteredObligations]);
+
+  const departmentOwnership = useMemo(() => {
+    const map = new Map<string, { department: string; completed: number; open: number }>();
+    filteredObligations.forEach((o) => {
+      const cur = map.get(o.department) || { department: o.department, completed: 0, open: 0 };
+      if (o.status === "Completed") cur.completed += 1;
+      else cur.open += 1;
+      map.set(o.department, cur);
+    });
+    return Array.from(map.values()).slice(0, 8);
+  }, [filteredObligations]);
+
+  const hasActiveFilters =
+    periodFilter !== "all" ||
+    functionFilter !== "all" ||
+    riskFilter !== "all" ||
+    employeeFilter !== "all" ||
+    statusFilter !== "all" ||
+    searchQuery.trim() !== "";
+
+  const resetAllFilters = () => {
+    setPeriodFilter("all");
+    setFunctionFilter("all");
+    setRiskFilter("all");
+    setEmployeeFilter("all");
+    setStatusFilter("all");
+    setSearchQuery("");
+  };
+
+  const toggleFilter = (
+    current: string,
+    next: string,
+    setter: React.Dispatch<React.SetStateAction<string>>
+  ) => {
+    setter(current === next ? "all" : next);
+  };
+
+  return (
+    <div className="space-y-8 text-left">
+      {/* ══════════════════════════════════════════════════════════════════════
+          STICKY GLOBAL CONTEXT FILTER BAR & LIVE KPI RIBBON
+         ══════════════════════════════════════════════════════════════════════ */}
+      <div className="sticky top-16 z-30 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-4 shadow-sm space-y-3">
+        {/* Top Row: Org Context + Section Quick-Jump Anchors */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0C1B3A] text-white font-bold">
+              <Briefcase className="w-3 h-3" />
+              {company?.companyName || user?.companyName || "Organization"}
+            </span>
+            {company?.businessRegistrationType && (
+              <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold">
+                {company.businessRegistrationType}
+              </span>
+            )}
+            <span className="px-2 py-1 rounded-lg bg-[#EAF1FF] text-[#102D78] font-bold">
+              {industryMode === "healthcare"
+                ? `Healthcare · ${facilityMeta?.name || "Facility"}`
+                : company?.industrySector || "General Industry"}
+            </span>
+            {company?.subIndustry && industryMode !== "healthcare" && (
+              <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold">
+                {company.subIndustry}
+              </span>
+            )}
+            <span className="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-semibold">
+              {[company?.city, company?.state, company?.country || "India"].filter(Boolean).join(", ")}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 text-[11px]">
+            {[
+              { href: "#sec-executive", label: "1. Executive" },
+              { href: "#sec-risk", label: "2. Risk" },
+              { href: "#sec-execution", label: "3. Execution" },
+              { href: "#sec-functions", label: "4. Functions" },
+              { href: "#sec-regulatory", label: "5. Regulatory" },
+              { href: "#sec-governance", label: "6. Governance" },
+            ].map((s) => (
+              <a
+                key={s.href}
+                href={s.href}
+                className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-[#EAF1FF] text-slate-700 hover:text-[#102D78] font-bold transition-colors"
+              >
+                {s.label}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        {/* Middle Row: Shared Interactive Filters */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
+          <select
+            value={periodFilter}
+            onChange={(e) => setPeriodFilter(e.target.value as any)}
+            aria-label="Reporting Period"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+          >
+            <option value="all">Period: All Dates</option>
+            <option value="30d">Next 30 Days</option>
+            <option value="90d">Next 90 Days</option>
+            <option value="180d">Next 6 Months</option>
+            <option value="365d">Next 12 Months</option>
+          </select>
+
+          <select
+            value={functionFilter}
+            onChange={(e) => setFunctionFilter(e.target.value)}
+            aria-label="Function Filter"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+          >
+            <option value="all">Function: All ({activeCategories.length})</option>
+            {activeCategories.map((fn) => (
+              <option key={fn.key} value={fn.key}>
+                {fn.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={riskFilter}
+            onChange={(e) => setRiskFilter(e.target.value)}
+            aria-label="Risk Severity Filter"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+          >
+            <option value="all">Risk: All Severities</option>
+            <option value="Critical">Critical Risk</option>
+            <option value="High">High Risk</option>
+            <option value="Medium">Medium Risk</option>
+            <option value="Low">Low Risk</option>
+          </select>
+
+          <select
+            value={employeeFilter}
+            onChange={(e) => setEmployeeFilter(e.target.value)}
+            aria-label="Employee Filter"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+          >
+            <option value="all">Employee: All Owners</option>
+            {ownerOptions.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Workflow Status Filter"
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-semibold text-slate-700"
+          >
+            <option value="all">Status: All</option>
+            <option value="To Do">To Do</option>
+            <option value="In Progress">In Progress</option>
+            <option value="In Review">In Review</option>
+            <option value="Completed">Completed</option>
+            <option value="Overdue">Overdue</option>
+          </select>
+
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search obligation / Jira..."
+            className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700"
+          />
+        </div>
+
+        {/* Active Filter Chips + Compact Sticky KPI Summary */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 font-bold text-slate-500">
+              <Filter className="w-3 h-3 text-[#2457D6]" />
+              Live Scope:
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#102D78] font-extrabold tabular-nums">
+              Readiness {metrics.completionPct}%
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold tabular-nums">
+              {metrics.total} Applicable
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[#102D78] font-bold tabular-nums">
+              {metrics.completed} Completed
+            </span>
+            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[#2457D6] font-bold tabular-nums">
+              {metrics.open} Open
+            </span>
+            {metrics.overdue > 0 && (
+              <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-bold tabular-nums">
+                {metrics.overdue} Overdue
+              </span>
+            )}
+          </div>
+
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {functionFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setFunctionFilter("all")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] font-bold"
+                >
+                  <span>Fn: {activeCategories.find((c) => c.key === functionFilter)?.shortName || functionFilter}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {riskFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setRiskFilter("all")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] font-bold"
+                >
+                  <span>Risk: {riskFilter}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {statusFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("all")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] font-bold"
+                >
+                  <span>Status: {statusFilter}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {employeeFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setEmployeeFilter("all")}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] font-bold"
+                >
+                  <span>Owner: {employeeFilter}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#0C1B3A] text-white font-bold hover:bg-[#2457D6]"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset Filters</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SECTION 1 – EXECUTIVE COMPLIANCE OVERVIEW
+         ══════════════════════════════════════════════════════════════════════ */}
+      <section className="space-y-5">
+        <SectionHeading
+          id="sec-executive"
+          number="01"
+          title="Executive Compliance Overview"
+          description="Enterprise readiness, statutory obligation posture, risk counts, monthly trend, and immediate priority actions."
+          badge={isLoading ? "Loading live records..." : `${metrics.total} Applicable Obligations`}
+        />
+
+        {/* KPI Cards Row (Click any card to cross-filter all 6 sections) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          {[
+            { label: "Completion %", val: `${metrics.completionPct}%`, sub: `${metrics.completed}/${metrics.total}`, onClick: () => resetAllFilters(), active: !hasActiveFilters },
+            { label: "Applicable", val: metrics.total, sub: "Active scope", onClick: () => setStatusFilter("all"), active: statusFilter === "all" && hasActiveFilters },
+            { label: "Completed", val: metrics.completed, sub: "Verified done", onClick: () => toggleFilter(statusFilter, "Completed", setStatusFilter), active: statusFilter === "Completed" },
+            { label: "Open", val: metrics.open, sub: "In execution", onClick: () => toggleFilter(statusFilter, "In Progress", setStatusFilter), active: statusFilter === "In Progress" },
+            { label: "Critical Risks", val: metrics.critical, sub: "Click to filter", onClick: () => toggleFilter(riskFilter, "Critical", setRiskFilter), active: riskFilter === "Critical" },
+            { label: "High Risks", val: metrics.high, sub: "Click to filter", onClick: () => toggleFilter(riskFilter, "High", setRiskFilter), active: riskFilter === "High" },
+            { label: "Overdue", val: metrics.overdue, sub: "Past due date", onClick: () => toggleFilter(statusFilter, "Overdue", setStatusFilter), active: statusFilter === "Overdue" },
+          ].map((k) => (
+            <button
+              key={k.label}
+              type="button"
+              onClick={k.onClick}
+              className={`text-left bg-white rounded-2xl border p-4 shadow-2xs transition-all hover:border-[#2457D6] ${
+                k.active ? "border-[#2457D6] ring-2 ring-[#2457D6]/15" : "border-slate-200/90"
+              }`}
+            >
+              <div className="text-[11px] font-bold text-slate-500">{k.label}</div>
+              <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{k.val}</div>
+              <div className="text-[10px] font-semibold text-[#2457D6] mt-0.5">{k.sub}</div>
+            </button>
+          ))}
+        </div>
+
+        {/* 2-Column Analytical Row: Readiness Gauge + Monthly Compliance Trend */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0C1B3A]">Overall Compliance Readiness</h3>
+                <p className="text-[11px] text-slate-500">Live ratio of completed applicable obligations</p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-extrabold">
+                {metrics.completionPct >= 75 ? "Strong" : metrics.completionPct >= 40 ? "Building" : "Action Needed"}
+              </span>
+            </div>
+            <div className="h-52 relative">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadialBarChart
+                  cx="50%"
+                  cy="72%"
+                  innerRadius="68%"
+                  outerRadius="100%"
+                  startAngle={180}
+                  endAngle={0}
+                  data={[{ name: "Readiness", value: metrics.completionPct, fill: "#2457D6" }]}
+                >
+                  <RadialBar background={{ fill: "#E2E8F0" }} dataKey="value" cornerRadius={10} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                </RadialBarChart>
+              </ResponsiveContainer>
+              <div className="absolute inset-x-0 bottom-5 text-center">
+                <div className="text-3xl font-black text-[#0C1B3A] tabular-nums">{metrics.completionPct}%</div>
+                <div className="text-[11px] font-semibold text-slate-500">
+                  {metrics.completed} of {metrics.total} completed
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-8 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0C1B3A]">Monthly Compliance Trend</h3>
+                <p className="text-[11px] text-slate-500">Completed vs Open obligations recorded over the past 6 months</p>
+              </div>
+            </div>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={monthlyTrend}>
+                  <defs>
+                    <linearGradient id="execCompGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#102D78" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#102D78" stopOpacity={0.04} />
+                    </linearGradient>
+                    <linearGradient id="execOpenGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#60A5FA" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#60A5FA" stopOpacity={0.04} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Area type="monotone" dataKey="completed" stroke="#102D78" strokeWidth={2.5} fill="url(#execCompGrad)" name="Completed" />
+                  <Area type="monotone" dataKey="open" stroke="#3B82F6" strokeWidth={2} fill="url(#execOpenGrad)" name="Open" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Full-Width Priority Actions */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Priority Actions</h3>
+              <p className="text-[11px] text-slate-500">Overdue and Critical/High risk obligations requiring immediate attention (click any row to inspect)</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {filteredObligations
+              .filter((o) => o.status !== "Completed" && (o.overdue || o.riskSeverity === "Critical" || o.riskSeverity === "High"))
+              .slice(0, 6)
+              .map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setSelectedObligation(o)}
+                  className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-[#2457D6] hover:bg-blue-50/40 transition-all space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[10px] font-bold text-[#2457D6]">{o.id}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
+                      {o.overdue ? "Overdue" : o.riskSeverity}
+                    </span>
+                  </div>
+                  <div className="text-xs font-extrabold text-[#0C1B3A] line-clamp-1">{o.complianceName}</div>
+                  <div className="text-[11px] text-slate-500 truncate">{o.functionName} · {o.owner}</div>
+                </button>
+              ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SECTION 2 – RISK & EXPOSURE INTELLIGENCE
+         ══════════════════════════════════════════════════════════════════════ */}
+      <section className="space-y-5">
+        <SectionHeading
+          id="sec-risk"
+          number="02"
+          title="Risk & Exposure Intelligence"
+          description="5×5 risk heatmap, severity classification, exposure by function, CAPA progress, and critical risk register."
+          badge={`${metrics.critical + metrics.high} Critical / High Risks`}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* 5x5 Risk Heatmap */}
+          <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0C1B3A]">5×5 Risk Heatmap</h3>
+                <p className="text-[11px] text-slate-500">Likelihood (Y) × Impact (X) — click any cell to cross-filter</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/grc/risk-register")}
+                className="text-[11px] font-bold text-[#2457D6] hover:underline"
+              >
+                Register →
+              </button>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[5, 4, 3, 2, 1].map((l) =>
+                [1, 2, 3, 4, 5].map((i) => {
+                  const cell = heatmapCounts[`${l}-${i}`];
+                  const count = cell?.count || 0;
+                  const score = l * i;
+                  const sev = score >= 16 ? "Critical" : score >= 10 ? "High" : score >= 5 ? "Medium" : "Low";
+                  const cls =
+                    score >= 16
+                      ? "bg-[#0C1B3A] text-white border-[#0C1B3A]"
+                      : score >= 10
+                        ? "bg-[#102D78]/85 text-white border-[#102D78]"
+                        : score >= 5
+                          ? "bg-[#2457D6]/20 text-[#102D78] border-[#2457D6]/40"
+                          : "bg-[#EAF1FF] text-[#102D78] border-blue-200";
+                  return (
+                    <button
+                      key={`${l}-${i}`}
+                      type="button"
+                      onClick={() => toggleFilter(riskFilter, sev, setRiskFilter)}
+                      title={`L${l} × I${i} (${sev}): ${count} item(s)`}
+                      className={`h-10 rounded-lg border flex items-center justify-center text-xs font-extrabold tabular-nums transition-transform hover:scale-105 ${cls}`}
+                    >
+                      {count > 0 ? count : "·"}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Risk Classification & Exposure */}
+          <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk Classification &amp; Exposure</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Open vs Completed obligations per severity tier (click any bar to cross-filter)</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={riskTiersData}
+                  onClick={(st: any) => {
+                    const lvl = st?.activeLabel;
+                    if (lvl) toggleFilter(riskFilter, String(lvl), setRiskFilter);
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="level" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="open" stackId="r" fill="#102D78" name="Open Exposure" className="cursor-pointer" />
+                  <Bar dataKey="completed" stackId="r" fill="#60A5FA" radius={[6, 6, 0, 0]} name="Mitigated / Completed" className="cursor-pointer" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Risk Severity Mix (Donut with center total + 2x2 legend) */}
+          <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk Severity Mix</h3>
+              <p className="text-[11px] text-slate-500">Proportional risk distribution across tiers</p>
+            </div>
+            <div className="h-44 relative">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={riskTiersData.filter((d) => d.count > 0)}
+                    dataKey="count"
+                    nameKey="level"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={44}
+                    outerRadius={66}
+                    paddingAngle={2}
+                    stroke="#FFFFFF"
+                    strokeWidth={2}
+                    onClick={(entry: any) => entry?.level && toggleFilter(riskFilter, entry.level, setRiskFilter)}
+                  >
+                    {riskTiersData
+                      .filter((d) => d.count > 0)
+                      .map((e) => (
+                        <Cell key={e.level} fill={e.fill} className="cursor-pointer" />
+                      ))}
+                  </Pie>
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xl font-black text-[#0C1B3A] tabular-nums">{metrics.total}</span>
+                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Risks</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100">
+              {riskTiersData.map((e) => (
+                <button
+                  key={e.level}
+                  type="button"
+                  onClick={() => toggleFilter(riskFilter, e.level, setRiskFilter)}
+                  className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-100 text-[11px]"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: e.fill }} />
+                    <span className="font-semibold text-slate-700">{e.level}</span>
+                  </span>
+                  <span className="font-extrabold text-[#0C1B3A] tabular-nums">{e.count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Risk by Function */}
+          <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Risk by Function</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Critical/High vs Medium/Low obligations per function</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={riskByFunctionData}
+                  layout="vertical"
+                  onClick={(st: any) => {
+                    const key = st?.activePayload?.[0]?.payload?.key;
+                    if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="name" type="category" width={95} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="criticalHigh" stackId="rf" fill="#0C1B3A" name="Critical / High" className="cursor-pointer" />
+                  <Bar dataKey="mediumLow" stackId="rf" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Medium / Low" className="cursor-pointer" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* CAPA Progress */}
+          <div className="lg:col-span-3 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">CAPA Progress</h3>
+              <p className="text-[11px] text-slate-500">Live corrective actions closure ({capaSummary.rate}%)</p>
+            </div>
+            <div className="h-44">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={capaSummary.chart}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="stage" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]} name="CAPAs">
+                    {capaSummary.chart.map((c) => (
+                      <Cell key={c.stage} fill={c.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/grc/remediation")}
+              className="text-xs font-bold text-[#2457D6] hover:underline text-right"
+            >
+              Open CAPA Tracker →
+            </button>
+          </div>
+        </div>
+
+        {/* Critical Risk Register */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Critical Risk Register</h3>
+            <span className="text-[11px] font-bold text-slate-500">
+              {filteredObligations.filter((o) => o.riskSeverity === "Critical").length} Critical Obligations
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
+                  <th className="py-2 px-3">Obligation</th>
+                  <th className="py-2 px-3">Function</th>
+                  <th className="py-2 px-3">Owner</th>
+                  <th className="py-2 px-3">Status</th>
+                  <th className="py-2 px-3">Jira</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredObligations
+                  .filter((o) => o.riskSeverity === "Critical")
+                  .slice(0, 6)
+                  .map((o) => (
+                    <tr
+                      key={o.id}
+                      onClick={() => setSelectedObligation(o)}
+                      className="border-b border-slate-100 hover:bg-blue-50/40 cursor-pointer"
+                    >
+                      <td className="py-2.5 px-3 font-bold text-[#0C1B3A]">{o.complianceName}</td>
+                      <td className="py-2.5 px-3 text-slate-600">{o.functionShortName}</td>
+                      <td className="py-2.5 px-3 text-slate-600">{o.owner}</td>
+                      <td className="py-2.5 px-3 font-bold text-[#102D78]">{o.status}</td>
+                      <td className="py-2.5 px-3 font-mono text-[11px] text-[#2457D6]">{o.jiraIssueKey || "—"}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SECTION 3 – OBLIGATION & EXECUTION INTELLIGENCE
+         ══════════════════════════════════════════════════════════════════════ */}
+      <section className="space-y-5">
+        <SectionHeading
+          id="sec-execution"
+          number="03"
+          title="Obligation & Execution Intelligence"
+          description="Execution pipeline, workflow status, net progression, active schedules, statutory worklist, and Jira work items."
+          badge={`${metrics.completed} Completed · ${metrics.open} Open`}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Execution Pipeline */}
+          <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2 mb-3">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0C1B3A]">Execution Pipeline</h3>
+                <p className="text-[11px] text-slate-500">Stage-to-stage conversion (click to filter)</p>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-extrabold">
+                {metrics.completionPct}% Done
+              </span>
+            </div>
+            <div className="space-y-2.5 my-auto">
+              {pipelineStages.map((st, idx) => {
+                const base = pipelineStages[0]?.value || 1;
+                const pct = Math.round((st.value / base) * 100);
+                const w = st.value > 0 ? Math.max(10, pct) : 4;
+                const grads = [
+                  "from-[#0C1B3A] to-[#102D78]",
+                  "from-[#102D78] to-[#2457D6]",
+                  "from-[#2457D6] to-[#3B82F6]",
+                  "from-[#3B82F6] to-[#60A5FA]",
+                ];
+                return (
+                  <button
+                    key={st.name}
+                    type="button"
+                    onClick={() => toggleFilter(statusFilter, st.filterStatus, setStatusFilter)}
+                    className="w-full text-left p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/40 transition-all"
+                  >
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-bold text-[#0C1B3A]">{st.name}</span>
+                      <span className="font-black text-[#102D78] tabular-nums">
+                        {st.value} <span className="text-[10px] text-slate-500">({pct}%)</span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div className={`h-full rounded-full bg-gradient-to-r ${grads[idx]}`} style={{ width: `${w}%` }} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Workflow Status Donut */}
+          <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-2 mb-1">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#0C1B3A]">Workflow Status</h3>
+                <p className="text-[11px] text-slate-500">To Do, In Progress, In Review &amp; Completed</p>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-extrabold tabular-nums">
+                {metrics.total} Total
+              </span>
+            </div>
+            <div className="h-44 relative">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={statusDonut}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={48}
+                    outerRadius={68}
+                    paddingAngle={3}
+                    stroke="#FFFFFF"
+                    strokeWidth={2}
+                    onClick={(e: any) => e?.name && toggleFilter(statusFilter, e.name, setStatusFilter)}
+                  >
+                    {statusDonut.map((e) => (
+                      <Cell key={e.name} fill={e.color} className="cursor-pointer" />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-xl font-black text-[#0C1B3A] tabular-nums">{metrics.total}</span>
+                <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Tasks</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-100">
+              {statusDonut.map((e) => (
+                <button
+                  key={e.name}
+                  type="button"
+                  onClick={() => toggleFilter(statusFilter, e.name, setStatusFilter)}
+                  className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-blue-50 border border-slate-100 text-[11px]"
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: e.color }} />
+                    <span className="font-semibold text-slate-700 truncate">{e.name}</span>
+                  </span>
+                  <span className="font-extrabold text-[#0C1B3A] tabular-nums">{e.value}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Net Compliance Progression (Waterfall) */}
+          <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Net Compliance Progression</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Stage-by-stage bridge to Completed</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={waterfallData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="step" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="base" stackId="w" fill="transparent" />
+                  <Bar dataKey="value" stackId="w" radius={[6, 6, 0, 0]} name="Obligations">
+                    {waterfallData.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Active Obligation Schedules + Overdue Tasks */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Active Obligation Schedules</h3>
+              <span className="text-[10px] font-bold text-[#2457D6]">Click any bar for full details</span>
+            </div>
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {filteredObligations.slice(0, 8).map((o) => {
+                const w =
+                  o.status === "Completed" ? "100%" : o.status === "In Review" ? "75%" : o.status === "In Progress" ? "50%" : "18%";
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => setSelectedObligation(o)}
+                    className="w-full text-left p-2 rounded-xl hover:bg-blue-50/50 transition-colors space-y-1 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#0C1B3A] truncate">{o.complianceName}</span>
+                      <span className="text-[10px] text-slate-500 shrink-0">{o.dueDate || o.dueRule}</span>
+                    </div>
+                    <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full bg-gradient-to-r from-[#102D78] to-[#3B82F6]" style={{ width: w }} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Overdue Tasks &amp; Jira Alerts</h3>
+              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-[#102D78] text-[10px] font-bold">
+                {metrics.overdue} Overdue
+              </span>
+            </div>
+            {filteredObligations.filter((o) => o.overdue).length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                No overdue obligations in the current filter scope.
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {filteredObligations
+                  .filter((o) => o.overdue)
+                  .slice(0, 6)
+                  .map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => setSelectedObligation(o)}
+                      className="w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-[#2457D6] text-xs flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0C1B3A] truncate">{o.complianceName}</div>
+                        <div className="text-[10px] text-slate-500">{o.functionShortName} · Due {o.dueDate || "Overdue"}</div>
+                      </div>
+                      <span className="font-mono text-[10px] font-bold text-[#2457D6] shrink-0">
+                        {o.jiraIssueKey || o.status}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Full-Width Statutory Obligation Worklist & Jira Work Items */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Statutory Obligation Worklist &amp; Jira Work Items</h3>
+              <p className="text-[11px] text-slate-500">Click any obligation to open its full regulatory, evidence, CAPA &amp; Jira subtask drawer</p>
+            </div>
+            <span className="text-[11px] font-bold text-[#102D78]">
+              Showing {Math.min(12, filteredObligations.length)} of {filteredObligations.length} obligations
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
+                  <th className="py-2.5 px-3">Obligation &amp; Regulation</th>
+                  <th className="py-2.5 px-3">Function</th>
+                  <th className="py-2.5 px-3">Risk</th>
+                  <th className="py-2.5 px-3">Owner</th>
+                  <th className="py-2.5 px-3">Deadline</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3">Jira Key</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredObligations.slice(0, 12).map((o) => (
+                  <tr
+                    key={o.id}
+                    onClick={() => setSelectedObligation(o)}
+                    className="border-b border-slate-100 hover:bg-blue-50/40 cursor-pointer"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="font-bold text-[#0C1B3A]">{o.complianceName}</div>
+                      <div className="text-[10px] text-slate-500 truncate max-w-xs">{o.regulation}</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-slate-600">{o.functionShortName}</td>
+                    <td className="py-2.5 px-3 font-bold text-[#102D78]">{o.riskSeverity}</td>
+                    <td className="py-2.5 px-3 text-slate-600">{o.owner}</td>
+                    <td className="py-2.5 px-3 text-slate-600">{o.dueDate || o.periodicity}</td>
+                    <td className="py-2.5 px-3">
+                      <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
+                        {o.overdue ? "Overdue" : o.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-[11px] font-bold text-[#2457D6]">
+                      {o.jiraIssueKey || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SECTION 4 – FUNCTION & SECTOR PERFORMANCE
+         ══════════════════════════════════════════════════════════════════════ */}
+      <section className="space-y-5">
+        <SectionHeading
+          id="sec-functions"
+          number="04"
+          title="Function & Sector Performance"
+          description="Function workload curve, obligations by function, target benchmark radar, statutory density, and 80/20 backlog concentration."
+          badge={`${byFunction.length} Active Functions`}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Workload &amp; Completion Curve</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Total, In-Progress &amp; Completed obligations across functions</p>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={byFunction.slice(0, 10)}>
+                  <defs>
+                    <linearGradient id="fnTot" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#0C1B3A" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#0C1B3A" stopOpacity={0.04} />
+                    </linearGradient>
+                    <linearGradient id="fnComp" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#2457D6" stopOpacity={0.45} />
+                      <stop offset="95%" stopColor="#2457D6" stopOpacity={0.05} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Area type="monotone" dataKey="total" stroke="#0C1B3A" strokeWidth={2.5} fill="url(#fnTot)" name="Total" />
+                  <Area type="monotone" dataKey="inProg" stroke="#60A5FA" strokeWidth={2} fill="transparent" name="In Progress" />
+                  <Area type="monotone" dataKey="completed" stroke="#2457D6" strokeWidth={2.5} fill="url(#fnComp)" name="Completed" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Open Workload Concentration (Pareto)</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Functions driving cumulative open compliance backlog</p>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart
+                  data={paretoData}
+                  onClick={(st: any) => {
+                    const key = st?.activePayload?.[0]?.payload?.key;
+                    if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="name" tick={{ fontSize: 9 }} />
+                  <YAxis yAxisId="left" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar yAxisId="left" dataKey="open" fill="#2457D6" radius={[6, 6, 0, 0]} name="Open Backlog" className="cursor-pointer" />
+                  <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="#0C1B3A" strokeWidth={2.5} dot={{ r: 3 }} name="Cumulative %" />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Obligations by Function (Completed vs Open)</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Click any function bar to cross-filter the entire dashboard</p>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={byFunction.slice(0, 10)}
+                  layout="vertical"
+                  onClick={(st: any) => {
+                    const key = st?.activePayload?.[0]?.payload?.key;
+                    if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="name" type="category" width={105} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="completed" stackId="f" fill="#102D78" name="Completed" className="cursor-pointer" />
+                  <Bar dataKey="open" stackId="f" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Open" className="cursor-pointer" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Readiness vs Target Benchmark</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Actual readiness % compared against 85% enterprise benchmark</p>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <RadarChart data={radarData}>
+                  <PolarGrid stroke="#CBD5E1" />
+                  <PolarAngleAxis dataKey="subject" tick={{ fontSize: 10, fill: "#334155" }} />
+                  <PolarRadiusAxis domain={[0, 100]} tick={{ fontSize: 9 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Radar name="Target (85%)" dataKey="target" stroke="#94A3B8" fill="#94A3B8" fillOpacity={0.12} strokeDasharray="4 4" />
+                  <Radar name="Actual %" dataKey="score" stroke="#102D78" fill="#2457D6" fillOpacity={0.35} />
+                </RadarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Function Statutory Density Treemap */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+          <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Statutory Density</h3>
+          <p className="text-[11px] text-slate-500 mb-2">Proportional regulatory footprint — click any tile to cross-filter</p>
+          <div className="h-56">
+            <ResponsiveContainer width="100%" height="100%">
+              <Treemap
+                data={treemapData}
+                dataKey="size"
+                content={<TreemapTile onPick={(k: string) => k && toggleFilter(functionFilter, k, setFunctionFilter)} />}
+              >
+                <Tooltip contentStyle={TOOLTIP_STYLE} />
+              </Treemap>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SECTION 5 – REGULATORY & STATUTORY INTELLIGENCE
+         ══════════════════════════════════════════════════════════════════════ */}
+      <section className="space-y-5">
+        <SectionHeading
+          id="sec-regulatory"
+          number="05"
+          title="Regulatory & Statutory Intelligence"
+          description="Statutory milestones, filing periodicity, renewal schedules, compliance calendar, and upcoming audits."
+          badge={`${periodicityBreakdown.length} Recurrence Cycles`}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Statutory Milestones Timeline */}
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Statutory Milestones &amp; Regulatory Deadlines</h3>
+              <button
+                type="button"
+                onClick={() => navigate("/grc/schedules")}
+                className="text-[11px] font-bold text-[#2457D6] hover:underline"
+              >
+                Calendar →
+              </button>
+            </div>
+            <div className="relative pl-5 border-l-2 border-blue-200 space-y-2.5 max-h-64 overflow-y-auto pr-1">
+              {filteredObligations.slice(0, 8).map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setSelectedObligation(o)}
+                  className="w-full text-left relative text-xs hover:bg-blue-50/40 p-2 rounded-xl border border-transparent hover:border-blue-100 transition-all block"
+                >
+                  <span className="w-3 h-3 rounded-full absolute -left-[27px] top-2.5 ring-2 ring-white bg-[#2457D6]" />
+                  <div className="font-bold text-[#0C1B3A] leading-snug">{o.complianceName}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    <span className="font-semibold text-[#102D78]">{o.periodicity}</span> · {o.dueDate || o.dueRule}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Filing Periodicity & Renewal Distribution */}
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Filing Periodicity &amp; Renewal Schedules</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Statutory obligation count grouped by recurrence frequency</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={periodicityBreakdown}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="period" tick={{ fontSize: 11 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="count" fill="#2457D6" radius={[6, 6, 0, 0]} name="Obligations" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Upcoming Audits & Assessments */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#0C1B3A] flex items-center gap-1.5">
+                <ClipboardCheck className="w-4 h-4 text-[#2457D6]" />
+                <span>Upcoming Audits &amp; Assessments</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => navigate("/grc/assessments")}
+                className="text-[11px] font-bold text-[#2457D6] hover:underline"
+              >
+                All Audits →
+              </button>
+            </div>
+            {(bundle.audits || []).length === 0 && (bundle.assessments || []).length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                No scheduled audits logged yet.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {[...(bundle.audits || []), ...(bundle.assessments || [])].slice(0, 5).map((a: any, idx) => (
+                  <div key={a.id || a.assessmentId || idx} className="py-2.5 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-[#0C1B3A]">{a.title || a.complianceCategory || "Statutory Audit"}</div>
+                      <div className="text-[11px] text-slate-500">{a.department || a.auditor || "Internal Assurance"}</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
+                      {a.status || "Scheduled"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-[#0C1B3A] flex items-center gap-1.5">
+                <CalendarIcon className="w-4 h-4 text-[#2457D6]" />
+                <span>Regulatory Updates &amp; Amendments</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => navigate("/grc/regulatory-monitoring")}
+                className="text-[11px] font-bold text-[#2457D6] hover:underline"
+              >
+                Monitor →
+              </button>
+            </div>
+            {(bundle.regUpdates || []).length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                No regulatory amendments recorded for the current filter window.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {(bundle.regUpdates || []).slice(0, 5).map((u: any, idx) => (
+                  <div key={u.id || idx} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#0C1B3A] truncate">{u.title || u.regulation}</div>
+                      <div className="text-[11px] text-slate-500">{u.authority || u.category || "Regulatory Update"}</div>
+                    </div>
+                    <span className="text-[10px] font-bold text-[#2457D6] shrink-0">{u.effectiveDate || u.impact || "Active"}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          SECTION 6 – GOVERNANCE & ACCOUNTABILITY
+         ══════════════════════════════════════════════════════════════════════ */}
+      <section className="space-y-5">
+        <SectionHeading
+          id="sec-governance"
+          number="06"
+          title="Governance & Accountability"
+          description="Employee workload, RACI accountability, department-wise ownership, delegated responsibilities, escalations, and pending approvals."
+          badge={`${ownerOptions.length} Active Owner(s)`}
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Employee Workload */}
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Employee Workload</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Click any employee bar to cross-filter all sections by owner</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={employeeWorkload}
+                  layout="vertical"
+                  onClick={(st: any) => {
+                    const owner = st?.activePayload?.[0]?.payload?.owner;
+                    if (owner) toggleFilter(employeeFilter, owner, setEmployeeFilter);
+                  }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="owner" type="category" width={110} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="completed" stackId="e" fill="#102D78" name="Completed" className="cursor-pointer" />
+                  <Bar dataKey="open" stackId="e" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Open" className="cursor-pointer" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* Department-wise Ownership */}
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Department-wise Ownership</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Statutory responsibility allocation across departments</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={departmentOwnership} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="department" type="category" width={115} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="completed" stackId="d" fill="#102D78" name="Completed" />
+                  <Bar dataKey="open" stackId="d" fill="#3B82F6" radius={[0, 6, 6, 0]} name="Open" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* 3-Column Governance Status Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-2.5">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#0C1B3A]">
+              <Users className="w-4 h-4 text-[#2457D6]" />
+              <span>RACI Accountability</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="text-[10px] font-bold text-slate-400">RESPONSIBLE</div>
+                <div className="text-lg font-black text-[#0C1B3A] tabular-nums">{metrics.total}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="text-[10px] font-bold text-slate-400">ACCOUNTABLE</div>
+                <div className="text-lg font-black text-[#102D78] tabular-nums">{new Set(filteredObligations.map((o) => o.accountable)).size}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="text-[10px] font-bold text-slate-400">REVIEWERS</div>
+                <div className="text-lg font-black text-[#2457D6] tabular-nums">{new Set(filteredObligations.map((o) => o.reviewer)).size}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="text-[10px] font-bold text-slate-400">DELEGATED</div>
+                <div className="text-lg font-black text-[#3B82F6] tabular-nums">{(bundle.tasks || []).length}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-2.5">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#0C1B3A]">
+              <Activity className="w-4 h-4 text-[#2457D6]" />
+              <span>Access &amp; Escalation Tracking</span>
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="font-semibold text-slate-600">Active Role Scope</span>
+                <span className="font-extrabold text-[#0C1B3A]">{user?.designation || "Compliance Lead"}</span>
+              </div>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="font-semibold text-slate-600">Open Escalations</span>
+                <span className="font-extrabold text-[#102D78] tabular-nums">{(bundle.escalations || []).length}</span>
+              </div>
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                <span className="font-semibold text-slate-600">Evidence Uploaded</span>
+                <span className="font-extrabold text-[#2457D6] tabular-nums">{(bundle.evidence || []).length}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-[#0C1B3A]">
+                <CheckCircle2 className="w-4 h-4 text-[#2457D6]" />
+                <span>Pending Approvals</span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold tabular-nums">
+                {metrics.inReview}
+              </span>
+            </div>
+            {filteredObligations.filter((o) => o.status === "In Review").length === 0 ? (
+              <div className="py-5 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+                No obligations awaiting approval.
+              </div>
+            ) : (
+              <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                {filteredObligations
+                  .filter((o) => o.status === "In Review")
+                  .slice(0, 4)
+                  .map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      onClick={() => setSelectedObligation(o)}
+                      className="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-blue-50 text-xs flex items-center justify-between gap-2"
+                    >
+                      <span className="font-bold text-[#0C1B3A] truncate">{o.complianceName}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5 text-[#2457D6] shrink-0" />
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════════════════════════════════
+          OBLIGATION DRILL-DOWN MODAL (Portal — Zero Page Reload)
+         ══════════════════════════════════════════════════════════════════════ */}
+      {selectedObligation &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl text-left text-xs">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] font-bold text-[#2457D6]">{selectedObligation.id}</span>
+                    {selectedObligation.jiraIssueKey && (
+                      <span className="px-2 py-0.5 rounded bg-[#EAF1FF] text-[#102D78] font-mono text-[10px] font-bold">
+                        Jira: {selectedObligation.jiraIssueKey}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-black text-[#0C1B3A] mt-0.5">
+                    {selectedObligation.complianceName}
+                  </h3>
+                  <p className="text-slate-500">
+                    {selectedObligation.regulation} · {selectedObligation.sectionRef}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedObligation(null)}
+                  className="p-1.5 rounded-lg hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4 text-slate-500" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+                <div><strong>Function:</strong> {selectedObligation.functionName}</div>
+                <div><strong>Department:</strong> {selectedObligation.department}</div>
+                <div><strong>Regulatory Authority:</strong> {selectedObligation.authority}</div>
+                <div><strong>Risk Severity:</strong> {selectedObligation.riskSeverity}</div>
+                <div><strong>Responsible Owner:</strong> {selectedObligation.owner}</div>
+                <div><strong>Accountable / Reviewer:</strong> {selectedObligation.accountable} / {selectedObligation.reviewer}</div>
+                <div><strong>Deadline / Periodicity:</strong> {selectedObligation.dueDate || selectedObligation.dueRule} ({selectedObligation.periodicity})</div>
+                <div><strong>Current Status:</strong> {selectedObligation.overdue ? "Overdue" : selectedObligation.status}</div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="p-3 rounded-xl border border-slate-200 flex items-start gap-2">
+                  <FileCheck2 className="w-4 h-4 text-[#2457D6] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold text-[#0C1B3A]">Evidence Requirement</div>
+                    <div className="text-slate-600">{selectedObligation.evidenceRequirement}</div>
+                    {selectedObligation.evidenceRef && (
+                      <div className="text-[#2457D6] font-semibold mt-0.5">Uploaded Ref: {selectedObligation.evidenceRef}</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl border border-slate-200 flex items-start gap-2">
+                  <Wrench className="w-4 h-4 text-[#2457D6] shrink-0 mt-0.5" />
+                  <div>
+                    <div className="font-bold text-[#0C1B3A]">CAPA &amp; Penalty Reference</div>
+                    <div className="text-slate-600">{selectedObligation.capaGuidance}</div>
+                    {selectedObligation.penaltyNote && (
+                      <div className="text-slate-500 mt-0.5">Penalty: {selectedObligation.penaltyNote}</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl border border-blue-200 bg-blue-50/40 flex items-start gap-2">
+                  <Layers className="w-4 h-4 text-[#102D78] shrink-0 mt-0.5" />
+                  <div className="w-full">
+                    <div className="font-bold text-[#0C1B3A]">
+                      Jira Issue &amp; Subtasks ({selectedObligation.jiraIssueKey || "Pending Background Creation"})
+                    </div>
+                    <div className="text-slate-600">
+                      Jira Status: {selectedObligation.jiraStatus || selectedObligation.status}
+                    </div>
+                    {selectedObligation.jiraSubtasks.length > 0 && (
+                      <ul className="list-disc list-inside mt-1 space-y-0.5 text-slate-600">
+                        {selectedObligation.jiraSubtasks.map((st: any, idx: number) => (
+                          <li key={idx}>
+                            {st.jira_issue_key}: {st.compliance_name} ({st.status})
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const fnKey = selectedObligation.functionKey;
+                    setSelectedObligation(null);
+                    navigate(`/grc/functions/${fnKey}`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#102D78] hover:bg-[#2457D6] text-white font-bold"
+                >
+                  <span>Open Function Workspace</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+};

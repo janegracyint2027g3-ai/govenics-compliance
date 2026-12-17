@@ -1,30 +1,16 @@
 // src/pages/DashboardPage.tsx
 import React, { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import {
-  LayoutDashboard,
-  BarChart3,
-  Sparkles,
-  Layers,
-  Radar,
-  ShieldAlert,
-  RefreshCw,
-} from "lucide-react";
+import { Sparkles, RefreshCw } from "lucide-react";
 import { useAuth, getStoredToken } from "@/context/AuthContext";
 import { Layout } from "@/components/layout/Layout";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
-import { EnterpriseAnalyticsSuite } from "@/components/dashboard/EnterpriseAnalyticsSuite";
-import { ComplianceAnalyticsSection } from "@/components/dashboard/ComplianceAnalyticsSection";
+import { UnifiedEnterpriseDashboard } from "@/components/dashboard/UnifiedEnterpriseDashboard";
 import { AiComplianceIntelligencePanel } from "@/components/dashboard/AiComplianceIntelligencePanel";
-import { ComplianceOperationsCentre } from "@/components/dashboard/ComplianceOperationsCentre";
-import { RegulatoryAndRiskSection } from "@/components/dashboard/RegulatoryAndRiskSection";
 import { QuickActionsAndReports } from "@/components/dashboard/QuickActionsAndReports";
 import { PeriodicityOverviewSection } from "@/components/dashboard/PeriodicityOverviewSection";
-import type {
-  DashboardDataBundle,
-  DashboardSection,
-  OperationsSubTab,
-} from "@/components/dashboard/types";
+import type { DashboardDataBundle } from "@/components/dashboard/types";
 
 const EMPTY_BUNDLE: DashboardDataBundle = {
   checklistItems: [],
@@ -50,10 +36,8 @@ export default function DashboardPage() {
 
   const [bundle, setBundle] = useState<DashboardDataBundle>(EMPTY_BUNDLE);
   const [functionWorklist, setFunctionWorklist] = useState<Record<string, any>>({});
+  const [jiraTasks, setJiraTasks] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [activeSection, setActiveSection] = useState<DashboardSection>("overview");
-  const [opsSubTab, setOpsSubTab] = useState<OperationsSubTab>("register");
-  const [opsStatusFilter, setOpsStatusFilter] = useState<string>("All");
 
   // Checklist generation state
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
@@ -100,6 +84,7 @@ export default function DashboardPage() {
         escRes,
         regRes,
         fnWorklistRes,
+        jiraRes,
       ] = await Promise.allSettled([
         fetch("/api/compliance/checklist", { credentials: "include" }),
         fetch("/api/grc/dashboard-stats", { credentials: "include" }),
@@ -113,6 +98,7 @@ export default function DashboardPage() {
         orgId ? fetch(`/api/compliance/escalations?orgId=${safeOrg}`, { credentials: "include" }) : Promise.resolve(null),
         fetch("/api/regulatory/monitoring", { credentials: "include" }),
         fetch(`/api/compliance/function-worklist?syncJira=1${orgId ? `&companyId=${safeOrg}` : ""}`, { credentials: "include" }),
+        fetch(`/api/compliance/jira-automation${orgId ? `?companyId=${safeOrg}` : ""}`, { credentials: "include" }),
       ]);
 
       const readJson = async (r: PromiseSettledResult<Response | null>) => {
@@ -135,6 +121,7 @@ export default function DashboardPage() {
         escJson,
         regJson,
         fnWorklistJson,
+        jiraJson,
       ] = await Promise.all([
         readJson(chkRes),
         readJson(statsRes),
@@ -148,10 +135,14 @@ export default function DashboardPage() {
         readJson(escRes),
         readJson(regRes),
         readJson(fnWorklistRes),
+        readJson(jiraRes),
       ]);
 
       if (fnWorklistJson?.success && fnWorklistJson.records) {
         setFunctionWorklist(fnWorklistJson.records);
+      }
+      if (jiraJson?.success && Array.isArray(jiraJson.tasks)) {
+        setJiraTasks(jiraJson.tasks);
       }
 
       setBundle({
@@ -249,24 +240,18 @@ export default function DashboardPage() {
     }
   };
 
-  const handleSelectOperationsView = (
-    section: DashboardSection,
-    subTab?: OperationsSubTab,
-    statusFilter?: string
-  ) => {
-    setActiveSection(section);
-    if (subTab) setOpsSubTab(subTab);
-    if (statusFilter) setOpsStatusFilter(statusFilter);
+  const handleJumpToSection = (section: string) => {
+    const anchorMap: Record<string, string> = {
+      overview: "sec-executive",
+      analytics: "sec-functions",
+      intelligence: "sec-governance",
+      operations: "sec-execution",
+      regulatory: "sec-regulatory",
+      "risk-reports": "sec-risk",
+    };
+    const el = document.getElementById(anchorMap[section] || "sec-executive");
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-
-  const sections: { id: DashboardSection; label: string; icon: any }[] = [
-    { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
-    { id: "analytics", label: "Analytics", icon: BarChart3 },
-    { id: "intelligence", label: "AI Intelligence", icon: Sparkles },
-    { id: "operations", label: "Operations Centre", icon: Layers },
-    { id: "regulatory", label: "Regulatory & Traceability", icon: Radar },
-    { id: "risk-reports", label: "Risk, Audit & Reports", icon: ShieldAlert },
-  ];
 
   return (
     <Layout>
@@ -276,7 +261,7 @@ export default function DashboardPage() {
           <DashboardHeader
             data={bundle}
             onEditProfile={() => setIsEditModalOpen(true)}
-            onJumpToSection={(section, subTab) => handleSelectOperationsView(section, subTab)}
+            onJumpToSection={(section) => handleJumpToSection(section)}
           />
 
           {/* 2. Prompt to Generate Checklist if Empty */}
@@ -318,84 +303,26 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {/* 3. Single Primary Dashboard Navigation Bar */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-1.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              {sections.map((sec) => {
-                const Icon = sec.icon;
-                const active = activeSection === sec.id;
-                return (
-                  <button
-                    key={sec.id}
-                    type="button"
-                    onClick={() => setActiveSection(sec.id)}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                      active
-                        ? "bg-gradient-to-r from-[#0C2D9C] to-[#2563EB] text-white shadow-xs"
-                        : "text-slate-600 hover:text-[#0C2D9C] hover:bg-blue-50/70"
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{sec.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          {/* 3. Unified Vertically Scrollable 6-Section Enterprise GRC Intelligence Dashboard */}
+          <UnifiedEnterpriseDashboard
+            bundle={bundle}
+            worklistRecords={functionWorklist}
+            jiraTasks={jiraTasks}
+            isLoading={isLoading}
+          />
 
-          {/* 4. Active Section Content */}
-          {activeSection === "overview" && (
-            <div className="space-y-6">
-              <EnterpriseAnalyticsSuite
-                bundle={bundle}
-                worklistRecords={functionWorklist}
-                isLoading={isLoading}
-              />
-              <PeriodicityOverviewSection />
-              <AiComplianceIntelligencePanel data={bundle} />
-              <QuickActionsAndReports data={bundle} />
-            </div>
-          )}
-
-          {activeSection === "analytics" && (
-            <div className="space-y-6">
-              <ComplianceAnalyticsSection data={bundle} />
-              <EnterpriseAnalyticsSuite
-                bundle={bundle}
-                worklistRecords={functionWorklist}
-                isLoading={isLoading}
-              />
-            </div>
-          )}
-
-          {activeSection === "intelligence" && <AiComplianceIntelligencePanel data={bundle} />}
-
-          {activeSection === "operations" && (
-            <ComplianceOperationsCentre
-              data={bundle}
-              activeSubTab={opsSubTab}
-              onSubTabChange={setOpsSubTab}
-              statusFilter={opsStatusFilter}
-              onStatusFilterChange={setOpsStatusFilter}
-            />
-          )}
-
-          {activeSection === "regulatory" && (
-            <RegulatoryAndRiskSection data={bundle} mode="regulatory" />
-          )}
-
-          {activeSection === "risk-reports" && (
-            <div className="space-y-6">
-              <RegulatoryAndRiskSection data={bundle} mode="risk" />
-              <QuickActionsAndReports data={bundle} />
-            </div>
-          )}
+          {/* 4. Periodicity, AI Intelligence & Executive Reports (Retained on the Same Single Page) */}
+          <PeriodicityOverviewSection />
+          <AiComplianceIntelligencePanel data={bundle} />
+          <QuickActionsAndReports data={bundle} />
         </div>
       </div>
 
-      {/* Edit Company Profile Modal (Preserved) */}
-      {isEditModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+      {/* Edit Company Profile Modal (Preserved via Portal) */}
+      {isEditModalOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-left">
             <h3 className="text-base font-black text-[#0C1B3A] font-heading">Edit Organization Profile</h3>
             {saveSuccessMsg && (
@@ -468,9 +395,10 @@ export default function DashboardPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </Layout>
   );
 }
