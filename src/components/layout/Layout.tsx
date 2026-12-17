@@ -15,7 +15,6 @@ import {
   FolderLock,
   Radar,
   History,
-  Activity,
   Building2,
   Briefcase,
   BarChart3,
@@ -92,9 +91,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/grc/regulatory-monitoring", label: "Regulatory Intelligence", icon: Radar },
       { to: "/grc/version-intelligence", label: "Version Intelligence", icon: History },
-      { to: "/grc/automation-monitoring", label: "Automation Monitor", icon: Activity },
-      { to: "/grc/analytics", label: "Compliance Analytics", icon: BarChart3 },
-      { to: "/grc/department-scorecards", label: "Department Scorecards", icon: Building2 },
       { to: "/grc/company-scorecards", label: "Company Scorecards", icon: Briefcase },
       { to: "/grc/reports", label: "Compliance Reports", icon: BarChart3 },
       { to: "/grc/audit-trail", label: "Audit Trail", icon: FileSearch },
