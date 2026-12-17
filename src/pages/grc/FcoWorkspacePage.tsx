@@ -16,7 +16,6 @@ import {
   PlusCircle,
   Download,
   RefreshCw,
-  Send,
 } from "lucide-react";
 
 type FcoTab = "overview" | "gst" | "tax" | "mca" | "statutory" | "internal" | "controls" | "reports";
@@ -47,12 +46,11 @@ const FCO_REPORTS = [
 ];
 
 export default function FcoWorkspacePage() {
-  const { company, user } = useAuth();
+  const { company } = useAuth();
   const [activeTab, setActiveTab] = useState<FcoTab>("overview");
   const [gstSubTab, setGstSubTab] = useState<(typeof GST_SUBTABS)[number]>("GST Overview");
   const [loading, setLoading] = useState(true);
-  const [jiraSyncing, setJiraSyncing] = useState(false);
-  const [jiraMsg, setJiraMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [jiraMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [fcoData, setFcoData] = useState<any>({
     kpis: {
       totalFinancialObligations: 0,
@@ -179,92 +177,12 @@ export default function FcoWorkspacePage() {
             </div>
             <div className="flex flex-wrap gap-2 self-start sm:self-auto">
               <button
-                onClick={async () => {
-                  setJiraSyncing(true);
-                  setJiraMsg(null);
-                  try {
-                    const period = new Date().toISOString().slice(0, 7);
-                    const obligations = [
-                      ...(fcoData.gstReturns || []).map((r: any, idx: number) => ({
-                        obligationId: r.id || `FCO-GST-${idx + 1}`,
-                        complianceName: `${r.returnType || "GST Return"} (${r.period || period})`,
-                        statutoryReference: "CGST Act, 2017",
-                        compliancePeriod: r.period || period,
-                        periodicity: "Monthly",
-                        dueDate: /^\d{4}-\d{2}-\d{2}$/.test(r.dueDate || "") ? r.dueDate : undefined,
-                        jurisdiction: company?.state ? `${company.state}, India` : "India",
-                        authority: "CBIC / GSTN",
-                        priority: "High",
-                        riskLevel: "High",
-                      })),
-                      ...(fcoData.taxRecords || []).map((t: any, idx: number) => ({
-                        obligationId: t.id || `FCO-TAX-${idx + 1}`,
-                        complianceName: t.title || t.formName || `Income Tax / TDS (${t.section || "IT Act"})`,
-                        statutoryReference: t.section || "Income Tax Act, 1961",
-                        compliancePeriod: t.period || period,
-                        periodicity: t.frequency || "Quarterly",
-                        dueDate: /^\d{4}-\d{2}-\d{2}$/.test(t.dueDate || "") ? t.dueDate : undefined,
-                        jurisdiction: "Central (India)",
-                        authority: "Income Tax Department",
-                        priority: "High",
-                        riskLevel: "High",
-                      })),
-                    ];
-                    if (obligations.length === 0) {
-                      obligations.push({
-                        obligationId: "FCO-GSTR3B-CORE",
-                        complianceName: "GSTR-3B Monthly Return & Tax Payment",
-                        statutoryReference: "Section 39(1) CGST Act, 2017",
-                        compliancePeriod: period,
-                        periodicity: "Monthly",
-                        jurisdiction: company?.state ? `${company.state}, India` : "India",
-                        authority: "CBIC / GST Council",
-                        requiredDocuments: "GSTR-3B Working Sheet, Electronic Cash/Credit Ledger, GSTR-2B Reconciliation",
-                        priority: "Critical",
-                        riskLevel: "High",
-                      });
-                    }
-                    const res = await fetch("/api/compliance/jira-automation", {
-                      method: "POST",
-                      credentials: "include",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        action: "activate_category",
-                        companyId: company?.companyId || "ORG-DEFAULT",
-                        companyName: company?.companyName || "Enterprise",
-                        category: "Finance",
-                        assigneeEmail: user?.email,
-                        obligations,
-                      }),
-                    });
-                    const json = await res.json();
-                    if (res.ok && json.success) {
-                      setJiraMsg({
-                        ok: true,
-                        text: `Finance synced to Jira GV: Parent ${json.parentJiraKey}, ${json.createdCount} subtasks created (${json.skippedDuplicatesCount} duplicates skipped).`,
-                      });
-                    } else {
-                      setJiraMsg({ ok: false, text: json.error || "Jira sync failed." });
-                    }
-                  } catch (e: any) {
-                    setJiraMsg({ ok: false, text: e?.message || "Jira sync failed." });
-                  } finally {
-                    setJiraSyncing(false);
-                  }
-                }}
-                disabled={jiraSyncing || loading}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-60"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{jiraSyncing ? "Syncing Jira..." : "Activate Finance in Jira (GV)"}</span>
-              </button>
-              <button
                 onClick={loadFcoData}
                 disabled={loading}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                <span>Sync FCO Data</span>
+                <span>Refresh</span>
               </button>
             </div>
           </div>

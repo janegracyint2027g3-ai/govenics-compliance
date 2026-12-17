@@ -18,7 +18,6 @@ import {
   ArrowLeft,
   ShieldAlert,
   MessageSquarePlus,
-  Send,
 } from "lucide-react";
 
 interface ChecklistItem {
@@ -68,7 +67,6 @@ export default function ComplianceAssessmentPage() {
   const [icpLabel, setIcpLabel] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [jiraSyncing, setJiraSyncing] = useState<boolean>(false);
   const [showGeneratorPanel, setShowGeneratorPanel] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
@@ -122,8 +120,23 @@ export default function ComplianceAssessmentPage() {
     setIcpLabel(checklist.icpProfile?.icpLabel || null);
     setPendingEdits({});
     setShowGeneratorPanel(false);
-    setSaveToast("Personalized ICP compliance checklist generated and synced across all GRC modules.");
+    setSaveToast("Personalized compliance checklist generated and updated across your workspace.");
     setTimeout(() => setSaveToast(null), 4000);
+    // Automatically register applicable checklist obligations in the background
+    fetch("/api/compliance/checklist", {
+      method: "PUT",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ syncAllToJira: true }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j?.success && j.checklist) {
+          setItems(j.checklist.items || []);
+          setSummary(j.checklist.summary || null);
+        }
+      })
+      .catch(() => {});
   };
 
   const toggleExpanded = (ruleId: string) => {
@@ -160,11 +173,7 @@ export default function ComplianceAssessmentPage() {
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
         setSummary(json.checklist.summary || null);
-        const jiraNote =
-          Array.isArray(json.jiraPushes) && json.jiraPushes.length > 0
-            ? ` & Jira (${json.jiraPushes.join(", ")})`
-            : "";
-        setSaveToast(`Status updated to "${newStatus}" and synced across GRC pages${jiraNote}.`);
+        setSaveToast(`Status updated to "${newStatus}" and saved.`);
         setTimeout(() => setSaveToast(null), 3000);
       }
     } catch (err) {
@@ -219,30 +228,6 @@ export default function ComplianceAssessmentPage() {
       console.error("Failed to save changes", err);
     } finally {
       setIsSaving(false);
-    }
-  };
-
-  const handleSyncJiraChecklist = async () => {
-    setJiraSyncing(true);
-    try {
-      const res = await fetch("/api/compliance/checklist", {
-        method: "PUT",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ syncAllToJira: true }),
-      });
-      const json = await res.json();
-      if (res.ok && json.success && json.checklist) {
-        setItems(json.checklist.items || []);
-        setSummary(json.checklist.summary || null);
-        await fetchChecklist(true);
-        setSaveToast(json.message || "Checklist synced with Jira Project GV.");
-        setTimeout(() => setSaveToast(null), 4000);
-      }
-    } catch (err) {
-      console.error("Failed to sync checklist to Jira", err);
-    } finally {
-      setJiraSyncing(false);
     }
   };
 
@@ -322,23 +307,13 @@ export default function ComplianceAssessmentPage() {
               )}
 
               {items.length > 0 && (
-                <>
-                  <button
-                    onClick={handleSyncJiraChecklist}
-                    disabled={jiraSyncing}
-                    className="px-4 py-2.5 bg-[#0C2D9C] hover:bg-[#1D4ED8] disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{jiraSyncing ? "Syncing Jira..." : "Sync Checklist with Jira (GV)"}</span>
-                  </button>
-                  <button
-                    onClick={() => setShowGeneratorPanel((prev) => !prev)}
-                    className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-blue-50 text-[#0C2D9C] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>{showGeneratorPanel ? "Hide Configuration" : "Configure & Regenerate"}</span>
-                  </button>
-                </>
+                <button
+                  onClick={() => setShowGeneratorPanel((prev) => !prev)}
+                  className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-blue-50 text-[#0C2D9C] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{showGeneratorPanel ? "Hide Configuration" : "Configure & Regenerate"}</span>
+                </button>
               )}
 
               <a

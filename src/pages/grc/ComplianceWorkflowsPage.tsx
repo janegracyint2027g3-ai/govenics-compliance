@@ -56,7 +56,7 @@ export default function ComplianceWorkflowsPage() {
           <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div>
               <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-blue-200">
-                <Layers className="w-3.5 h-3.5" /> Command &amp; Overview · Jira-Synced Workflows
+                <Layers className="w-3.5 h-3.5" /> Command &amp; Overview · Automated Workflows
               </div>
               <h1 className="text-xl sm:text-2xl font-black font-heading mt-1">
                 Compliance Workflows

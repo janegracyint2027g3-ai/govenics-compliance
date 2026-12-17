@@ -13,7 +13,6 @@ import {
   ShieldAlert,
   PlayCircle,
   Search,
-  Send,
   ExternalLink,
   Calendar as CalendarIcon,
   FileCheck2,
@@ -99,7 +98,6 @@ export default function HealthcareFacilityWorkspacePage() {
   const [evidenceDocs, setEvidenceDocs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [jiraSyncing, setJiraSyncing] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Filters
@@ -253,6 +251,44 @@ export default function HealthcareFacilityWorkspacePage() {
       if (res.ok && j.success) {
         setImplRecords(j.records || {});
         setBannerMsg({ ok: true, text: j.message || `${obl.complianceName} activated.` });
+        // Automatically create/link Jira issue in background
+        const period = new Date().toISOString().slice(0, 7);
+        fetch("/api/compliance/jira-automation", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "activate_category",
+            companyId: company?.companyId || user?.companyId || "ORG-DEFAULT",
+            companyName: company?.companyName || "Healthcare Organisation",
+            category: `Healthcare · ${facilityMeta.name}`,
+            industry: "Healthcare",
+            facilityClassification: validKey,
+            assigneeEmail: user?.email,
+            obligations: [
+              {
+                obligationId: obl.templateId,
+                complianceName: obl.complianceName,
+                statutoryReference: `${obl.actAndRule} (${obl.sectionRef})`,
+                compliancePeriod: obl.defaultPeriodicity.toLowerCase().includes("annual")
+                  ? String(new Date().getFullYear())
+                  : period,
+                periodicity: obl.defaultPeriodicity,
+                dueDate: /^\d{4}-\d{2}-\d{2}$/.test(obl.dueDate || "") ? obl.dueDate : undefined,
+                jurisdiction: company?.state ? `${company.state}, India` : "India",
+                authority: obl.authority,
+                requiredDocuments: obl.evidenceRequirement,
+                priority: obl.riskClassification,
+                riskLevel: obl.riskClassification,
+              },
+            ],
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((jr) => {
+            if (jr?.success) loadWorkspaceData();
+          })
+          .catch(() => {});
       } else {
         setBannerMsg({ ok: false, text: j.error || "Failed to activate obligation." });
       }
@@ -287,68 +323,31 @@ export default function HealthcareFacilityWorkspacePage() {
       const j = await res.json();
       if (res.ok && j.success) {
         setImplRecords(j.records || {});
+        const obl = mergedObligations.find((o) => o.templateId === complianceId);
+        if (obl) {
+          fetch("/api/compliance/jira-automation", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "push_worklist_update",
+              companyId: company?.companyId || user?.companyId || "ORG-DEFAULT",
+              companyName: company?.companyName || "Healthcare Organisation",
+              category: `Healthcare · ${facilityMeta.name}`,
+              obligationId: obl.templateId,
+              complianceName: obl.complianceName,
+              status: patch.status || obl.status,
+              dueDate: patch.nextDueDate || obl.dueDate || undefined,
+              jiraIssueKey: obl.jiraKey || undefined,
+              assigneeEmail: user?.email,
+            }),
+          }).catch(() => {});
+        }
       } else {
         setBannerMsg({ ok: false, text: j.error || "Update failed." });
       }
     } finally {
       setBusyId(null);
-    }
-  };
-
-  const handleJiraSyncFacility = async () => {
-    const activeItems = mergedObligations.filter((o) => o.activated);
-    if (activeItems.length === 0) {
-      setBannerMsg({
-        ok: false,
-        text: "Activate at least one applicable obligation in Implementation Tracker before syncing to Jira.",
-      });
-      return;
-    }
-    setJiraSyncing(true);
-    setBannerMsg(null);
-    try {
-      const period = new Date().toISOString().slice(0, 7);
-      const res = await fetch("/api/compliance/jira-automation", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "activate_category",
-          companyId: company?.companyId || user?.companyId || "ORG-DEFAULT",
-          companyName: company?.companyName || "Healthcare Organisation",
-          category: `Healthcare · ${facilityMeta.name}`,
-          industry: "Healthcare",
-          facilityClassification: validKey,
-          assigneeEmail: user?.email,
-          obligations: activeItems.map((o) => ({
-            obligationId: o.templateId,
-            complianceName: o.complianceName,
-            statutoryReference: `${o.actAndRule} (${o.sectionRef})`,
-            compliancePeriod: o.defaultPeriodicity.toLowerCase().includes("annual")
-              ? String(new Date().getFullYear())
-              : period,
-            periodicity: o.defaultPeriodicity,
-            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(o.dueDate || "") ? o.dueDate : undefined,
-            jurisdiction: company?.state ? `${company.state}, India` : "India",
-            authority: o.authority,
-            requiredDocuments: o.evidenceRequirement,
-            priority: o.riskClassification,
-            riskLevel: o.riskClassification,
-          })),
-        }),
-      });
-      const j = await res.json();
-      if (res.ok && j.success) {
-        await loadWorkspaceData();
-        setBannerMsg({
-          ok: true,
-          text: `Jira sync complete: ${j.created?.length || 0} created, ${j.skipped?.length || 0} deduplicated.`,
-        });
-      } else {
-        setBannerMsg({ ok: false, text: j.error || "Jira sync failed." });
-      }
-    } finally {
-      setJiraSyncing(false);
     }
   };
 
@@ -426,15 +425,6 @@ export default function HealthcareFacilityWorkspacePage() {
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
                 <span>Refresh</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleJiraSyncFacility}
-                disabled={jiraSyncing}
-                className="px-4 py-2 rounded-xl bg-white text-[#102D78] hover:bg-blue-50 text-xs font-extrabold inline-flex items-center gap-1.5"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{jiraSyncing ? "Syncing Jira..." : "Sync Activated to Jira (GV)"}</span>
               </button>
             </div>
           </div>
@@ -1053,20 +1043,12 @@ export default function HealthcareFacilityWorkspacePage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-black text-[#0C1B3A]">
-                    Jira Cloud Project (GV) — {facilityMeta.name} Synchronisation
+                    Jira Cloud Project (GV) — {facilityMeta.name} Automated Tracking
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Duplicates are prevented using Organization ID + Facility Classification + Obligation ID + Compliance Period.
+                    Activated obligations automatically update in the background. Duplicates are prevented using Organization ID + Facility Classification + Obligation ID + Compliance Period.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleJiraSyncFacility}
-                  disabled={jiraSyncing}
-                  className="px-4 py-2 rounded-xl bg-[#102D78] text-white text-xs font-extrabold hover:bg-[#2457D6]"
-                >
-                  {jiraSyncing ? "Syncing..." : "Sync Activated Obligations to Jira"}
-                </button>
               </div>
               <div className="divide-y divide-slate-100 text-xs">
                 {mergedObligations.filter((o) => o.activated).length === 0 ? (

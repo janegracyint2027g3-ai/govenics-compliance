@@ -203,7 +203,7 @@ export const FunctionWorkspaceGrid: React.FC<FunctionWorkspaceGridProps> = ({
               ? `Healthcare · ${facilityMeta?.name || "Facility"}`
               : `${company?.industrySector || "General Industry"}`}
             {" · "}
-            {company?.state || company?.country || "India"}). Select any function to open its Register, Worklist, Timeline, Analytics &amp; Jira Sync.
+            {company?.state || company?.country || "India"}). Select any function to open its Register, Worklist, Timeline &amp; Analytics.
           </p>
         </div>
 

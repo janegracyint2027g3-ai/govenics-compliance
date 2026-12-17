@@ -19,7 +19,6 @@ import {
 import {
   ArrowLeft,
   RefreshCw,
-  Send,
   Search,
   LayoutGrid,
   List,
@@ -96,7 +95,6 @@ export default function FunctionComplianceWorkspacePage() {
   const [jiraTasks, setJiraTasks] = useState<any[]>([]);
   const [evidenceList, setEvidenceList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [jiraSyncing, setJiraSyncing] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Filters & Pagination
@@ -300,74 +298,6 @@ export default function FunctionComplianceWorkspacePage() {
     }
   };
 
-  const handleSyncJira = async () => {
-    const applicable = mergedRows.filter((r) => r.applicable);
-    if (applicable.length === 0) {
-      setFeedback({ ok: false, text: "No applicable obligations in this function to sync to Jira." });
-      return;
-    }
-    setJiraSyncing(true);
-    setFeedback(null);
-    try {
-      const period = new Date().toISOString().slice(0, 7);
-      const res = await fetch("/api/compliance/jira-automation", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "activate_category",
-          companyId: company?.companyId || "ORG-DEFAULT",
-          companyName: company?.companyName || "Organisation",
-          category: fnMeta.name,
-          industry: fnMeta.key.startsWith("hc-") ? "Healthcare" : company?.industrySector,
-          facilityClassification: fnMeta.key.startsWith("hc-") ? facilityKey : undefined,
-          assigneeEmail: user?.email,
-          obligations: applicable.map((r) => ({
-            obligationId: r.templateId,
-            complianceName: r.complianceName,
-            statutoryReference: `${r.actAndRule} (${r.sectionRef})`,
-            compliancePeriod: r.defaultPeriodicity.toLowerCase().includes("annual")
-              ? String(new Date().getFullYear())
-              : period,
-            periodicity: r.defaultPeriodicity,
-            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(r.dueDate || "") ? r.dueDate : undefined,
-            jurisdiction: company?.state ? `${company.state}, India` : "India",
-            authority: (r as any).authority || r.department,
-            requiredDocuments: r.evidenceRequirement,
-            priority: r.riskClassification,
-            riskLevel: r.riskClassification,
-          })),
-        }),
-      });
-      const json = await res.json();
-      if (res.ok && json.success) {
-        // Persist returned Jira issue keys in function worklist
-        for (const cr of json.created || []) {
-          await fetch("/api/compliance/function-worklist", {
-            method: "PUT",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              templateId: cr.obligation_id,
-              functionKey: fnMeta.key,
-              companyId: company?.companyId,
-              jiraIssueKey: cr.jira_issue_key,
-            }),
-          });
-        }
-        await loadData();
-        setFeedback({
-          ok: true,
-          text: `Jira Project GV synced: Parent ${json.parentJiraKey}, ${json.createdCount} subtasks created, ${json.skippedDuplicatesCount} duplicates skipped.`,
-        });
-      } else {
-        setFeedback({ ok: false, text: json.error || "Jira sync failed." });
-      }
-    } finally {
-      setJiraSyncing(false);
-    }
-  };
-
   const openModal = (row: any) => {
     setSelectedRow(row);
     setEditDueDate(row.dueDate || "");
@@ -453,20 +383,13 @@ export default function FunctionComplianceWorkspacePage() {
                 ))}
               </select>
               <button
-                onClick={handleSyncJira}
-                disabled={jiraSyncing || loading}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-60"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{jiraSyncing ? "Syncing Jira..." : "Sync to Jira (GV)"}</span>
-              </button>
-              <button
                 onClick={() => loadData(true)}
                 disabled={loading}
-                title="Sync statuses from Jira GV"
+                title="Refresh"
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                <span>Refresh</span>
               </button>
             </div>
           </div>
