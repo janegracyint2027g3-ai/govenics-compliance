@@ -1,5 +1,6 @@
 // src/components/compliance/OrganizationProfileBanner.tsx
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { Building2, Edit3, MapPin, Users, Briefcase, UserCheck, X, CheckCircle2 } from "lucide-react";
 import { useAuth, getStoredToken } from "@/context/AuthContext";
 
@@ -15,6 +16,7 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [form, setForm] = useState({
+    fullName: "",
     designation: "",
     companyName: "",
     industrySector: "",
@@ -25,10 +27,12 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
     employeeCount: "",
     companySize: "",
     businessRegistrationType: "",
+    officialWebsite: "",
   });
 
   useEffect(() => {
     setForm({
+      fullName: user?.fullName || "",
       designation: user?.designation || "",
       companyName: company?.companyName || user?.companyName || "",
       industrySector: company?.industrySector || user?.industry || "",
@@ -39,6 +43,7 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
       employeeCount: company?.employeeCount != null ? String(company.employeeCount) : "",
       companySize: company?.companySize || "",
       businessRegistrationType: company?.businessRegistrationType || "",
+      officialWebsite: company?.officialWebsite || "",
     });
   }, [user, company]);
 
@@ -188,161 +193,184 @@ export const OrganizationProfileBanner: React.FC<OrganizationProfileBannerProps>
         </div>
       </div>
 
-      {/* Edit Profile Modal */}
-      {isEditing && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 text-left max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-black text-slate-900 font-heading">Edit Organization &amp; Role Profile</h3>
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSave} className="space-y-3.5 mt-4">
-              {saveMsg && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>{saveMsg}</span>
-                </div>
-              )}
-              {errorMsg && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
-                  {errorMsg}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Designation / Role</label>
-                  <input
-                    type="text"
-                    value={form.designation}
-                    onChange={(e) => setForm({ ...form, designation: e.target.value })}
-                    placeholder="e.g., CEO, CFO, Compliance Officer"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Organization Name</label>
-                  <input
-                    type="text"
-                    value={form.companyName}
-                    onChange={(e) => setForm({ ...form, companyName: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Industry</label>
-                  <input
-                    type="text"
-                    value={form.industrySector}
-                    onChange={(e) => setForm({ ...form, industrySector: e.target.value })}
-                    placeholder="e.g., Manufacturing, Banking, IT & Software"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Sub-industry</label>
-                  <input
-                    type="text"
-                    value={form.subIndustry}
-                    onChange={(e) => setForm({ ...form, subIndustry: e.target.value })}
-                    placeholder="e.g., Fireworks & Explosives, SaaS, Pharma"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Country</label>
-                  <input
-                    type="text"
-                    value={form.country}
-                    onChange={(e) => setForm({ ...form, country: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">State</label>
-                  <input
-                    type="text"
-                    value={form.state}
-                    onChange={(e) => setForm({ ...form, state: e.target.value })}
-                    placeholder="e.g., Tamil Nadu, Maharashtra"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">City</label>
-                  <input
-                    type="text"
-                    value={form.city}
-                    onChange={(e) => setForm({ ...form, city: e.target.value })}
-                    placeholder="e.g., Sivakasi, Chennai, Bengaluru"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Number of Employees</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.employeeCount}
-                    onChange={(e) => setForm({ ...form, employeeCount: e.target.value })}
-                    placeholder="e.g., 250"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Organization Size</label>
-                  <select
-                    value={form.companySize}
-                    onChange={(e) => setForm({ ...form, companySize: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500 bg-white"
-                  >
-                    <option value="">Select size...</option>
-                    <option value="Micro (1-9)">Micro (1-9)</option>
-                    <option value="Small (10-49)">Small (10-49)</option>
-                    <option value="Medium Enterprise (50-249)">Medium Enterprise (50-249)</option>
-                    <option value="Large Enterprise (250-999)">Large Enterprise (250-999)</option>
-                    <option value="Enterprise (1000+)">Enterprise (1000+)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Business Type</label>
-                  <input
-                    type="text"
-                    value={form.businessRegistrationType}
-                    onChange={(e) => setForm({ ...form, businessRegistrationType: e.target.value })}
-                    placeholder="e.g., Private Limited, LLP, Public Ltd"
-                    className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+      {/* Edit Profile Modal (rendered via Portal to document.body so parent transforms never clip it) */}
+      {isEditing &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 text-left max-h-[90vh] overflow-y-auto">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h3 className="text-base font-black text-slate-900 font-heading">Edit Organization &amp; Role Profile</h3>
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-xs font-bold"
-                >
-                  {isSaving ? "Saving..." : "Save Profile"}
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+
+              <form onSubmit={handleSave} className="space-y-3.5 mt-4">
+                {saveMsg && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{saveMsg}</span>
+                  </div>
+                )}
+                {errorMsg && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                    {errorMsg}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Contact Person Name</label>
+                    <input
+                      type="text"
+                      value={form.fullName}
+                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                      placeholder="e.g., Dr. Sheth"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Designation / Role</label>
+                    <input
+                      type="text"
+                      value={form.designation}
+                      onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                      placeholder="e.g., CEO, CFO, Compliance Officer"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Organization Name</label>
+                    <input
+                      type="text"
+                      value={form.companyName}
+                      onChange={(e) => setForm({ ...form, companyName: e.target.value })}
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Business Type</label>
+                    <input
+                      type="text"
+                      value={form.businessRegistrationType}
+                      onChange={(e) => setForm({ ...form, businessRegistrationType: e.target.value })}
+                      placeholder="e.g., Private Limited, LLP, Public Ltd"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Industry</label>
+                    <input
+                      type="text"
+                      value={form.industrySector}
+                      onChange={(e) => setForm({ ...form, industrySector: e.target.value })}
+                      placeholder="e.g., Manufacturing, Healthcare, IT"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Sub-industry</label>
+                    <input
+                      type="text"
+                      value={form.subIndustry}
+                      onChange={(e) => setForm({ ...form, subIndustry: e.target.value })}
+                      placeholder="e.g., Fireworks & Explosives, Private Hospitals"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Country</label>
+                    <input
+                      type="text"
+                      value={form.country}
+                      onChange={(e) => setForm({ ...form, country: e.target.value })}
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">State</label>
+                    <input
+                      type="text"
+                      value={form.state}
+                      onChange={(e) => setForm({ ...form, state: e.target.value })}
+                      placeholder="e.g., Tamil Nadu, Maharashtra"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">City</label>
+                    <input
+                      type="text"
+                      value={form.city}
+                      onChange={(e) => setForm({ ...form, city: e.target.value })}
+                      placeholder="e.g., Sivakasi, Chennai, Vellore"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Number of Employees</label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={form.employeeCount}
+                      onChange={(e) => setForm({ ...form, employeeCount: e.target.value })}
+                      placeholder="e.g., 250"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Organization Size</label>
+                    <select
+                      value={form.companySize}
+                      onChange={(e) => setForm({ ...form, companySize: e.target.value })}
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500 bg-white"
+                    >
+                      <option value="">Select size...</option>
+                      <option value="Micro (1-9)">Micro (1-9)</option>
+                      <option value="Small (10-49)">Small (10-49)</option>
+                      <option value="Medium Enterprise (50-249)">Medium Enterprise (50-249)</option>
+                      <option value="Large Enterprise (250-999)">Large Enterprise (250-999)</option>
+                      <option value="Enterprise (1000+)">Enterprise (1000+)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">Official Website</label>
+                    <input
+                      type="text"
+                      value={form.officialWebsite}
+                      onChange={(e) => setForm({ ...form, officialWebsite: e.target.value })}
+                      placeholder="https://company.com"
+                      className="w-full px-3 py-2 text-xs border border-slate-200 rounded-xl focus:outline-hidden focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white text-xs font-bold"
+                  >
+                    {isSaving ? "Saving..." : "Save Profile"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 };

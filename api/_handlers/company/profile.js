@@ -61,6 +61,7 @@ export default async function handler(req, res) {
         businessOperations,
         businessRegistrationType,
         designation,
+        fullName,
       } = req.body || {};
 
       // Validation
@@ -95,6 +96,9 @@ export default async function handler(req, res) {
       const userRaw = await redis.get(KEYS.user(user.userId));
       if (userRaw) {
         const storedUser = typeof userRaw === "string" ? JSON.parse(userRaw) : userRaw;
+        if (fullName !== undefined && String(fullName).trim()) {
+          storedUser.fullName = String(fullName).trim();
+        }
         if (designation !== undefined) storedUser.designation = String(designation).trim();
         if (updated.companyName) storedUser.companyName = updated.companyName;
         if (updated.industrySector) storedUser.industry = updated.industrySector;
@@ -117,6 +121,9 @@ export default async function handler(req, res) {
               city: updated.city,
               company_size: updated.companySize,
               registration_type: updated.businessRegistrationType,
+              ...(fullName !== undefined && String(fullName).trim()
+                ? { full_name: String(fullName).trim() }
+                : {}),
               ...(designation !== undefined ? { designation: String(designation).trim() } : {}),
             })
             .ilike("business_email", user.email.trim());
