@@ -60,7 +60,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
       { to: "/grc/workflows", label: "Compliance Workflows", icon: Layers },
-      { to: "/grc/worklists", label: "Enterprise Worklists", icon: ClipboardCheck },
       { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
       { to: "/grc/industry-classification", label: "Industry Classification", icon: Building2 },
     ],

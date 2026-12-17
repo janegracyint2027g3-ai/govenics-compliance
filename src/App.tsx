@@ -32,7 +32,6 @@ import HslCorePage from "@/pages/grc/HslCorePage";
 import HslClausePage from "@/pages/grc/HslClausePage";
 import FunctionComplianceWorkspacePage from "@/pages/grc/FunctionComplianceWorkspacePage";
 import ComplianceWorkflowsPage from "@/pages/grc/ComplianceWorkflowsPage";
-import MultiSectorWorklistPage from "@/pages/grc/MultiSectorWorklistPage";
 import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
 import DomainCompliancePage from "@/pages/grc/DomainCompliancePage";
 
@@ -268,14 +267,6 @@ function App() {
             element={
               <ProtectedRoute>
                 <HealthcareFacilityWorkspacePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/grc/worklists"
-            element={
-              <ProtectedRoute>
-                <MultiSectorWorklistPage />
               </ProtectedRoute>
             }
           />
