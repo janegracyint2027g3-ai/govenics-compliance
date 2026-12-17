@@ -398,7 +398,12 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
           o.complianceName.toLowerCase().includes(q) ||
           o.regulation.toLowerCase().includes(q) ||
           o.functionName.toLowerCase().includes(q) ||
+          o.department.toLowerCase().includes(q) ||
+          o.authority.toLowerCase().includes(q) ||
+          o.periodicity.toLowerCase().includes(q) ||
           o.owner.toLowerCase().includes(q) ||
+          o.accountable.toLowerCase().includes(q) ||
+          o.reviewer.toLowerCase().includes(q) ||
           (o.jiraIssueKey || "").toLowerCase().includes(q)
         );
       }
@@ -728,6 +733,7 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
   const efficiencyScatter = useMemo(
     () =>
       byFunction.map((f) => ({
+        key: f.key,
         name: f.name,
         volume: f.total,
         readiness: f.pct,
@@ -777,7 +783,7 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
       byFunction.slice(0, 8).map((fn) => {
         const items = filteredObligations.filter((o) => o.functionKey === fn.key);
         const submitted = items.filter((o) => Boolean(o.evidenceRef) || o.status === "Completed").length;
-        return { name: fn.name, submitted, pending: items.length - submitted };
+        return { key: fn.key, name: fn.name, submitted, pending: items.length - submitted };
       }),
     [byFunction, filteredObligations]
   );
@@ -1209,8 +1215,28 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis dataKey="authority" type="category" width={120} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="count" fill="#2457D6" radius={[0, 6, 6, 0]} name="Total Rules" />
-                  <Bar dataKey="critical" fill="#0C1B3A" radius={[0, 6, 6, 0]} name="Critical / High" />
+                  <Bar
+                    dataKey="count"
+                    fill="#2457D6"
+                    radius={[0, 6, 6, 0]}
+                    name="Total Rules"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const auth = d?.payload?.authority || d?.authority;
+                      if (auth) toggleFilter(searchQuery, auth, setSearchQuery);
+                    }}
+                  />
+                  <Bar
+                    dataKey="critical"
+                    fill="#0C1B3A"
+                    radius={[0, 6, 6, 0]}
+                    name="Critical / High"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const auth = d?.payload?.authority || d?.authority;
+                      if (auth) toggleFilter(searchQuery, auth, setSearchQuery);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1228,8 +1254,25 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar yAxisId="left" dataKey="totalTouched" fill="#93C5FD" radius={[6, 6, 0, 0]} name="Active Volume" />
-                  <Line yAxisId="right" type="monotone" dataKey="completionRate" stroke="#102D78" strokeWidth={3} dot={{ r: 4, fill: "#2457D6" }} name="Completion %" />
+                  <Bar
+                    yAxisId="left"
+                    dataKey="totalTouched"
+                    fill="#93C5FD"
+                    radius={[6, 6, 0, 0]}
+                    name="Active Volume"
+                    className="cursor-pointer"
+                    onClick={() => toggleFilter(statusFilter, "Completed", setStatusFilter)}
+                  />
+                  <Line
+                    yAxisId="right"
+                    type="monotone"
+                    dataKey="completionRate"
+                    stroke="#102D78"
+                    strokeWidth={3}
+                    dot={{ r: 4, fill: "#2457D6", cursor: "pointer" }}
+                    name="Completion %"
+                    onClick={() => toggleFilter(statusFilter, "Completed", setStatusFilter)}
+                  />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -1314,8 +1357,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="open" stackId="r" fill="#102D78" name="Open Exposure" className="cursor-pointer" />
-                  <Bar dataKey="completed" stackId="r" fill="#60A5FA" radius={[6, 6, 0, 0]} name="Mitigated / Completed" className="cursor-pointer" />
+                  <Bar
+                    dataKey="open"
+                    stackId="r"
+                    fill="#102D78"
+                    name="Open Exposure"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const lvl = d?.payload?.level || d?.level;
+                      if (lvl) toggleFilter(riskFilter, String(lvl), setRiskFilter);
+                    }}
+                  />
+                  <Bar
+                    dataKey="completed"
+                    stackId="r"
+                    fill="#60A5FA"
+                    radius={[6, 6, 0, 0]}
+                    name="Mitigated / Completed"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const lvl = d?.payload?.level || d?.level;
+                      if (lvl) toggleFilter(riskFilter, String(lvl), setRiskFilter);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1396,8 +1460,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis dataKey="name" type="category" width={95} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="criticalHigh" stackId="rf" fill="#0C1B3A" name="Critical / High" className="cursor-pointer" />
-                  <Bar dataKey="mediumLow" stackId="rf" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Medium / Low" className="cursor-pointer" />
+                  <Bar
+                    dataKey="criticalHigh"
+                    stackId="rf"
+                    fill="#0C1B3A"
+                    name="Critical / High"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
+                  <Bar
+                    dataKey="mediumLow"
+                    stackId="rf"
+                    fill="#60A5FA"
+                    radius={[0, 6, 6, 0]}
+                    name="Medium / Low"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1416,9 +1501,15 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <XAxis dataKey="stage" tick={{ fontSize: 10 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar dataKey="count" radius={[6, 6, 0, 0]} name="CAPAs">
+                  <Bar
+                    dataKey="count"
+                    radius={[6, 6, 0, 0]}
+                    name="CAPAs"
+                    className="cursor-pointer"
+                    onClick={() => navigate("/grc/remediation")}
+                  >
                     {capaSummary.chart.map((c) => (
-                      <Cell key={c.stage} fill={c.fill} />
+                      <Cell key={c.stage} fill={c.fill} className="cursor-pointer" />
                     ))}
                   </Bar>
                 </BarChart>
@@ -1487,9 +1578,25 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <XAxis dataKey="band" tick={{ fontSize: 10 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar dataKey="count" radius={[6, 6, 0, 0]} name="Obligations">
+                  <Bar
+                    dataKey="count"
+                    radius={[6, 6, 0, 0]}
+                    name="Obligations"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const band = String(d?.payload?.band || d?.band || "");
+                      const sev = band.includes("16")
+                        ? "Critical"
+                        : band.includes("10")
+                          ? "High"
+                          : band.includes("5")
+                            ? "Medium"
+                            : "Low";
+                      toggleFilter(riskFilter, sev, setRiskFilter);
+                    }}
+                  >
                     {riskScoreBands.map((b) => (
-                      <Cell key={b.band} fill={b.fill} />
+                      <Cell key={b.band} fill={b.fill} className="cursor-pointer" />
                     ))}
                   </Bar>
                 </BarChart>
@@ -1507,7 +1614,17 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
                   <YAxis dataKey="authority" type="category" width={120} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar dataKey="penaltyRules" fill="#102D78" radius={[0, 6, 6, 0]} name="Penalty-Bearing Rules" />
+                  <Bar
+                    dataKey="penaltyRules"
+                    fill="#102D78"
+                    radius={[0, 6, 6, 0]}
+                    name="Penalty-Bearing Rules"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const auth = d?.payload?.authority || d?.authority;
+                      if (auth) toggleFilter(searchQuery, auth, setSearchQuery);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1641,9 +1758,21 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Bar dataKey="base" stackId="w" fill="transparent" />
-                  <Bar dataKey="value" stackId="w" radius={[6, 6, 0, 0]} name="Obligations">
+                  <Bar
+                    dataKey="value"
+                    stackId="w"
+                    radius={[6, 6, 0, 0]}
+                    name="Obligations"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const step = String(d?.payload?.step || d?.step || "");
+                      if (step === "Applicable") setStatusFilter("all");
+                      else if (step === "In Prog") toggleFilter(statusFilter, "In Progress", setStatusFilter);
+                      else if (step) toggleFilter(statusFilter, step, setStatusFilter);
+                    }}
+                  >
                     {waterfallData.map((entry, idx) => (
-                      <Cell key={idx} fill={entry.fill} />
+                      <Cell key={idx} fill={entry.fill} className="cursor-pointer" />
                     ))}
                   </Bar>
                 </BarChart>
@@ -1786,7 +1915,20 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar dataKey="count" fill="#2457D6" radius={[6, 6, 0, 0]} name="Open Obligations" />
+                  <Bar
+                    dataKey="count"
+                    fill="#2457D6"
+                    radius={[6, 6, 0, 0]}
+                    name="Open Obligations"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const b = String(d?.payload?.bucket || d?.bucket || "");
+                      if (b === "Overdue") toggleFilter(statusFilter, "Overdue", setStatusFilter);
+                      else if (b.includes("7d") || b.includes("30d")) setPeriodFilter("30d");
+                      else if (b.includes("90d") && !b.includes("+")) setPeriodFilter("90d");
+                      else setPeriodFilter("all");
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1803,8 +1945,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="linked" stackId="j" fill="#102D78" name="Linked in Jira (GV)" />
-                  <Bar dataKey="unlinked" stackId="j" fill="#93C5FD" radius={[6, 6, 0, 0]} name="Pending Jira Link" />
+                  <Bar
+                    dataKey="linked"
+                    stackId="j"
+                    fill="#102D78"
+                    name="Linked in Jira (GV)"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const st = d?.payload?.stage || d?.stage;
+                      if (st) toggleFilter(statusFilter, st, setStatusFilter);
+                    }}
+                  />
+                  <Bar
+                    dataKey="unlinked"
+                    stackId="j"
+                    fill="#93C5FD"
+                    radius={[6, 6, 0, 0]}
+                    name="Pending Jira Link"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const st = d?.payload?.stage || d?.stage;
+                      if (st) toggleFilter(statusFilter, st, setStatusFilter);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1872,7 +2035,18 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar yAxisId="left" dataKey="open" fill="#2457D6" radius={[6, 6, 0, 0]} name="Open Backlog" className="cursor-pointer" />
+                  <Bar
+                    yAxisId="left"
+                    dataKey="open"
+                    fill="#2457D6"
+                    radius={[6, 6, 0, 0]}
+                    name="Open Backlog"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
                   <Line yAxisId="right" type="monotone" dataKey="cumPct" stroke="#0C1B3A" strokeWidth={2.5} dot={{ r: 3 }} name="Cumulative %" />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -1899,8 +2073,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis dataKey="name" type="category" width={105} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="completed" stackId="f" fill="#102D78" name="Completed" className="cursor-pointer" />
-                  <Bar dataKey="open" stackId="f" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Open" className="cursor-pointer" />
+                  <Bar
+                    dataKey="completed"
+                    stackId="f"
+                    fill="#102D78"
+                    name="Completed"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
+                  <Bar
+                    dataKey="open"
+                    stackId="f"
+                    fill="#60A5FA"
+                    radius={[0, 6, 6, 0]}
+                    name="Open"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -1955,7 +2150,16 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis type="number" dataKey="readiness" name="Readiness %" domain={[0, 100]} tick={{ fontSize: 10 }} />
                   <ZAxis type="number" dataKey="backlog" range={[80, 420]} name="Open Backlog" />
                   <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={TOOLTIP_STYLE} />
-                  <Scatter name="Functions" data={efficiencyScatter} fill="#2457D6" />
+                  <Scatter
+                    name="Functions"
+                    data={efficiencyScatter}
+                    fill="#2457D6"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
                 </ScatterChart>
               </ResponsiveContainer>
             </div>
@@ -2047,7 +2251,17 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <XAxis dataKey="period" tick={{ fontSize: 11 }} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
-                  <Bar dataKey="count" fill="#2457D6" radius={[6, 6, 0, 0]} name="Obligations" />
+                  <Bar
+                    dataKey="count"
+                    fill="#2457D6"
+                    radius={[6, 6, 0, 0]}
+                    name="Obligations"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const p = d?.payload?.period || d?.period;
+                      if (p) toggleFilter(searchQuery, p, setSearchQuery);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -2138,7 +2352,14 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="filings" fill="#2457D6" radius={[6, 6, 0, 0]} name="Statutory Filings" />
+                  <Bar
+                    dataKey="filings"
+                    fill="#2457D6"
+                    radius={[6, 6, 0, 0]}
+                    name="Statutory Filings"
+                    className="cursor-pointer"
+                    onClick={() => navigate("/grc/periodicity")}
+                  />
                   <Line type="monotone" dataKey="renewals" stroke="#0C1B3A" strokeWidth={2.5} dot={{ r: 4 }} name="Renewals" />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -2156,8 +2377,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="submitted" stackId="ev" fill="#102D78" name="Evidence Verified" />
-                  <Bar dataKey="pending" stackId="ev" fill="#93C5FD" radius={[0, 6, 6, 0]} name="Pending Evidence" />
+                  <Bar
+                    dataKey="submitted"
+                    stackId="ev"
+                    fill="#102D78"
+                    name="Evidence Verified"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
+                  <Bar
+                    dataKey="pending"
+                    stackId="ev"
+                    fill="#93C5FD"
+                    radius={[0, 6, 6, 0]}
+                    name="Pending Evidence"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const key = d?.payload?.key || d?.key;
+                      if (key) toggleFilter(functionFilter, key, setFunctionFilter);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -2197,8 +2439,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis dataKey="owner" type="category" width={110} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="completed" stackId="e" fill="#102D78" name="Completed" className="cursor-pointer" />
-                  <Bar dataKey="open" stackId="e" fill="#60A5FA" radius={[0, 6, 6, 0]} name="Open" className="cursor-pointer" />
+                  <Bar
+                    dataKey="completed"
+                    stackId="e"
+                    fill="#102D78"
+                    name="Completed"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const owner = d?.payload?.owner || d?.owner;
+                      if (owner) toggleFilter(employeeFilter, owner, setEmployeeFilter);
+                    }}
+                  />
+                  <Bar
+                    dataKey="open"
+                    stackId="e"
+                    fill="#60A5FA"
+                    radius={[0, 6, 6, 0]}
+                    name="Open"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const owner = d?.payload?.owner || d?.owner;
+                      if (owner) toggleFilter(employeeFilter, owner, setEmployeeFilter);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -2216,8 +2479,29 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis dataKey="department" type="category" width={115} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="completed" stackId="d" fill="#102D78" name="Completed" />
-                  <Bar dataKey="open" stackId="d" fill="#3B82F6" radius={[0, 6, 6, 0]} name="Open" />
+                  <Bar
+                    dataKey="completed"
+                    stackId="d"
+                    fill="#102D78"
+                    name="Completed"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const dept = d?.payload?.department || d?.department;
+                      if (dept) toggleFilter(searchQuery, dept, setSearchQuery);
+                    }}
+                  />
+                  <Bar
+                    dataKey="open"
+                    stackId="d"
+                    fill="#3B82F6"
+                    radius={[0, 6, 6, 0]}
+                    name="Open"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const dept = d?.payload?.department || d?.department;
+                      if (dept) toggleFilter(searchQuery, dept, setSearchQuery);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -2320,8 +2604,28 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="accountable" fill="#0C1B3A" radius={[6, 6, 0, 0]} name="Accountable (A)" />
-                  <Bar dataKey="reviewer" fill="#3B82F6" radius={[6, 6, 0, 0]} name="Reviewer (C/I)" />
+                  <Bar
+                    dataKey="accountable"
+                    fill="#0C1B3A"
+                    radius={[6, 6, 0, 0]}
+                    name="Accountable (A)"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const role = d?.payload?.role || d?.role;
+                      if (role) toggleFilter(searchQuery, role, setSearchQuery);
+                    }}
+                  />
+                  <Bar
+                    dataKey="reviewer"
+                    fill="#3B82F6"
+                    radius={[6, 6, 0, 0]}
+                    name="Reviewer (C/I)"
+                    className="cursor-pointer"
+                    onClick={(d: any) => {
+                      const role = d?.payload?.role || d?.role;
+                      if (role) toggleFilter(searchQuery, role, setSearchQuery);
+                    }}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -2338,9 +2642,31 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
                   <Tooltip contentStyle={TOOLTIP_STYLE} />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Bar dataKey="approved" stackId="ap" fill="#102D78" name="Approved" />
-                  <Bar dataKey="inReview" stackId="ap" fill="#2457D6" name="In Review" />
-                  <Bar dataKey="pending" stackId="ap" fill="#93C5FD" radius={[6, 6, 0, 0]} name="Pending" />
+                  <Bar
+                    dataKey="approved"
+                    stackId="ap"
+                    fill="#102D78"
+                    name="Approved"
+                    className="cursor-pointer"
+                    onClick={() => toggleFilter(statusFilter, "Completed", setStatusFilter)}
+                  />
+                  <Bar
+                    dataKey="inReview"
+                    stackId="ap"
+                    fill="#2457D6"
+                    name="In Review"
+                    className="cursor-pointer"
+                    onClick={() => toggleFilter(statusFilter, "In Review", setStatusFilter)}
+                  />
+                  <Bar
+                    dataKey="pending"
+                    stackId="ap"
+                    fill="#93C5FD"
+                    radius={[6, 6, 0, 0]}
+                    name="Pending"
+                    className="cursor-pointer"
+                    onClick={() => toggleFilter(statusFilter, "To Do", setStatusFilter)}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
