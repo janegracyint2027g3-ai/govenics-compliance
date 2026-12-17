@@ -2,7 +2,7 @@
 // ONE unified, vertically scrollable 6-section Enterprise GRC Intelligence Dashboard
 // Centralized data engine, shared sticky global filters, full cross-filtering & obligation drill-down.
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import {
@@ -24,6 +24,9 @@ import {
   RadialBar,
   ComposedChart,
   Line,
+  ScatterChart,
+  Scatter,
+  ZAxis,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -232,6 +235,34 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedObligation, setSelectedObligation] = useState<UnifiedObligation | null>(null);
+  const [activeAnchor, setActiveAnchor] = useState<string>("sec-executive");
+
+  useEffect(() => {
+    const ids = [
+      "sec-executive",
+      "sec-risk",
+      "sec-execution",
+      "sec-functions",
+      "sec-regulatory",
+      "sec-governance",
+    ];
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target?.id) {
+          setActiveAnchor(visible[0].target.id);
+        }
+      },
+      { rootMargin: "-140px 0px -55% 0px", threshold: 0.05 }
+    );
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, []);
 
   const industryMode = detectIndustryMode(company, user);
   const facilityKey = normalizeFacilityKey(company);
@@ -610,6 +641,176 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
     return Array.from(map.values()).slice(0, 8);
   }, [filteredObligations]);
 
+  // ── ADDITIONAL DISTINCT ANALYTICAL DATASETS (2 UNIQUE DIMENSIONS PER SECTION) ──
+  // Sec 1a: Statutory Authority Footprint (distinct from function)
+  const authorityFootprint = useMemo(() => {
+    const map = new Map<string, { authority: string; count: number; critical: number }>();
+    filteredObligations.forEach((o) => {
+      const raw = (o.authority || "Regulatory Body").split("/")[0].trim().slice(0, 22);
+      const cur = map.get(raw) || { authority: raw, count: 0, critical: 0 };
+      cur.count += 1;
+      if (o.riskSeverity === "Critical" || o.riskSeverity === "High") cur.critical += 1;
+      map.set(raw, cur);
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 7);
+  }, [filteredObligations]);
+
+  // Sec 1b: Compliance Velocity & Evidence Rate
+  const velocityData = useMemo(
+    () =>
+      monthlyTrend.map((m) => ({
+        month: m.month,
+        completionRate: m.rate,
+        totalTouched: m.completed + m.open,
+      })),
+    [monthlyTrend]
+  );
+
+  // Sec 2a: Risk Score Band Histogram (Likelihood x Impact 1-25)
+  const riskScoreBands = useMemo(() => {
+    const bands = [
+      { band: "1–4 (Low)", min: 1, max: 4, count: 0, fill: "#93C5FD" },
+      { band: "5–9 (Moderate)", min: 5, max: 9, count: 0, fill: "#3B82F6" },
+      { band: "10–15 (High)", min: 10, max: 15, count: 0, fill: "#102D78" },
+      { band: "16–25 (Extreme)", min: 16, max: 25, count: 0, fill: "#0C1B3A" },
+    ];
+    filteredObligations.forEach((o) => {
+      const score = o.likelihood * o.impact;
+      const b = bands.find((x) => score >= x.min && score <= x.max);
+      if (b) b.count += 1;
+    });
+    return bands;
+  }, [filteredObligations]);
+
+  // Sec 2b: Statutory Penalty Exposure by Authority
+  const penaltyByAuthority = useMemo(() => {
+    const map = new Map<string, { authority: string; penaltyRules: number }>();
+    filteredObligations.forEach((o) => {
+      if (!o.penaltyNote) return;
+      const auth = (o.authority || "Authority").split("/")[0].trim().slice(0, 20);
+      const cur = map.get(auth) || { authority: auth, penaltyRules: 0 };
+      cur.penaltyRules += 1;
+      map.set(auth, cur);
+    });
+    return Array.from(map.values())
+      .sort((a, b) => b.penaltyRules - a.penaltyRules)
+      .slice(0, 6);
+  }, [filteredObligations]);
+
+  // Sec 3a: Jira Linkage Coverage by Workflow Stage
+  const jiraCoverageByStage = useMemo(
+    () =>
+      (["To Do", "In Progress", "In Review", "Completed"] as WorklistStatus[]).map((st) => {
+        const items = filteredObligations.filter((o) => o.status === st);
+        const linked = items.filter((o) => Boolean(o.jiraIssueKey)).length;
+        return { stage: st, linked, unlinked: items.length - linked };
+      }),
+    [filteredObligations]
+  );
+
+  // Sec 3b: Deadline Urgency & Ageing Buckets
+  const urgencyBuckets = useMemo(() => {
+    const b = { Overdue: 0, "0–7d": 0, "8–30d": 0, "31–90d": 0, "90d+ / Unscheduled": 0 };
+    filteredObligations.forEach((o) => {
+      if (o.status === "Completed") return;
+      if (o.overdue || (o.daysLeft !== null && o.daysLeft < 0)) b.Overdue += 1;
+      else if (o.daysLeft !== null && o.daysLeft <= 7) b["0–7d"] += 1;
+      else if (o.daysLeft !== null && o.daysLeft <= 30) b["8–30d"] += 1;
+      else if (o.daysLeft !== null && o.daysLeft <= 90) b["31–90d"] += 1;
+      else b["90d+ / Unscheduled"] += 1;
+    });
+    return Object.entries(b).map(([bucket, count]) => ({ bucket, count }));
+  }, [filteredObligations]);
+
+  // Sec 4a: Function Efficiency Scatter (Volume vs Completion % sized by Open)
+  const efficiencyScatter = useMemo(
+    () =>
+      byFunction.map((f) => ({
+        name: f.name,
+        volume: f.total,
+        readiness: f.pct,
+        backlog: Math.max(1, f.open),
+      })),
+    [byFunction]
+  );
+
+  // Sec 4b: Function Completion % Quartile Dispersion
+  const quartileSpread = useMemo(() => {
+    const pcts = byFunction.map((f) => f.pct).sort((a, b) => a - b);
+    if (pcts.length === 0) return { min: 0, q1: 0, median: 0, q3: 0, max: 0 };
+    const at = (p: number) => pcts[Math.min(pcts.length - 1, Math.floor(p * (pcts.length - 1)))];
+    return { min: pcts[0], q1: at(0.25), median: at(0.5), q3: at(0.75), max: pcts[pcts.length - 1] };
+  }, [byFunction]);
+
+  // Sec 5a: Quarterly Filing Load Forecast (Q1-Q4 based on Periodicity Rules)
+  const quarterlyForecast = useMemo(() => {
+    const q = [
+      { quarter: "Q1 (Apr–Jun)", filings: 0, renewals: 0 },
+      { quarter: "Q2 (Jul–Sep)", filings: 0, renewals: 0 },
+      { quarter: "Q3 (Oct–Dec)", filings: 0, renewals: 0 },
+      { quarter: "Q4 (Jan–Mar)", filings: 0, renewals: 0 },
+    ];
+    filteredObligations.forEach((o) => {
+      const p = o.periodicity.toLowerCase();
+      if (p.includes("month")) {
+        q.forEach((x) => (x.filings += 3));
+      } else if (p.includes("quarter")) {
+        q.forEach((x) => (x.filings += 1));
+      } else if (p.includes("half")) {
+        q[1].filings += 1;
+        q[3].filings += 1;
+      } else if (p.includes("renew")) {
+        q[0].renewals += 1;
+        q[3].renewals += 1;
+      } else {
+        q[0].filings += 1;
+      }
+    });
+    return q;
+  }, [filteredObligations]);
+
+  // Sec 5b: Evidence Submission Readiness by Function
+  const evidenceByFunction = useMemo(
+    () =>
+      byFunction.slice(0, 8).map((fn) => {
+        const items = filteredObligations.filter((o) => o.functionKey === fn.key);
+        const submitted = items.filter((o) => Boolean(o.evidenceRef) || o.status === "Completed").length;
+        return { name: fn.name, submitted, pending: items.length - submitted };
+      }),
+    [byFunction, filteredObligations]
+  );
+
+  // Sec 6a: RACI Responsibility Distribution by Role Tier
+  const raciByRole = useMemo(() => {
+    const roles = new Map<string, { role: string; accountable: number; reviewer: number }>();
+    filteredObligations.forEach((o) => {
+      const a = o.accountable || "CCO";
+      const r = o.reviewer || "IA";
+      const ca = roles.get(a) || { role: a, accountable: 0, reviewer: 0 };
+      ca.accountable += 1;
+      roles.set(a, ca);
+      const cr = roles.get(r) || { role: r, accountable: 0, reviewer: 0 };
+      cr.reviewer += 1;
+      roles.set(r, cr);
+    });
+    return Array.from(roles.values()).slice(0, 7);
+  }, [filteredObligations]);
+
+  // Sec 6b: Accountable Officer Approval Throughput
+  const approvalByAccountable = useMemo(() => {
+    const map = new Map<string, { officer: string; approved: number; inReview: number; pending: number }>();
+    filteredObligations.forEach((o) => {
+      const cur = map.get(o.accountable) || { officer: o.accountable, approved: 0, inReview: 0, pending: 0 };
+      if (o.status === "Completed") cur.approved += 1;
+      else if (o.status === "In Review") cur.inReview += 1;
+      else cur.pending += 1;
+      map.set(o.accountable, cur);
+    });
+    return Array.from(map.values()).slice(0, 6);
+  }, [filteredObligations]);
+
   const hasActiveFilters =
     periodFilter !== "all" ||
     functionFilter !== "all" ||
@@ -668,23 +869,31 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-xl border border-slate-200/80 text-[11px]">
             {[
-              { href: "#sec-executive", label: "1. Executive" },
-              { href: "#sec-risk", label: "2. Risk" },
-              { href: "#sec-execution", label: "3. Execution" },
-              { href: "#sec-functions", label: "4. Functions" },
-              { href: "#sec-regulatory", label: "5. Regulatory" },
-              { href: "#sec-governance", label: "6. Governance" },
-            ].map((s) => (
-              <a
-                key={s.href}
-                href={s.href}
-                className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-[#EAF1FF] text-slate-700 hover:text-[#102D78] font-bold transition-colors"
-              >
-                {s.label}
-              </a>
-            ))}
+              { id: "sec-executive", label: "01 Executive" },
+              { id: "sec-risk", label: "02 Risk" },
+              { id: "sec-execution", label: "03 Execution" },
+              { id: "sec-functions", label: "04 Functions" },
+              { id: "sec-regulatory", label: "05 Regulatory" },
+              { id: "sec-governance", label: "06 Governance" },
+            ].map((s) => {
+              const isActive = activeAnchor === s.id;
+              return (
+                <a
+                  key={s.id}
+                  href={`#${s.id}`}
+                  onClick={() => setActiveAnchor(s.id)}
+                  className={`px-3 py-1.5 rounded-lg font-extrabold tracking-tight transition-all duration-200 ${
+                    isActive
+                      ? "bg-gradient-to-r from-[#0C1B3A] via-[#102D78] to-[#2457D6] text-white shadow-sm"
+                      : "text-slate-600 hover:bg-white hover:text-[#102D78] hover:shadow-2xs"
+                  }`}
+                >
+                  {s.label}
+                </a>
+              );
+            })}
           </div>
         </div>
 
@@ -986,6 +1195,46 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
               ))}
           </div>
         </div>
+
+        {/* Distinct Executive Analytics Row: Statutory Authority Footprint + Completion Velocity */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Regulatory Authority Footprint</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Total vs Critical/High obligations grouped by governing statutory authority</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={authorityFootprint} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="authority" type="category" width={120} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="count" fill="#2457D6" radius={[0, 6, 6, 0]} name="Total Rules" />
+                  <Bar dataKey="critical" fill="#0C1B3A" radius={[0, 6, 6, 0]} name="Critical / High" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Compliance Completion Velocity (%)</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Monthly activity volume compared against completion rate percentage</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={velocityData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+                  <YAxis yAxisId="left" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis yAxisId="right" orientation="right" domain={[0, 100]} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar yAxisId="left" dataKey="totalTouched" fill="#93C5FD" radius={[6, 6, 0, 0]} name="Active Volume" />
+                  <Line yAxisId="right" type="monotone" dataKey="completionRate" stroke="#102D78" strokeWidth={3} dot={{ r: 4, fill: "#2457D6" }} name="Completion %" />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* ══════════════════════════════════════════════════════════════════════
@@ -1223,6 +1472,45 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   ))}
               </tbody>
             </table>
+          </div>
+        </div>
+
+        {/* Distinct Risk Analytics Row: Likelihood×Impact Score Histogram + Penalty Exposure */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Inherent Risk Score Distribution (1–25)</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Obligations distributed across Likelihood × Impact score bands</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={riskScoreBands}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="band" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="count" radius={[6, 6, 0, 0]} name="Obligations">
+                    {riskScoreBands.map((b) => (
+                      <Cell key={b.band} fill={b.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Statutory Penalty Exposure by Authority</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Obligations carrying monetary penalties or prosecution clauses per authority</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={penaltyByAuthority} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="authority" type="category" width={120} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="penaltyRules" fill="#102D78" radius={[0, 6, 6, 0]} name="Penalty-Bearing Rules" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
       </section>
@@ -1485,6 +1773,43 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             </table>
           </div>
         </div>
+
+        {/* Distinct Execution Analytics Row: Deadline Urgency Ageing + Jira Linkage Coverage */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Deadline Urgency &amp; Ageing Horizon</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Open obligations grouped by remaining days until statutory due date</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={urgencyBuckets}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Bar dataKey="count" fill="#2457D6" radius={[6, 6, 0, 0]} name="Open Obligations" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Jira Issue Coverage by Workflow Stage</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Obligations linked to Jira Project GV vs pending issue creation</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={jiraCoverageByStage}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="stage" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="linked" stackId="j" fill="#102D78" name="Linked in Jira (GV)" />
+                  <Bar dataKey="unlinked" stackId="j" fill="#93C5FD" radius={[6, 6, 0, 0]} name="Pending Jira Link" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* ══════════════════════════════════════════════════════════════════════
@@ -1614,6 +1939,56 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                 <Tooltip contentStyle={TOOLTIP_STYLE} />
               </Treemap>
             </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Distinct Function Analytics Row: Efficiency Bubble Matrix + Quartile Dispersion */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Function Volume vs Readiness Matrix</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Each bubble plots Total Obligations (X) vs Completion % (Y), sized by Open Backlog</p>
+            <div className="h-60">
+              <ResponsiveContainer width="100%" height="100%">
+                <ScatterChart margin={{ top: 10, right: 20, bottom: 10, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" dataKey="volume" name="Applicable Rules" tick={{ fontSize: 10 }} />
+                  <YAxis type="number" dataKey="readiness" name="Readiness %" domain={[0, 100]} tick={{ fontSize: 10 }} />
+                  <ZAxis type="number" dataKey="backlog" range={[80, 420]} name="Open Backlog" />
+                  <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={TOOLTIP_STYLE} />
+                  <Scatter name="Functions" data={efficiencyScatter} fill="#2457D6" />
+                </ScatterChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs flex flex-col justify-between space-y-4">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A]">Completion % Quartile Dispersion</h3>
+              <p className="text-[11px] text-slate-500">Min / Q1 / Median / Q3 / Max spread across active functions</p>
+            </div>
+            <div className="space-y-4 my-auto">
+              <div className="relative h-12 bg-[#EAF1FF]/70 rounded-xl border border-blue-200/80 flex items-center px-2">
+                <div
+                  className="absolute h-1 bg-[#102D78]"
+                  style={{ left: `${quartileSpread.min}%`, width: `${Math.max(2, quartileSpread.max - quartileSpread.min)}%` }}
+                />
+                <div
+                  className="absolute h-7 bg-[#2457D6]/25 border-2 border-[#102D78] rounded-md"
+                  style={{ left: `${quartileSpread.q1}%`, width: `${Math.max(4, quartileSpread.q3 - quartileSpread.q1)}%` }}
+                />
+                <div
+                  className="absolute h-8 w-1.5 bg-[#0C1B3A] rounded-full"
+                  style={{ left: `${quartileSpread.median}%` }}
+                />
+              </div>
+              <div className="grid grid-cols-5 text-center text-[10px] font-bold gap-1.5 tabular-nums">
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100"><div className="text-slate-400 text-[8px]">MIN</div>{quartileSpread.min}%</div>
+                <div className="p-2 rounded-lg bg-blue-50/70 border border-blue-100"><div className="text-slate-500 text-[8px]">Q1</div>{quartileSpread.q1}%</div>
+                <div className="p-2 rounded-lg bg-[#102D78] text-white"><div className="text-blue-200 text-[8px]">MEDIAN</div>{quartileSpread.median}%</div>
+                <div className="p-2 rounded-lg bg-blue-50/70 border border-blue-100"><div className="text-slate-500 text-[8px]">Q3</div>{quartileSpread.q3}%</div>
+                <div className="p-2 rounded-lg bg-slate-50 border border-slate-100"><div className="text-slate-400 text-[8px]">MAX</div>{quartileSpread.max}%</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -1747,6 +2122,45 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                 ))}
               </div>
             )}
+          </div>
+        </div>
+
+        {/* Distinct Regulatory Analytics Row: Quarterly Filing Load Forecast + Evidence Readiness */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Quarterly Statutory Filing Forecast (FY)</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Projected recurring filings and licence renewals across Q1–Q4</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={quarterlyForecast}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="quarter" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="filings" fill="#2457D6" radius={[6, 6, 0, 0]} name="Statutory Filings" />
+                  <Line type="monotone" dataKey="renewals" stroke="#0C1B3A" strokeWidth={2.5} dot={{ r: 4 }} name="Renewals" />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Evidence &amp; Documentation Readiness</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Submitted/verified evidence vs pending documentation across functions</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={evidenceByFunction} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <YAxis dataKey="name" type="category" width={100} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="submitted" stackId="ev" fill="#102D78" name="Evidence Verified" />
+                  <Bar dataKey="pending" stackId="ev" fill="#93C5FD" radius={[0, 6, 6, 0]} name="Pending Evidence" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
       </section>
@@ -1890,6 +2304,46 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   ))}
               </div>
             )}
+          </div>
+        </div>
+
+        {/* Distinct Governance Analytics Row: RACI Role Distribution + Approval Throughput */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">RACI Governance Load by Role Tier</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Accountable vs Reviewer oversight obligations per governance role</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={raciByRole}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="role" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="accountable" fill="#0C1B3A" radius={[6, 6, 0, 0]} name="Accountable (A)" />
+                  <Bar dataKey="reviewer" fill="#3B82F6" radius={[6, 6, 0, 0]} name="Reviewer (C/I)" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs hover:shadow-md transition-shadow">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A]">Approval Throughput by Accountable Officer</h3>
+            <p className="text-[11px] text-slate-500 mb-2">Approved vs In-Review vs Pending sign-offs per accountable lead</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={approvalByAccountable}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis dataKey="officer" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={TOOLTIP_STYLE} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="approved" stackId="ap" fill="#102D78" name="Approved" />
+                  <Bar dataKey="inReview" stackId="ap" fill="#2457D6" name="In Review" />
+                  <Bar dataKey="pending" stackId="ap" fill="#93C5FD" radius={[6, 6, 0, 0]} name="Pending" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
         </div>
       </section>
