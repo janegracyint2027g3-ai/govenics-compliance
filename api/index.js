@@ -30,6 +30,7 @@ import compliancePeriodicity from './_handlers/compliance/periodicity.js';
 import complianceJiraAutomation from './_handlers/compliance/jira-automation.js';
 import complianceFunctionWorklist from './_handlers/compliance/function-worklist.js';
 import complianceHealthcareImpl from './_handlers/compliance/healthcare-implementation.js';
+import complianceWorkflowEngine from './_handlers/compliance/workflow-engine.js';
 
 import knowledgeOrchestrate from './_handlers/knowledge/orchestrate.js';
 import knowledgeDocuments from './_handlers/knowledge/documents.js';
@@ -128,6 +129,7 @@ const exactRoutes = {
   '/api/compliance/jira-automation': complianceJiraAutomation,
   '/api/compliance/function-worklist': complianceFunctionWorklist,
   '/api/compliance/healthcare-implementation': complianceHealthcareImpl,
+  '/api/compliance/workflow-engine': complianceWorkflowEngine,
 
   '/api/knowledge/orchestrate': knowledgeOrchestrate,
   '/api/knowledge/documents': knowledgeDocuments,
