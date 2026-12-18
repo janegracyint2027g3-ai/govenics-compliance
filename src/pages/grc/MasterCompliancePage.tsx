@@ -40,6 +40,7 @@ import {
   ShieldCheck,
   Users,
   Eye,
+  Award,
 } from "lucide-react";
 
 interface MasterComplianceRow {
@@ -68,6 +69,8 @@ interface MasterComplianceRow {
   informedRole?: string;
   riskClassification: "Critical" | "High" | "Medium" | "Low";
   priorityTier: string;
+  isoStandard: string;
+  isoClause: string;
   penaltyForDelay: string;
   evidenceRequirement: string;
   applicabilitySummary: string;
@@ -88,6 +91,47 @@ const RISK_BADGE: Record<string, string> = {
   Low: "bg-slate-100 text-slate-700 border-slate-200",
 };
 
+function resolveIsoMapping(
+  functionKey: string,
+  complianceName: string,
+  actAndRule: string,
+  facilityKey?: HealthcareFacilityKey
+): { isoStandard: string; isoClause: string } {
+  const text = `${functionKey} ${complianceName} ${actAndRule}`.toLowerCase();
+
+  if (facilityKey === "diagnostic-labs" || /nabl|pathology|laboratory|diagnostic|iqc|eqc|sample|biosafety/.test(text)) {
+    return { isoStandard: "ISO 15189:2022", isoClause: "Clause 6.4 / 7.3 · Lab Quality" };
+  }
+  if (/cyber|dpdp|data privacy|information security|cert-in|medical record|ehr|abdm|telemedicine|it act/.test(text)) {
+    return { isoStandard: "ISO/IEC 27001:2022", isoClause: "Annex A.5 / A.8 · InfoSec & Privacy" };
+  }
+  if (/biomedical waste|bmw|environment|pollution|emission|effluent|stp|etp|hazardous waste|e-waste|plastic|esg|carbon/.test(text)) {
+    return { isoStandard: "ISO 14001:2015", isoClause: "Clause 6.1.3 / 8.1 · Env. Compliance" };
+  }
+  if (/fire|electrical|safety|boiler|factory|occupational|osha|lift|oxygen|manifold|needle|immunization|radiation|aerb|ehs|ppe/.test(text)) {
+    return { isoStandard: "ISO 45001:2018", isoClause: "Clause 6.1.3 / 8.1 · OH&S Controls" };
+  }
+  if (/medical equipment|medical device|calibration|biomedical eng|blood bank|pharmacy|drug|ndps|pvpi|cold-chain/.test(text)) {
+    return { isoStandard: "ISO 13485:2016", isoClause: "Clause 7.5 / 7.6 · Medical QA" };
+  }
+  if (/disaster|emergency|code blue|code red|continuity|bcp/.test(text)) {
+    return { isoStandard: "ISO 22301:2019", isoClause: "Clause 8.4 · Business Continuity" };
+  }
+  if (/quality|nabh|accreditation|infection|hai|clinical|patient|ot |icu |steril|hygiene|audit|capa/.test(text)) {
+    return { isoStandard: "ISO 9001:2015", isoClause: "Clause 8.5 / 9.1 · Quality Mgmt" };
+  }
+  if (/supply chain|procurement|vendor|customs|export|import|logistics/.test(text)) {
+    return { isoStandard: "ISO 28000:2022", isoClause: "Clause 8.1 · Supply Chain Security" };
+  }
+  if (/labour|hr|epf|esic|wage|bonus|gratuity|posh|contract labour|maternity|shops/.test(text)) {
+    return { isoStandard: "ISO 45001:2018", isoClause: "Clause 5.4 / 7.2 · Workforce & Safety" };
+  }
+  if (/risk|enterprise risk|insurance/.test(text)) {
+    return { isoStandard: "ISO 31000:2018", isoClause: "Clause 6.4 · Risk Treatment" };
+  }
+  return { isoStandard: "ISO 37301:2021", isoClause: "Clause 4.5 / 8.1 · Compliance Mgmt" };
+}
+
 export default function MasterCompliancePage() {
   const { company, user } = useAuth();
   const industryMode = detectIndustryMode(company, user);
@@ -99,6 +143,7 @@ export default function MasterCompliancePage() {
   const [functionFilter, setFunctionFilter] = useState<string>("all");
   const [riskFilter, setRiskFilter] = useState<string>("all");
   const [periodicityFilter, setPeriodicityFilter] = useState<string>("all");
+  const [isoFilter, setIsoFilter] = useState<string>("all");
   const [applicabilityFilter, setApplicabilityFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(1);
@@ -126,6 +171,7 @@ export default function MasterCompliancePage() {
 
       const rows: MasterComplianceRow[] = scopedItems.map((it) => {
         const fnMeta = fnMetaMap.get(it.functionKey);
+        const iso = resolveIsoMapping(it.functionKey, it.complianceName, it.actAndRule, it.facilityKey);
         return {
           id: it.templateId,
           complianceName: it.complianceName,
@@ -152,6 +198,8 @@ export default function MasterCompliancePage() {
           informedRole: it.raciAssignment?.informed,
           riskClassification: it.riskClassification,
           priorityTier: it.priorityTier,
+          isoStandard: iso.isoStandard,
+          isoClause: iso.isoClause,
           penaltyForDelay: it.penaltyNote || it.penaltyForDelay,
           evidenceRequirement: it.evidenceRequirement,
           applicabilitySummary: it.applicabilityRules || "Applicable to registered healthcare facilities",
@@ -182,6 +230,7 @@ export default function MasterCompliancePage() {
     const rows: MasterComplianceRow[] = FUNCTION_COMPLIANCE_CATALOGUE.map((tpl) => {
       const cat = catMap.get(tpl.functionKey);
       const ev = evaluateTemplateApplicability(tpl, company, []);
+      const iso = resolveIsoMapping(tpl.functionKey, tpl.complianceName, tpl.actAndRule);
       return {
         id: tpl.templateId,
         complianceName: tpl.complianceName,
@@ -204,6 +253,8 @@ export default function MasterCompliancePage() {
         reviewerRole: tpl.reviewerRole,
         riskClassification: tpl.riskClassification,
         priorityTier: tpl.priorityTier,
+        isoStandard: iso.isoStandard,
+        isoClause: iso.isoClause,
         penaltyForDelay: tpl.penaltyForDelay,
         evidenceRequirement: tpl.evidenceRequirement,
         applicabilitySummary: ev.applicabilityReason,
@@ -237,21 +288,27 @@ export default function MasterCompliancePage() {
     return Array.from(set).sort();
   }, [masterRows]);
 
+  const isoOptions = useMemo(() => {
+    const set = new Set(masterRows.map((r) => r.isoStandard).filter(Boolean));
+    return Array.from(set).sort();
+  }, [masterRows]);
+
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return masterRows.filter((r) => {
       if (functionFilter !== "all" && r.functionKey !== functionFilter) return false;
       if (riskFilter !== "all" && r.riskClassification !== riskFilter) return false;
       if (periodicityFilter !== "all" && r.periodicity !== periodicityFilter) return false;
+      if (isoFilter !== "all" && r.isoStandard !== isoFilter) return false;
       if (applicabilityFilter === "applicable" && !r.applicableToOrg) return false;
       if (applicabilityFilter === "conditional" && r.applicableToOrg) return false;
       if (q) {
-        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.formRef} ${r.functionName} ${r.department} ${r.description}`.toLowerCase();
+        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.formRef} ${r.functionName} ${r.department} ${r.isoStandard} ${r.isoClause} ${r.periodicity} ${r.riskClassification} ${r.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [masterRows, functionFilter, riskFilter, periodicityFilter, applicabilityFilter, searchQuery]);
+  }, [masterRows, functionFilter, riskFilter, periodicityFilter, isoFilter, applicabilityFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -273,6 +330,7 @@ export default function MasterCompliancePage() {
     functionFilter !== "all" ||
     riskFilter !== "all" ||
     periodicityFilter !== "all" ||
+    isoFilter !== "all" ||
     applicabilityFilter !== "all" ||
     searchQuery.trim() !== "";
 
@@ -280,6 +338,7 @@ export default function MasterCompliancePage() {
     setFunctionFilter("all");
     setRiskFilter("all");
     setPeriodicityFilter("all");
+    setIsoFilter("all");
     setApplicabilityFilter("all");
     setSearchQuery("");
     setPage(1);
@@ -294,9 +353,11 @@ export default function MasterCompliancePage() {
       "Act & Rule",
       "Section / Clause",
       "Authority",
-      "Periodicity",
+      "Frequency",
       "Due Date Rule",
-      "Risk Level",
+      "Criticality",
+      "ISO Standard",
+      "ISO Clause",
       "Responsible Role",
       "Accountable Role",
       "Evidence Requirement",
@@ -317,6 +378,8 @@ export default function MasterCompliancePage() {
           r.periodicity,
           r.dueRule,
           r.riskClassification,
+          r.isoStandard,
+          r.isoClause,
           r.responsibleRole,
           r.accountableRole,
           r.evidenceRequirement,
@@ -540,7 +603,7 @@ export default function MasterCompliancePage() {
           </div>
 
           {/* Compact Search & Filter Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100 text-xs">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -550,26 +613,10 @@ export default function MasterCompliancePage() {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder="Search compliance, Act, section, authority..."
+                placeholder="Search compliance, Act, ISO, authority..."
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#2457D6] text-slate-700"
               />
             </div>
-
-            <select
-              value={riskFilter}
-              onChange={(e) => {
-                setRiskFilter(e.target.value);
-                setPage(1);
-              }}
-              aria-label="Risk Classification"
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
-            >
-              <option value="all">Risk: All Severities</option>
-              <option value="Critical">Critical Risk</option>
-              <option value="High">High Risk</option>
-              <option value="Medium">Medium Risk</option>
-              <option value="Low">Low Risk</option>
-            </select>
 
             <select
               value={periodicityFilter}
@@ -577,13 +624,46 @@ export default function MasterCompliancePage() {
                 setPeriodicityFilter(e.target.value);
                 setPage(1);
               }}
-              aria-label="Periodicity Filter"
+              aria-label="Frequency Filter"
               className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
             >
-              <option value="all">Periodicity: All Cycles</option>
+              <option value="all">Frequency: All Cycles</option>
               {periodicityOptions.map((p) => (
                 <option key={p} value={p}>
                   {p}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={riskFilter}
+              onChange={(e) => {
+                setRiskFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Criticality Filter"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
+            >
+              <option value="all">Criticality: All Levels</option>
+              <option value="Critical">Critical</option>
+              <option value="High">High</option>
+              <option value="Medium">Medium</option>
+              <option value="Low">Low</option>
+            </select>
+
+            <select
+              value={isoFilter}
+              onChange={(e) => {
+                setIsoFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="ISO Standard Filter"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
+            >
+              <option value="all">ISO: All Standards</option>
+              {isoOptions.map((iso) => (
+                <option key={iso} value={iso}>
+                  {iso}
                 </option>
               ))}
             </select>
@@ -627,8 +707,9 @@ export default function MasterCompliancePage() {
                   <th className="py-3 px-4">ID &amp; Compliance Name</th>
                   <th className="py-3 px-3">Function / Dept</th>
                   <th className="py-3 px-3">Applicable Act &amp; Section</th>
-                  <th className="py-3 px-3">Periodicity &amp; Due Rule</th>
-                  <th className="py-3 px-3">Risk</th>
+                  <th className="py-3 px-3">Frequency</th>
+                  <th className="py-3 px-3">Criticality</th>
+                  <th className="py-3 px-3">ISO Standard</th>
                   <th className="py-3 px-3">Ownership</th>
                   <th className="py-3 px-4 text-right">Details</th>
                 </tr>
@@ -636,7 +717,7 @@ export default function MasterCompliancePage() {
               <tbody className="divide-y divide-slate-100">
                 {paginatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-500 font-semibold">
+                    <td colSpan={8} className="py-12 text-center text-slate-500 font-semibold">
                       No compliances match the current search or filter criteria.
                     </td>
                   </tr>
@@ -694,6 +775,17 @@ export default function MasterCompliancePage() {
                         >
                           {row.riskClassification}
                         </span>
+                        <div className="text-[10px] text-slate-400 font-semibold mt-1">{row.priorityTier}</div>
+                      </td>
+
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#EAF1FF] border border-blue-200 text-[#102D78] text-[10px] font-extrabold">
+                          <Award className="w-2.5 h-2.5 text-[#2457D6]" />
+                          {row.isoStandard}
+                        </span>
+                        <div className="text-[10px] text-slate-500 mt-1 line-clamp-1 max-w-[140px]">
+                          {row.isoClause}
+                        </div>
                       </td>
 
                       <td className="py-3 px-3 whitespace-nowrap">
@@ -773,7 +865,9 @@ export default function MasterCompliancePage() {
                   <div className="flex flex-wrap items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider">
                     <span className="px-2 py-0.5 rounded bg-white/20 font-mono">{selectedRow.id}</span>
                     <span className="px-2 py-0.5 rounded bg-white/15">{selectedRow.functionName}</span>
-                    <span className="px-2 py-0.5 rounded bg-white/15">{selectedRow.riskClassification} Risk</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">Criticality: {selectedRow.riskClassification}</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">{selectedRow.isoStandard}</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">{selectedRow.periodicity}</span>
                     {selectedRow.verifiedStatutoryRule && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-400/25 text-sky-100">
                         <ShieldCheck className="w-3 h-3" /> Statutory Verified
@@ -812,12 +906,30 @@ export default function MasterCompliancePage() {
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
                     <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
-                      <Clock className="w-3.5 h-3.5 text-[#2457D6]" /> Periodicity &amp; Due Rule
+                      <Clock className="w-3.5 h-3.5 text-[#2457D6]" /> Frequency &amp; Due Rule
                     </div>
                     <div className="font-extrabold text-[#0C1B3A]">{selectedRow.periodicity}</div>
                     <div className="text-[11px] text-slate-600">{selectedRow.dueRule}</div>
                   </div>
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+                      <Award className="w-3.5 h-3.5 text-[#2457D6]" /> ISO Standard &amp; Criticality
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-extrabold text-[#0C1B3A]">{selectedRow.isoStandard}</span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                          RISK_BADGE[selectedRow.riskClassification] || RISK_BADGE.Medium
+                        }`}
+                      >
+                        {selectedRow.riskClassification}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600">
+                      {selectedRow.isoClause} · {selectedRow.priorityTier}
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
                     <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
                       <Users className="w-3.5 h-3.5 text-[#2457D6]" /> Role Ownership &amp; Department
                     </div>
