@@ -25,7 +25,6 @@ import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { FunctionWorkspaceGrid } from "@/components/dashboard/FunctionWorkspaceGrid";
-import { STANDARD_COMPLIANCE_CYCLE } from "@/data/indiaGrcCalendarData";
 import {
   getWorkItemIndicators,
   type ComplianceWorkItem,
@@ -610,26 +609,6 @@ export default function ComplianceWorkflowsPage() {
                         {d.completed} done · {d.open} open{d.overdue > 0 ? ` · ${d.overdue} overdue` : ""}
                       </div>
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Standard GRC Execution Cycle (Preserved) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                  Standard GRC Execution Cycle
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                  {STANDARD_COMPLIANCE_CYCLE.map((c) => (
-                    <div key={c.step} className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-start gap-2">
-                      <span className="w-5 h-5 rounded-full bg-[#0C2D9C] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                        {c.step}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="text-[11px] font-bold text-[#0C1B3A] truncate">{c.label}</div>
-                        <div className="text-[9px] text-slate-500 line-clamp-1">{c.desc}</div>
-                      </div>
-                    </div>
                   ))}
                 </div>
               </div>
