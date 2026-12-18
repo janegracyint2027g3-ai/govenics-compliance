@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
-import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import { StatusBadge } from "@/components/grc/StatusBadge";
 import { getComplianceGovtCode } from "@/utils/complianceCodes";
 import {
@@ -89,6 +90,7 @@ interface CompliancePeriodicityPageProps {
 }
 
 export default function CompliancePeriodicityPage({ initialTab = "overview" }: CompliancePeriodicityPageProps) {
+  const { summary: interrelatedSummary, industryMode } = useInterrelatedCompliance();
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<PeriodicityTab>(initialTab);
   const [loading, setLoading] = useState(true);
@@ -507,7 +509,13 @@ export default function CompliancePeriodicityPage({ initialTab = "overview" }: C
   return (
     <Layout>
       <div className="space-y-6 text-left">
-        <OrganizationProfileBanner onProfileUpdated={loadData} />
+        <InterrelatedGrcHeader
+          group="monitoring"
+          title="Periodicity & Recurrence Engine"
+          subtitle="Manage Daily, Weekly, Monthly, Quarterly, Half-Yearly, Annual, and Event-Based statutory recurrence cycles synchronized with Compliance Calendar."
+          badgeText={industryMode === "healthcare" ? "Healthcare Periodicity" : "Enterprise Periodicity"}
+          summary={interrelatedSummary}
+        />
 
         {/* Hero Header */}
         <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#1D4ED8] text-white rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">

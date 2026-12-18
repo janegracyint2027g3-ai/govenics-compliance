@@ -2,6 +2,8 @@
 // Regulatory change monitoring and knowledge library — Module 10
 import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout/Layout";
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import { EmptyState } from "@/components/grc/EmptyState";
 import { StatusBadge } from "@/components/grc/StatusBadge";
 import { Book, RefreshCw, ExternalLink, AlertTriangle, Info } from "lucide-react";
@@ -20,6 +22,7 @@ interface RegulatorySource {
 }
 
 export default function RegulatoryMonitoringPage() {
+  const { summary: interrelatedSummary, industryMode } = useInterrelatedCompliance();
   const [sources, setSources] = useState<RegulatorySource[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterCategory, setFilterCategory] = useState("all");
@@ -105,7 +108,14 @@ export default function RegulatoryMonitoringPage() {
   return (
     <Layout>
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50/20 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto space-y-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <InterrelatedGrcHeader
+            group="intelligence"
+            title="Regulatory Intelligence & Horizon Scan"
+            subtitle="Live monitoring of statutory authorities, amendments, and official notifications mapped to your Compliance Calendar and Master Compliance register."
+            badgeText={industryMode === "healthcare" ? "Healthcare Regulatory Intelligence" : "Enterprise Regulatory Intelligence"}
+            summary={interrelatedSummary}
+          />
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Regulatory Monitoring</h1>

@@ -1,7 +1,10 @@
 // src/pages/grc/EvidenceRepositoryPage.tsx
 // Statutory Certifications & Evidence Repository — Module 2 & 12
 import React, { useState, useEffect, useMemo } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import { useAuth, getStoredToken } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/grc/StatusBadge";
 import { EmptyState } from "@/components/grc/EmptyState";
@@ -64,6 +67,9 @@ function authHeaders(json = true): Record<string, string> {
 }
 
 export default function EvidenceRepositoryPage() {
+  const [searchParams] = useSearchParams();
+  const focusObligationId = searchParams.get("obligation") || "";
+  const { obligations: interrelatedObligations, summary: interrelatedSummary, industryMode } = useInterrelatedCompliance();
   const { company } = useAuth();
   const [items, setItems] = useState<EvidenceItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -246,6 +252,59 @@ export default function EvidenceRepositoryPage() {
   return (
     <Layout>
       <div className="space-y-6 text-left">
+        <InterrelatedGrcHeader
+          group="risk-vault"
+          title="Certifications & Evidence Vault"
+          subtitle="Centralized statutory certificates, licenses, and audit proofs synchronized with Compliance Calendar, Gap Analysis, and Master Compliance."
+          badgeText={industryMode === "healthcare" ? "Healthcare Certifications Vault" : "Enterprise Certifications Vault"}
+          summary={interrelatedSummary}
+        />
+
+        {/* Interrelated Obligation Evidence Checklist */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#0C1B3A]">
+                Required Statutory Evidence Mandates ({interrelatedObligations.length})
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Directly mapped from your active Compliance Calendar &amp; Master Compliance requirements
+              </p>
+            </div>
+            <Link to="/grc/schedules" className="text-xs font-bold text-[#2457D6] hover:underline">
+              Open Compliance Calendar →
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {(focusObligationId
+              ? interrelatedObligations.filter((o) => o.id === focusObligationId)
+              : interrelatedObligations.slice(0, 6)
+            ).map((o) => (
+              <div
+                key={o.id}
+                className={`p-3 rounded-xl border text-xs space-y-1 ${
+                  focusObligationId === o.id ? "border-[#2457D6] bg-[#EAF1FF]/50" : "border-slate-200 bg-slate-50/60"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-extrabold text-[#2457D6]">{o.id}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-[#102D78]">
+                    {o.evidenceStatus}
+                  </span>
+                </div>
+                <div className="font-extrabold text-[#0C1B3A] line-clamp-1">{o.complianceName}</div>
+                <div className="text-[10px] text-slate-600 line-clamp-2">{o.evidenceRequirement}</div>
+                <div className="pt-1 flex items-center justify-between text-[10px] text-slate-500">
+                  <span>{o.isoStandard}</span>
+                  <Link to={`/grc/schedules?obligation=${o.id}`} className="font-bold text-[#2457D6] hover:underline">
+                    Due {o.dueDate} →
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* Header */}
         <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#1D4ED8] text-white rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>

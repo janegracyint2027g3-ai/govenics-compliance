@@ -1,7 +1,10 @@
 // src/pages/grc/ComplianceAssessmentsPage.tsx
 // Company-wise Compliance Assessment — Module 2
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import { useAuth } from "@/context/AuthContext";
 import { StatusBadge } from "@/components/grc/StatusBadge";
 import { EmptyState } from "@/components/grc/EmptyState";
@@ -57,6 +60,7 @@ const DEFAULT_REQUIREMENTS = [
 
 export default function ComplianceAssessmentsPage() {
   const { company, user } = useAuth();
+  const { obligations: interrelatedObligations, summary: interrelatedSummary, industryMode } = useInterrelatedCompliance();
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +149,40 @@ export default function ComplianceAssessmentsPage() {
   return (
     <Layout>
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50/20 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto space-y-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <InterrelatedGrcHeader
+            group="risk-vault"
+            title="Audit & Assurance Assessments"
+            subtitle="Statutory & ISO audit readiness assessments synchronized with Compliance Calendar, Gap Analysis, Risk Register, and Certifications Vault."
+            badgeText={industryMode === "healthcare" ? "Healthcare Audit & Assurance" : "Enterprise Audit & Assurance"}
+            summary={interrelatedSummary}
+          />
+
+          {/* Interrelated ISO Audit Scope Matrix */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs space-y-3 text-left">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-sm font-extrabold text-[#0C1B3A]">ISO &amp; Statutory Audit Scope ({interrelatedSummary.isoScores.length} Standards)</h2>
+                <p className="text-[11px] text-slate-500">Live audit readiness derived from your active compliance obligations</p>
+              </div>
+              <Link to="/grc/schedules" className="text-xs font-bold text-[#2457D6] hover:underline">
+                View Audit Calendar →
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {interrelatedSummary.isoScores.map((iso) => (
+                <div key={iso.standard} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                  <div className="text-[11px] font-extrabold text-[#102D78] truncate">{iso.standard}</div>
+                  <div className="text-lg font-black text-[#0C1B3A] tabular-nums">{iso.score}%</div>
+                  <div className="text-[10px] text-slate-500">{iso.completed}/{iso.total} verified · {iso.overdue} overdue</div>
+                </div>
+              ))}
+            </div>
+            <div className="text-[11px] text-slate-500 pt-1">
+              Active statutory obligations under audit scope: <strong className="text-[#0C1B3A]">{interrelatedObligations.length}</strong>
+            </div>
+          </div>
+
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>

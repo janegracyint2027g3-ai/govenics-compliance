@@ -2,6 +2,8 @@
 // Regulatory Version Intelligence Dashboard — Phase 7
 import { useState, useEffect, useMemo } from "react";
 import { Layout } from "@/components/layout/Layout";
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import { StatusBadge } from "@/components/grc/StatusBadge";
 import {
   GitCompare,
@@ -61,6 +63,7 @@ interface VersionedDocument {
 }
 
 export default function RegulatoryVersionIntelligencePage() {
+  const { summary: interrelatedSummary, industryMode } = useInterrelatedCompliance();
   const [documents, setDocuments] = useState<VersionedDocument[]>([]);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -211,6 +214,13 @@ export default function RegulatoryVersionIntelligencePage() {
     <Layout>
       <div className="min-h-screen bg-gradient-to-br from-slate-50 to-indigo-50/20 py-8 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto space-y-6">
+          <InterrelatedGrcHeader
+            group="intelligence"
+            title="Regulatory Version Intelligence"
+            subtitle="Track statutory rule revisions, amendment diffs, and impact assessments synchronized with your Master Compliance and Compliance Calendar."
+            badgeText={industryMode === "healthcare" ? "Healthcare Version Intelligence" : "Enterprise Version Intelligence"}
+            summary={interrelatedSummary}
+          />
           {/* Header */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>

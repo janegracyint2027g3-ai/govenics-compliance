@@ -1,231 +1,195 @@
 // src/pages/grc/GapAnalysisPage.tsx
-// Gap Analysis — Module 3
-import { useState, useEffect } from "react";
-import { Layout } from "@/components/layout/Layout";
-import { useAuth } from "@/context/AuthContext";
-import { StatusBadge } from "@/components/grc/StatusBadge";
-import { EmptyState } from "@/components/grc/EmptyState";
-import { AlertTriangle, RefreshCw, ChevronDown, ChevronUp, Zap, Filter } from "lucide-react";
+// Interrelated Compliance Gap Analysis — identifies overdue, pending & evidence-missing statutory gaps
+// with direct links to Compliance Calendar, Risk Register, CAPA & Certifications Vault.
 
-interface Gap {
-  gapId: string;
-  assessmentId: string;
-  gapType: string;
-  regulation: string;
-  department: string;
-  riskLevel: string;
-  status: string;
-  requirement: string;
-  ruleId: string;
-  correctiveActionRequired: boolean;
-  targetCompletionDate: string;
-  assessorNotes: string;
-  missingEvidence: boolean;
-  createdAt: string;
-  aiAnalysis?: any;
-  auditTrail: any[];
-}
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Layout } from "@/components/layout/Layout";
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
+import {
+  Clock,
+  ShieldAlert,
+  Wrench,
+  FolderLock,
+  Search,
+  Award,
+  CheckCircle2,
+} from "lucide-react";
 
 export default function GapAnalysisPage() {
-  const { company } = useAuth();
-  const [gaps, setGaps] = useState<Gap[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState("all");
-  const [filterRisk, setFilterRisk] = useState("all");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const focusObligationId = searchParams.get("obligation") || "";
+  const { obligations, summary, industryMode, updateObligationStatus } = useInterrelatedCompliance();
 
-  useEffect(() => { document.title = "Gap Analysis | GOVENICS GRC"; }, []);
+  const [gapFilter, setGapFilter] = useState<"all" | "overdue" | "evidence" | "closed">("all");
+  const [searchQuery, setSearchQuery] = useState(focusObligationId);
 
-  const fetchGaps = async () => {
-    setLoading(true); setError(null);
-    try {
-      const qs = new URLSearchParams();
-      if (filterStatus !== "all") qs.set("status", filterStatus);
-      if (filterRisk !== "all") qs.set("riskLevel", filterRisk);
-      const res = await fetch(`/api/grc/gaps?${qs}`, { credentials: "include" });
-      const json = await res.json();
-      if (json.success) setGaps(json.gaps || []);
-      else setError(json.error || "Failed to load");
-    } catch (e: any) { setError(e.message); }
-    finally { setLoading(false); }
-  };
+  useEffect(() => {
+    document.title = "Gap Analysis | GOVENICS GRC";
+  }, []);
 
-  useEffect(() => { fetchGaps(); }, [filterStatus, filterRisk]);
-
-  const handleUpdateStatus = async (gapId: string, status: string) => {
-    const res = await fetch(`/api/grc/gaps/${gapId}`, {
-      method: "PUT", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status })
-    });
-    const json = await res.json();
-    if (json.success) setGaps(prev => prev.map(g => g.gapId === gapId ? json.gap : g));
-  };
-
-  const handleAnalyze = async (gapId: string) => {
-    setAnalyzingId(gapId);
-    try {
-      const res = await fetch(`/api/grc/gaps/${gapId}/analyze`, { credentials: "include" });
-      const json = await res.json();
-      if (json.success) {
-        setGaps(prev => prev.map(g => g.gapId === gapId ? { ...g, aiAnalysis: json.analysis } : g));
-        setExpandedId(gapId);
-      }
-    } catch {}
-    finally { setAnalyzingId(null); }
-  };
-
-  const summary = {
-    total: gaps.length,
-    open: gaps.filter(g => g.status === "Open").length,
-    high: gaps.filter(g => g.riskLevel === "High").length,
-    inProgress: gaps.filter(g => g.status === "In Progress").length,
-  };
+  const gapRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return obligations
+      .filter((o) => {
+        if (gapFilter === "overdue" && !o.overdue) return false;
+        if (gapFilter === "evidence" && o.evidenceStatus === "Verified") return false;
+        if (gapFilter === "closed" && o.status !== "Completed") return false;
+        if (gapFilter === "all" && o.status === "Completed") return false;
+        if (q) {
+          const hay = `${o.id} ${o.complianceName} ${o.actAndRule} ${o.isoStandard} ${o.owner} ${o.department}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.riskScore - a.riskScore);
+  }, [obligations, gapFilter, searchQuery]);
 
   return (
     <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-orange-50/20 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto space-y-6">
-          {/* Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Gap Analysis</h1>
-              <p className="text-gray-500 text-sm mt-1">Identified compliance gaps for {company?.companyName}</p>
-            </div>
-            <button onClick={fetchGaps} className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 text-sm rounded-lg hover:bg-gray-50 shadow-sm">
-              <RefreshCw size={14} />Refresh
-            </button>
-          </div>
+      <div className="space-y-6 text-left">
+        <InterrelatedGrcHeader
+          group="risk-vault"
+          title="Statutory Compliance Gap Analysis"
+          subtitle="Pinpoints overdue filings, unverified evidence mandates, and control gaps — linked directly to Compliance Calendar, Risk Register, CAPA, and Certifications Vault."
+          badgeText={industryMode === "healthcare" ? "Healthcare Gap Analysis" : "Enterprise Gap Analysis"}
+          summary={summary}
+        />
 
-          {/* Summary row */}
-          <div className="grid grid-cols-4 gap-4">
+        {/* Filter Bar */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             {[
-              { label: "Total Gaps", value: summary.total, color: "bg-gray-100 text-gray-700" },
-              { label: "Open", value: summary.open, color: "bg-red-100 text-red-700" },
-              { label: "High Risk", value: summary.high, color: "bg-orange-100 text-orange-700" },
-              { label: "In Progress", value: summary.inProgress, color: "bg-blue-100 text-blue-700" },
-            ].map(s => (
-              <div key={s.label} className={`${s.color} rounded-xl px-5 py-4 font-semibold`}>
-                <div className="text-2xl">{s.value}</div>
-                <div className="text-xs mt-1 opacity-80">{s.label}</div>
-              </div>
+              { id: "all" as const, label: `Open Control Gaps (${obligations.filter((o) => o.status !== "Completed").length})` },
+              { id: "overdue" as const, label: `Overdue Breaches (${summary.overdue})` },
+              { id: "evidence" as const, label: `Missing Evidence (${obligations.filter((o) => o.evidenceStatus !== "Verified").length})` },
+              { id: "closed" as const, label: `Closed / Verified (${summary.completed})` },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setGapFilter(t.id)}
+                className={`px-3 py-1.5 rounded-xl font-bold border transition-all ${
+                  gapFilter === t.id
+                    ? "bg-[#102D78] text-white border-[#102D78]"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#2457D6]"
+                }`}
+              >
+                {t.label}
+              </button>
             ))}
           </div>
-
-          {/* Filters */}
-          <div className="flex gap-3 items-center flex-wrap">
-            <Filter size={15} className="text-gray-400" />
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)} className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-indigo-500">
-              <option value="all">All Statuses</option>
-              <option value="Open">Open</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Closed">Closed</option>
-            </select>
-            <select value={filterRisk} onChange={e => setFilterRisk(e.target.value)} className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-indigo-500">
-              <option value="all">All Risk Levels</option>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
-            </select>
+          <div className="relative w-full md:w-72">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search gap, Act, ISO standard..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs focus:outline-none focus:border-[#2457D6]"
+            />
           </div>
+        </div>
 
-          {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
-
-          {loading ? (
-            <div className="flex items-center justify-center py-20"><div className="animate-spin w-8 h-8 border-4 border-orange-200 border-t-orange-500 rounded-full" /></div>
-          ) : gaps.length === 0 ? (
-            <EmptyState icon={AlertTriangle} title="No Gaps Identified" description="Submit a compliance assessment to automatically generate gap records. Gaps are identified when requirements are Non-Compliant or Partially Compliant." />
-          ) : (
-            <div className="space-y-3">
-              {gaps.map(gap => (
-                <div key={gap.gapId} className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between px-5 py-4 gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <StatusBadge status={gap.riskLevel} />
-                        <StatusBadge status={gap.status} />
-                        <span className="text-sm font-medium text-gray-800 truncate max-w-sm">{gap.requirement || gap.gapType}</span>
-                      </div>
-                      <div className="text-xs text-gray-400 mt-1 flex gap-2">
-                        {gap.regulation && <span>📋 {gap.regulation}</span>}
-                        {gap.department && <span>🏢 {gap.department}</span>}
-                        {gap.missingEvidence && <span className="text-orange-500">⚠ Missing Evidence</span>}
-                        <span>{new Date(gap.createdAt).toLocaleDateString()}</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {gap.status === "Open" && (
-                        <button onClick={() => handleUpdateStatus(gap.gapId, "In Progress")} className="px-3 py-1.5 bg-blue-100 text-blue-700 text-xs font-medium rounded-lg hover:bg-blue-200">Start</button>
-                      )}
-                      {gap.status === "In Progress" && (
-                        <button onClick={() => handleUpdateStatus(gap.gapId, "Closed")} className="px-3 py-1.5 bg-emerald-100 text-emerald-700 text-xs font-medium rounded-lg hover:bg-emerald-200">Close</button>
-                      )}
-                      <button
-                        onClick={() => handleAnalyze(gap.gapId)}
-                        disabled={analyzingId === gap.gapId}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50"
-                      >
-                        <Zap size={12} />{analyzingId === gap.gapId ? "Analyzing…" : "AI Analyze"}
-                      </button>
-                      <button onClick={() => setExpandedId(expandedId === gap.gapId ? null : gap.gapId)} className="p-2 text-gray-400 hover:text-gray-600 border border-gray-100 rounded-lg">
-                        {expandedId === gap.gapId ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {expandedId === gap.gapId && (
-                    <div className="border-t border-gray-100 px-5 py-4 space-y-4">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                        <div><span className="text-gray-400 block">Gap Type</span><span className="font-medium text-gray-700">{gap.gapType || "—"}</span></div>
-                        <div><span className="text-gray-400 block">Rule ID</span><span className="font-medium text-gray-700 font-mono">{gap.ruleId?.slice(0, 8) || "—"}</span></div>
-                        <div><span className="text-gray-400 block">CAPA Required</span><span className="font-medium text-gray-700">{gap.correctiveActionRequired ? "Yes" : "No"}</span></div>
-                        <div><span className="text-gray-400 block">Target Date</span><span className="font-medium text-gray-700">{gap.targetCompletionDate ? new Date(gap.targetCompletionDate).toLocaleDateString() : "Not set"}</span></div>
-                      </div>
-                      {gap.assessorNotes && <p className="text-sm text-gray-600 bg-gray-50 rounded-lg px-3 py-2">{gap.assessorNotes}</p>}
-
-                      {gap.aiAnalysis && (
-                        <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-3">
-                          <div className="flex items-center gap-2">
-                            <Zap size={16} className="text-indigo-600" />
-                            <span className="text-sm font-semibold text-indigo-800">AI Gap Analysis</span>
-                            <StatusBadge status={gap.aiAnalysis.priorityClass || gap.riskLevel} />
-                          </div>
-                          <p className="text-sm text-indigo-700">{gap.aiAnalysis.regulatoryContext}</p>
-                          {gap.aiAnalysis.recommendedActions?.length > 0 && (
-                            <div>
-                              <p className="text-xs font-semibold text-indigo-600 mb-2">Recommended Actions:</p>
-                              <div className="space-y-1.5">
-                                {gap.aiAnalysis.recommendedActions.map((a: any, i: number) => (
-                                  <div key={i} className="flex items-start gap-2 text-xs text-indigo-700">
-                                    <span className={`w-2 h-2 rounded-full mt-1 flex-shrink-0 ${a.priority === "Immediate" ? "bg-red-500" : a.priority === "High" ? "bg-orange-500" : "bg-blue-500"}`} />
-                                    <span><strong>{a.priority}:</strong> {a.action}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                          {gap.aiAnalysis.missingEvidence?.length > 0 && (
-                            <div>
-                              <p className="text-xs font-semibold text-indigo-600 mb-1">Missing Evidence:</p>
-                              <ul className="text-xs text-indigo-700 space-y-0.5">
-                                {gap.aiAnalysis.missingEvidence.map((e: string, i: number) => <li key={i}>• {e}</li>)}
-                              </ul>
-                            </div>
-                          )}
-                          <div className="text-xs text-indigo-500">Financial Risk: {gap.aiAnalysis.financialRisk}</div>
+        {/* Gap Register Table */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase text-slate-500">
+                  <th className="py-3 px-4">Obligation &amp; Gap Type</th>
+                  <th className="py-3 px-3">ISO &amp; Criticality</th>
+                  <th className="py-3 px-3">Evidence Status</th>
+                  <th className="py-3 px-3">Target Due</th>
+                  <th className="py-3 px-4 text-right">Remediation &amp; Links</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {gapRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-500 font-semibold">
+                      No gaps found in this view.
+                    </td>
+                  </tr>
+                ) : (
+                  gapRows.map((o) => (
+                    <tr
+                      key={o.id}
+                      className={`hover:bg-blue-50/40 ${focusObligationId === o.id ? "bg-[#EAF1FF]/70" : ""}`}
+                    >
+                      <td className="py-3 px-4 max-w-[290px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
+                            {o.id}
+                          </span>
+                          <span className={`text-[10px] font-extrabold ${o.overdue ? "text-rose-600" : "text-slate-500"}`}>
+                            {o.overdue ? "Statutory Deadline Breach" : o.status === "Completed" ? "Closed" : "Pending Execution / Evidence"}
+                          </span>
                         </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+                        <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
+                        <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-full bg-[#0C1B3A] text-white text-[10px] font-extrabold mr-1">
+                          {o.criticality}
+                        </span>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
+                          <Award className="w-2.5 h-2.5" /> {o.isoStandard}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 max-w-[210px]">
+                        <div className="font-bold text-[#102D78]">{o.evidenceStatus}</div>
+                        <div className="text-[10px] text-slate-500 line-clamp-1">{o.evidenceRequirement}</div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap font-mono font-bold text-[#0C1B3A]">
+                        {o.dueDate}
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {o.status !== "Completed" && (
+                            <button
+                              type="button"
+                              onClick={() => updateObligationStatus(o.id, "Completed")}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#102D78] hover:bg-[#2457D6] text-white text-[10px] font-extrabold"
+                            >
+                              <CheckCircle2 className="w-3 h-3" /> Close Gap
+                            </button>
+                          )}
+                          <Link
+                            to={`/grc/schedules?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <Clock className="w-3 h-3" /> Calendar
+                          </Link>
+                          <Link
+                            to={`/grc/remediation?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <Wrench className="w-3 h-3" /> CAPA
+                          </Link>
+                          <Link
+                            to={`/grc/evidence?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <FolderLock className="w-3 h-3" /> Vault
+                          </Link>
+                          <Link
+                            to={`/grc/risk-register?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <ShieldAlert className="w-3 h-3" /> Risk
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </Layout>
   );
 }
-

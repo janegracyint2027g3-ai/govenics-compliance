@@ -1,254 +1,189 @@
 // src/pages/grc/RemediationCapaPage.tsx
-// CAPA / Remediation workflow management — Module 5
-import React, { useState, useEffect } from "react";
+// Interrelated Remediation & CAPA Tracker — directly linked to Compliance Calendar, Gap Analysis, Risk Register & Vault.
+
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
-import { useAuth } from "@/context/AuthContext";
-import { StatusBadge } from "@/components/grc/StatusBadge";
-import { EmptyState } from "@/components/grc/EmptyState";
-import { ClipboardCheck, Plus, RefreshCw, ChevronRight, AlertTriangle } from "lucide-react";
-
-interface Capa {
-  capaId: string;
-  title: string;
-  description: string;
-  gapId?: string;
-  regulation: string;
-  department: string;
-  stage: string;
-  priority: string;
-  owner: string;
-  targetCompletionDate: string;
-  actualCompletionDate?: string;
-  rootCause: string;
-  isOverdue?: boolean;
-  daysUntilDue?: number;
-  createdAt: string;
-  auditTrail: any[];
-}
-
-const STAGES = ["Gap Identified", "CAPA Initiated", "In Progress", "Under Review", "Verified", "Closed"];
-const PRIORITIES = ["Critical", "High", "Medium", "Low"];
-const DEPARTMENTS = ["Finance", "HR", "Operations", "IT", "Legal", "Compliance", "Manufacturing"];
+import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
+import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
+import {
+  Clock,
+  ShieldAlert,
+  FolderLock,
+  Search,
+  Award,
+  CheckCircle2,
+  GitCompare,
+} from "lucide-react";
 
 export default function RemediationCapaPage() {
-  const { company } = useAuth();
-  const [capas, setCapas] = useState<Capa[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({
-    title: "", description: "", regulation: "", department: "", priority: "High",
-    owner: "", targetCompletionDate: "", rootCause: ""
-  });
+  const [searchParams] = useSearchParams();
+  const focusObligationId = searchParams.get("obligation") || "";
+  const { obligations, summary, industryMode, updateObligationStatus } = useInterrelatedCompliance();
 
-  useEffect(() => { document.title = "CAPA & Remediation | GOVENICS GRC"; }, []);
+  const [capaFilter, setCapaFilter] = useState<"all" | "Open" | "In Progress" | "Closed">("all");
+  const [searchQuery, setSearchQuery] = useState(focusObligationId);
 
-  const fetchCapas = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/grc/remediation", { credentials: "include" });
-      const json = await res.json();
-      if (json.success) setCapas(json.capas || []);
-    } catch (e: any) { setError(e.message); }
-    finally { setLoading(false); }
-  };
+  useEffect(() => {
+    document.title = "Remediation & CAPA | GOVENICS GRC";
+  }, []);
 
-  useEffect(() => { fetchCapas(); }, []);
-
-  const handleCreate = async () => {
-    if (!form.title) { setError("Title required"); return; }
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/grc/remediation", {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form)
-      });
-      const json = await res.json();
-      if (json.success) {
-        setCapas(prev => [json.capa, ...prev]);
-        setShowForm(false);
-        setForm({ title: "", description: "", regulation: "", department: "", priority: "High", owner: "", targetCompletionDate: "", rootCause: "" });
-      } else setError(json.error || "Failed");
-    } catch (e: any) { setError(e.message); }
-    finally { setSubmitting(false); }
-  };
-
-  const handleAdvanceStage = async (capaId: string, currentStage: string) => {
-    const idx = STAGES.indexOf(currentStage);
-    if (idx >= STAGES.length - 1) return;
-    const nextStage = STAGES[idx + 1];
-    const res = await fetch(`/api/grc/remediation/${capaId}`, {
-      method: "PUT", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ stage: nextStage, skipVerification: nextStage === "Closed" && currentStage === "Verified" })
-    });
-    const json = await res.json();
-    if (json.success) setCapas(prev => prev.map(c => c.capaId === capaId ? json.capa : c));
-  };
-
-  const summary = {
-    total: capas.length,
-    open: capas.filter(c => !["Closed", "Verified"].includes(c.stage)).length,
-    overdue: capas.filter(c => c.isOverdue).length,
-    closed: capas.filter(c => c.stage === "Closed" || c.stage === "Verified").length,
-  };
+  const capaRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return obligations
+      .filter((o) => {
+        if (o.capaStatus === "Not Required" && focusObligationId !== o.id) return false;
+        if (capaFilter !== "all" && o.capaStatus !== capaFilter) return false;
+        if (q) {
+          const hay = `${o.id} ${o.complianceName} ${o.actAndRule} ${o.capaGuidance} ${o.isoStandard} ${o.owner}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => Number(b.overdue) - Number(a.overdue) || b.riskScore - a.riskScore);
+  }, [obligations, capaFilter, searchQuery, focusObligationId]);
 
   return (
     <Layout>
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 to-purple-50/20 py-8 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-6xl mx-auto space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">CAPA & Remediation</h1>
-              <p className="text-gray-500 text-sm mt-1">Corrective and Preventive Actions for {company?.companyName}</p>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={fetchCapas} className="p-2 border border-gray-200 rounded-lg hover:bg-gray-50 text-gray-600"><RefreshCw size={15} /></button>
-              <button onClick={() => setShowForm(true)} className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700">
-                <Plus size={15} />New CAPA
-              </button>
-            </div>
-          </div>
+      <div className="space-y-6 text-left">
+        <InterrelatedGrcHeader
+          group="risk-vault"
+          title="Remediation & CAPA Management"
+          subtitle="Corrective and Preventive Actions automatically linked to overdue statutory obligations, control gaps, risk register items, and Certifications Vault evidence."
+          badgeText={industryMode === "healthcare" ? "Healthcare CAPA Tracker" : "Enterprise CAPA Tracker"}
+          summary={summary}
+        />
 
-          {/* Summary */}
-          <div className="grid grid-cols-4 gap-4">
-            {[
-              { label: "Total", value: summary.total, cls: "bg-gray-100 text-gray-700" },
-              { label: "Open", value: summary.open, cls: "bg-orange-100 text-orange-700" },
-              { label: "Overdue", value: summary.overdue, cls: "bg-red-100 text-red-700" },
-              { label: "Closed", value: summary.closed, cls: "bg-emerald-100 text-emerald-700" },
-            ].map(s => (
-              <div key={s.label} className={`${s.cls} rounded-xl px-5 py-4`}>
-                <div className="text-2xl font-bold">{s.value}</div>
-                <div className="text-xs mt-1 opacity-80">{s.label}</div>
-              </div>
+        {/* Filter Bar */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {(["all", "Open", "In Progress", "Closed"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setCapaFilter(st)}
+                className={`px-3 py-1.5 rounded-xl font-bold border transition-all ${
+                  capaFilter === st
+                    ? "bg-[#102D78] text-white border-[#102D78]"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#2457D6]"
+                }`}
+              >
+                {st === "all" ? "All CAPAs" : st}
+              </button>
             ))}
           </div>
-
-          {/* Stage Pipeline Visualization */}
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-            <h3 className="text-sm font-semibold text-gray-700 mb-4">CAPA Workflow Stages</h3>
-            <div className="flex items-center gap-1 overflow-x-auto pb-2">
-              {STAGES.map((stage, i) => {
-                const count = capas.filter(c => c.stage === stage).length;
-                return (
-                  <React.Fragment key={stage}>
-                    <div className={`flex flex-col items-center px-4 py-2 rounded-lg min-w-fit ${count > 0 ? "bg-indigo-50 border border-indigo-200" : "bg-gray-50 border border-gray-100"}`}>
-                      <span className={`text-lg font-bold ${count > 0 ? "text-indigo-700" : "text-gray-400"}`}>{count}</span>
-                      <span className="text-xs text-gray-500 whitespace-nowrap mt-0.5">{stage}</span>
-                    </div>
-                    {i < STAGES.length - 1 && <ChevronRight size={16} className="text-gray-300 flex-shrink-0" />}
-                  </React.Fragment>
-                );
-              })}
-            </div>
+          <div className="relative w-full md:w-72">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search CAPA, obligation, Act, ISO..."
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-xs focus:outline-none focus:border-[#2457D6]"
+            />
           </div>
+        </div>
 
-          {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm flex justify-between"><span>{error}</span><button onClick={() => setError(null)}>✕</button></div>}
-
-          {/* Create Form */}
-          {showForm && (
-            <div className="bg-white rounded-xl border border-indigo-200 shadow-sm p-6">
-              <h2 className="text-base font-semibold text-gray-800 mb-5">New CAPA Record</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-gray-600 mb-1">CAPA Title *</label>
-                  <input value={form.title} onChange={e => setForm(p => ({ ...p, title: e.target.value }))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" placeholder="CAPA title…" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Priority</label>
-                  <select value={form.priority} onChange={e => setForm(p => ({ ...p, priority: e.target.value }))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-                    {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Department</label>
-                  <select value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500">
-                    <option value="">Select…</option>
-                    {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Owner</label>
-                  <input value={form.owner} onChange={e => setForm(p => ({ ...p, owner: e.target.value }))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" placeholder="Responsible person…" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Target Completion</label>
-                  <input type="date" value={form.targetCompletionDate} onChange={e => setForm(p => ({ ...p, targetCompletionDate: e.target.value }))} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500" />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Root Cause</label>
-                  <textarea value={form.rootCause} onChange={e => setForm(p => ({ ...p, rootCause: e.target.value }))} rows={2} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 resize-none" placeholder="Root cause analysis…" />
-                </div>
-              </div>
-              <div className="flex gap-3 justify-end">
-                <button onClick={() => setShowForm(false)} className="px-4 py-2 border border-gray-200 text-gray-600 text-sm rounded-lg hover:bg-gray-50">Cancel</button>
-                <button onClick={handleCreate} disabled={submitting} className="px-5 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 disabled:opacity-50">{submitting ? "Saving…" : "Create CAPA"}</button>
-              </div>
-            </div>
-          )}
-
-          {/* CAPA list */}
-          {loading ? (
-            <div className="flex items-center justify-center py-20"><div className="animate-spin w-8 h-8 border-4 border-purple-100 border-t-purple-500 rounded-full" /></div>
-          ) : capas.length === 0 ? (
-            <EmptyState icon={ClipboardCheck} title="No CAPA Records" description="Create CAPA records to track corrective and preventive actions. CAPAs are also auto-created from high-risk gaps." action={{ label: "Create CAPA", onClick: () => setShowForm(true) }} />
-          ) : (
-            <div className="space-y-3">
-              {capas.map(capa => (
-                <div key={capa.capaId} className={`bg-white rounded-xl border shadow-sm p-5 ${capa.isOverdue ? "border-red-300" : "border-gray-200"}`}>
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                        <StatusBadge status={capa.stage} />
-                        <StatusBadge status={capa.priority} />
-                        {capa.isOverdue && <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded-full border border-red-200"><AlertTriangle size={10} />Overdue</span>}
-                      </div>
-                      <h3 className="text-sm font-semibold text-gray-800">{capa.title}</h3>
-                      <div className="text-xs text-gray-400 mt-1 flex gap-3 flex-wrap">
-                        {capa.department && <span>🏢 {capa.department}</span>}
-                        {capa.owner && <span>👤 {capa.owner}</span>}
-                        {capa.targetCompletionDate && (
-                          <span className={capa.isOverdue ? "text-red-500 font-medium" : ""}>
-                            📅 {new Date(capa.targetCompletionDate).toLocaleDateString()}
-                            {capa.daysUntilDue !== undefined && !capa.isOverdue && capa.daysUntilDue <= 7 && ` (${capa.daysUntilDue}d left)`}
-                          </span>
-                        )}
-                      </div>
-                      {capa.rootCause && <p className="text-xs text-gray-500 mt-2 italic">Root cause: {capa.rootCause}</p>}
-                    </div>
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      {!["Closed"].includes(capa.stage) && (
-                        <button
-                          onClick={() => handleAdvanceStage(capa.capaId, capa.stage)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700"
+        {/* CAPA Table */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase text-slate-500">
+                  <th className="py-3 px-4">Obligation &amp; Root Cause</th>
+                  <th className="py-3 px-3">Corrective / Preventive Action</th>
+                  <th className="py-3 px-3">ISO &amp; Owner</th>
+                  <th className="py-3 px-3">CAPA Status</th>
+                  <th className="py-3 px-4 text-right">Actions &amp; Links</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {capaRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-500 font-semibold">
+                      No CAPA actions match the current filter.
+                    </td>
+                  </tr>
+                ) : (
+                  capaRows.map((o) => (
+                    <tr
+                      key={o.id}
+                      className={`hover:bg-blue-50/40 ${focusObligationId === o.id ? "bg-[#EAF1FF]/70" : ""}`}
+                    >
+                      <td className="py-3 px-4 max-w-[260px]">
+                        <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
+                          CAPA-{o.id}
+                        </span>
+                        <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
+                        <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>
+                      </td>
+                      <td className="py-3 px-3 max-w-[290px] text-slate-700 leading-relaxed">
+                        {o.capaGuidance}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
+                          <Award className="w-2.5 h-2.5" /> {o.isoStandard}
+                        </span>
+                        <div className="text-[10px] text-slate-500 mt-1">{o.owner} · Due {o.dueDate}</div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                            o.capaStatus === "Open"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : o.capaStatus === "In Progress"
+                                ? "bg-sky-50 text-sky-800 border-sky-200"
+                                : "bg-blue-50 text-[#102D78] border-blue-200"
+                          }`}
                         >
-                          Advance <ChevronRight size={12} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {/* Stage progress bar */}
-                  <div className="mt-3">
-                    <div className="flex gap-1">
-                      {STAGES.map((stage, i) => {
-                        const stageIdx = STAGES.indexOf(capa.stage);
-                        return (
-                          <div key={stage} className={`flex-1 h-1 rounded-full ${i <= stageIdx ? "bg-indigo-500" : "bg-gray-200"}`} />
-                        );
-                      })}
-                    </div>
-                    <div className="text-xs text-gray-400 mt-1 text-right">{STAGES.indexOf(capa.stage) + 1}/{STAGES.length} stages</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+                          {o.capaStatus}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {o.status !== "Completed" && (
+                            <button
+                              type="button"
+                              onClick={() => updateObligationStatus(o.id, "Completed")}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#102D78] hover:bg-[#2457D6] text-white text-[10px] font-extrabold"
+                            >
+                              <CheckCircle2 className="w-3 h-3" /> Verify &amp; Close
+                            </button>
+                          )}
+                          <Link
+                            to={`/grc/schedules?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <Clock className="w-3 h-3" /> Calendar
+                          </Link>
+                          <Link
+                            to={`/grc/gap-analysis?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <GitCompare className="w-3 h-3" /> Gap
+                          </Link>
+                          <Link
+                            to={`/grc/risk-register?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <ShieldAlert className="w-3 h-3" /> Risk
+                          </Link>
+                          <Link
+                            to={`/grc/evidence?obligation=${o.id}`}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                          >
+                            <FolderLock className="w-3 h-3" /> Vault
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </Layout>
   );
 }
-
