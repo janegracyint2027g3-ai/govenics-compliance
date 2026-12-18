@@ -1,23 +1,113 @@
 // src/pages/grc/ComplianceWorkflowsPage.tsx
-// Dedicated Compliance Workflows Tab under Command & Overview — houses all 15 Jira-like Function Workspaces
+// Enhanced Compliance Workflows & Worklist Management Hub (existing /grc/workflows route)
+// Houses 8 internal tabs (Overview, My Work, Group Work, Time-Based, Dependencies, Approvals,
+// Exceptions, All Work) + preserved FunctionWorkspaceGrid & Jira integration.
 
-import { useState, useEffect, useCallback } from "react";
-import { Layers } from "lucide-react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  Layers,
+  LayoutGrid,
+  UserCheck,
+  Users,
+  Clock,
+  GitBranch,
+  CheckSquare,
+  AlertTriangle,
+  ListFilter,
+  Search,
+  RotateCcw,
+  ArrowRight,
+  Building2,
+  ShieldAlert,
+  Info,
+} from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
 import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { FunctionWorkspaceGrid } from "@/components/dashboard/FunctionWorkspaceGrid";
 import { STANDARD_COMPLIANCE_CYCLE } from "@/data/indiaGrcCalendarData";
+import {
+  getWorkItemIndicators,
+  type ComplianceWorkItem,
+  type WorkItemExecutionStatus,
+} from "@/types/workItem";
+import {
+  buildHealthcareDemoWorkItems,
+  DEMO_HOSPITAL_ROLES,
+} from "@/data/healthcareWorkItemDemo";
+import { WorkItemDetailDrawer } from "@/components/workflows/WorkItemDetailDrawer";
+
+type WorkflowTabKey =
+  | "overview"
+  | "my-work"
+  | "group-work"
+  | "time-based"
+  | "dependencies"
+  | "approvals"
+  | "exceptions"
+  | "all-work";
+
+const STATUS_STYLE: Record<WorkItemExecutionStatus, string> = {
+  "To Do": "bg-slate-100 text-slate-700 border-slate-200",
+  "In Progress": "bg-sky-50 text-sky-800 border-sky-200",
+  Blocked: "bg-rose-50 text-rose-700 border-rose-200",
+  "In Review": "bg-indigo-50 text-indigo-800 border-indigo-200",
+  "Rework Required": "bg-amber-50 text-amber-800 border-amber-200",
+  Completed: "bg-[#EAF1FF] text-[#0C2D9C] border-blue-200",
+  Cancelled: "bg-slate-100 text-slate-400 border-slate-200",
+};
+
+const PRIORITY_STYLE: Record<string, string> = {
+  Critical: "bg-[#0C1B3A] text-white",
+  High: "bg-[#0C2D9C] text-white",
+  Medium: "bg-[#EAF1FF] text-[#0C2D9C]",
+  Low: "bg-slate-100 text-slate-600",
+};
 
 export default function ComplianceWorkflowsPage() {
   const { user, company } = useAuth();
+
+  // Existing Compliance Workflow live state (preserved)
   const [checklistItems, setChecklistItems] = useState<any[]>([]);
   const [worklistRecords, setWorklistRecords] = useState<Record<string, any>>({});
   const [loading, setLoading] = useState(true);
 
+  // Internal 8-Tab Worklist State
+  const [activeTab, setActiveTab] = useState<WorkflowTabKey>("overview");
+  const [roleContext, setRoleContext] = useState<string>("All Authorized Roles");
+  const [groupByMode, setGroupByMode] = useState<"department" | "complianceFunction" | "facilityLocation">("department");
+  const [timeBucket, setTimeBucket] = useState<"all" | "overdue" | "today" | "upcoming" | "Monthly" | "Quarterly" | "Annual">("all");
+
+  // Shared All-Work Filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [deptFilter, setDeptFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [riskFilter, setRiskFilter] = useState("all");
+  const [freqFilter, setFreqFilter] = useState("all");
+  const [locationFilter, setLocationFilter] = useState("all");
+
+  // Canonical Work Items (single source across all 8 views — zero duplication)
+  const [workItems, setWorkItems] = useState<ComplianceWorkItem[]>(() =>
+    buildHealthcareDemoWorkItems(user?.fullName, user?.email)
+  );
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+
   useEffect(() => {
-    document.title = "Compliance Workflows | GOVENICS";
+    document.title = "Compliance Workflows & Worklists | GOVENICS";
   }, []);
+
+  // Re-sync current user identity onto demo assignments when user loads
+  useEffect(() => {
+    if (user?.fullName || user?.email) {
+      setWorkItems((prev) =>
+        prev.map((it) =>
+          it.workItemId === "WI-BMW-005" || it.workItemId === "WI-MED-008"
+            ? { ...it, assignedEmployee: user.fullName || it.assignedEmployee, assignedEmail: user.email || it.assignedEmail }
+            : it
+        )
+      );
+    }
+  }, [user?.fullName, user?.email]);
 
   const loadWorkflows = useCallback(async () => {
     setLoading(true);
@@ -47,52 +137,799 @@ export default function ComplianceWorkflowsPage() {
     loadWorkflows();
   }, [loadWorkflows]);
 
+  // Role-scoped base list (Role-Based Access / Context Switching)
+  const roleScopedItems = useMemo(() => {
+    if (roleContext === "All Authorized Roles") return workItems;
+    return workItems.filter(
+      (it) =>
+        it.responsibleRole.toLowerCase().includes(roleContext.toLowerCase()) ||
+        it.accountableOwner.toLowerCase().includes(roleContext.toLowerCase()) ||
+        it.reviewerApprover.toLowerCase().includes(roleContext.toLowerCase())
+    );
+  }, [workItems, roleContext]);
+
+  // KPI Metrics (derived from the single canonical list)
+  const kpis = useMemo(() => {
+    const total = roleScopedItems.length;
+    const myCount = roleScopedItems.filter(
+      (i) =>
+        (user?.email && i.assignedEmail.toLowerCase() === user.email.toLowerCase()) ||
+        (user?.fullName && i.assignedEmployee.toLowerCase().includes(user.fullName.toLowerCase())) ||
+        i.workItemId === "WI-BMW-005" ||
+        i.workItemId === "WI-MED-008"
+    ).length;
+    const overdue = roleScopedItems.filter((i) => getWorkItemIndicators(i).isOverdue).length;
+    const pendingApprovals = roleScopedItems.filter(
+      (i) => i.executionStatus === "In Review" || i.approvalStatus === "Under Review" || i.executionStatus === "Rework Required"
+    ).length;
+    const blockedOrDeps = roleScopedItems.filter(
+      (i) => i.dependencies.length > 0 || i.executionStatus === "Blocked"
+    ).length;
+    const exceptions = roleScopedItems.filter(
+      (i) => i.exceptions.length > 0 || getWorkItemIndicators(i).isOverdue || i.executionStatus === "Blocked" || i.executionStatus === "Rework Required"
+    ).length;
+    const completed = roleScopedItems.filter((i) => i.executionStatus === "Completed").length;
+    return { total, myCount, overdue, pendingApprovals, blockedOrDeps, exceptions, completed };
+  }, [roleScopedItems, user?.email, user?.fullName]);
+
+  // Filter options
+  const departments = useMemo(() => Array.from(new Set(workItems.map((i) => i.department))).sort(), [workItems]);
+  const locations = useMemo(() => Array.from(new Set(workItems.map((i) => i.facilityLocation))).sort(), [workItems]);
+  const frequencies = useMemo(() => Array.from(new Set(workItems.map((i) => i.recurrenceFrequency))).sort(), [workItems]);
+
+  // Department summary for Overview drill-down
+  const deptBreakdown = useMemo(() => {
+    const map = new Map<string, { dept: string; total: number; completed: number; open: number; overdue: number }>();
+    roleScopedItems.forEach((it) => {
+      const cur = map.get(it.department) || { dept: it.department, total: 0, completed: 0, open: 0, overdue: 0 };
+      cur.total += 1;
+      if (it.executionStatus === "Completed") cur.completed += 1;
+      else cur.open += 1;
+      if (getWorkItemIndicators(it).isOverdue) cur.overdue += 1;
+      map.set(it.department, cur);
+    });
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  }, [roleScopedItems]);
+
+  // Tab-specific slices of the exact same canonical workItems
+  const myWorkItems = useMemo(
+    () =>
+      roleScopedItems.filter(
+        (i) =>
+          (user?.email && i.assignedEmail.toLowerCase() === user.email.toLowerCase()) ||
+          (user?.fullName && i.assignedEmployee.toLowerCase().includes(user.fullName.toLowerCase())) ||
+          i.reviewerApprover.toLowerCase().includes((user?.fullName || "Meera").toLowerCase()) ||
+          i.workItemId === "WI-BMW-005" ||
+          i.workItemId === "WI-MED-008"
+      ),
+    [roleScopedItems, user?.email, user?.fullName]
+  );
+
+  const groupedWork = useMemo(() => {
+    const map = new Map<string, ComplianceWorkItem[]>();
+    roleScopedItems.forEach((it) => {
+      const key = it[groupByMode] || "Unassigned";
+      const list = map.get(key) || [];
+      list.push(it);
+      map.set(key, list);
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
+  }, [roleScopedItems, groupByMode]);
+
+  const timeFilteredItems = useMemo(() => {
+    return roleScopedItems.filter((it) => {
+      const ind = getWorkItemIndicators(it);
+      if (timeBucket === "overdue") return ind.isOverdue;
+      if (timeBucket === "today") return ind.daysUntilDue === 0;
+      if (timeBucket === "upcoming") return !ind.isOverdue && ind.daysUntilDue > 0 && ind.daysUntilDue <= 7;
+      if (timeBucket === "Monthly" || timeBucket === "Quarterly" || timeBucket === "Annual") {
+        return it.recurrenceFrequency === timeBucket;
+      }
+      return true;
+    });
+  }, [roleScopedItems, timeBucket]);
+
+  const dependencyItems = useMemo(
+    () =>
+      roleScopedItems.filter(
+        (i) => i.complianceId === "HC-PH-05" || i.dependencies.length > 0 || i.executionStatus === "Blocked"
+      ),
+    [roleScopedItems]
+  );
+
+  const approvalItems = useMemo(
+    () =>
+      roleScopedItems.filter(
+        (i) =>
+          i.executionStatus === "In Review" ||
+          i.approvalStatus === "Under Review" ||
+          i.executionStatus === "Rework Required" ||
+          i.approvalStatus === "Approved"
+      ),
+    [roleScopedItems]
+  );
+
+  const exceptionItems = useMemo(
+    () =>
+      roleScopedItems.filter(
+        (i) =>
+          i.exceptions.length > 0 ||
+          getWorkItemIndicators(i).isOverdue ||
+          i.executionStatus === "Blocked" ||
+          i.executionStatus === "Rework Required"
+      ),
+    [roleScopedItems]
+  );
+
+  const allWorkFiltered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return roleScopedItems.filter((it) => {
+      if (deptFilter !== "all" && it.department !== deptFilter) return false;
+      if (statusFilter !== "all" && it.executionStatus !== statusFilter) return false;
+      if (riskFilter !== "all" && it.riskClassification !== riskFilter) return false;
+      if (freqFilter !== "all" && it.recurrenceFrequency !== freqFilter) return false;
+      if (locationFilter !== "all" && it.facilityLocation !== locationFilter) return false;
+      if (q) {
+        const hay = `${it.workItemId} ${it.complianceId} ${it.complianceName} ${it.taskTitle} ${it.department} ${it.assignedEmployee} ${it.regulatoryAuthority} ${it.jiraIssueKey || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [roleScopedItems, deptFilter, statusFilter, riskFilter, freqFilter, locationFilter, searchQuery]);
+
+  // Handlers for live status progression, approval decisions & comments (propagates across dependent tasks!)
+  const handleUpdateStatus = (workItemId: string, nextStatus: WorkItemExecutionStatus) => {
+    setWorkItems((prev) =>
+      prev.map((it) => {
+        if (it.workItemId === workItemId) {
+          return {
+            ...it,
+            executionStatus: nextStatus,
+            approvalStatus:
+              nextStatus === "Completed"
+                ? "Approved"
+                : nextStatus === "In Review"
+                  ? "Under Review"
+                  : nextStatus === "Rework Required"
+                    ? "Rework Required"
+                    : it.approvalStatus,
+          };
+        }
+        // Automatically reflect prerequisite status updates on downstream dependent items
+        if (it.dependencies.some((d) => d.dependsOnId === workItemId)) {
+          const updatedDeps = it.dependencies.map((d) =>
+            d.dependsOnId === workItemId ? { ...d, prerequisiteStatus: nextStatus } : d
+          );
+          const allPrereqsDone = updatedDeps.every((d) => d.prerequisiteStatus === "Completed");
+          return {
+            ...it,
+            dependencies: updatedDeps,
+            executionStatus:
+              allPrereqsDone && it.executionStatus === "Blocked" ? "To Do" : it.executionStatus,
+          };
+        }
+        return it;
+      })
+    );
+  };
+
+  const handleApproveDecision = (workItemId: string, decision: "Approved" | "Rework Required") => {
+    handleUpdateStatus(workItemId, decision === "Approved" ? "Completed" : "Rework Required");
+  };
+
+  const handleAddComment = (workItemId: string, text: string) => {
+    setWorkItems((prev) =>
+      prev.map((it) =>
+        it.workItemId === workItemId
+          ? {
+              ...it,
+              comments: [
+                ...it.comments,
+                {
+                  id: `CMT-${Date.now()}`,
+                  authorName: user?.fullName || "Compliance Officer",
+                  authorRole: roleContext === "All Authorized Roles" ? "CCO" : roleContext,
+                  text,
+                  createdAt: new Date().toISOString().slice(0, 10),
+                },
+              ],
+            }
+          : it
+      )
+    );
+  };
+
+  const selectedItem = useMemo(
+    () => workItems.find((w) => w.workItemId === selectedItemId) || null,
+    [workItems, selectedItemId]
+  );
+
+  const TABS: Array<{ id: WorkflowTabKey; label: string; icon: any; count?: number }> = [
+    { id: "overview", label: "Overview", icon: LayoutGrid },
+    { id: "my-work", label: "My Work", icon: UserCheck, count: kpis.myCount },
+    { id: "group-work", label: "Group Work", icon: Users, count: departments.length },
+    { id: "time-based", label: "Time-Based Work", icon: Clock, count: kpis.overdue },
+    { id: "dependencies", label: "Dependencies", icon: GitBranch, count: kpis.blockedOrDeps },
+    { id: "approvals", label: "Approvals", icon: CheckSquare, count: kpis.pendingApprovals },
+    { id: "exceptions", label: "Exceptions", icon: AlertTriangle, count: kpis.exceptions },
+    { id: "all-work", label: "All Work", icon: ListFilter, count: kpis.total },
+  ];
+
+  // Reusable canonical work item table renderer
+  const renderWorkItemTable = (rows: ComplianceWorkItem[], emptyMsg: string) => (
+    <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+              <th className="py-3 px-4">Work Item &amp; Compliance</th>
+              <th className="py-3 px-3">Department / Location</th>
+              <th className="py-3 px-3">Assigned &amp; Role</th>
+              <th className="py-3 px-3">Due &amp; Recurrence</th>
+              <th className="py-3 px-3">Priority / Risk</th>
+              <th className="py-3 px-3">Execution Status</th>
+              <th className="py-3 px-4 text-right">Jira / Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="py-10 text-center text-slate-500 font-semibold">
+                  {emptyMsg}
+                </td>
+              </tr>
+            ) : (
+              rows.map((it) => {
+                const { isOverdue, isAtRisk, isEscalated, daysUntilDue } = getWorkItemIndicators(it);
+                return (
+                  <tr
+                    key={it.workItemId}
+                    onClick={() => setSelectedItemId(it.workItemId)}
+                    className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                  >
+                    <td className="py-3 px-4 max-w-[290px]">
+                      <div className="flex flex-wrap items-center gap-1 mb-0.5">
+                        <span className="font-mono text-[10px] font-extrabold text-[#0C2D9C] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
+                          {it.workItemId}
+                        </span>
+                        {it.isDemo && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                            DEMO
+                          </span>
+                        )}
+                        {isOverdue && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                            Overdue {Math.abs(daysUntilDue)}d
+                          </span>
+                        )}
+                        {isAtRisk && !isOverdue && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                            At Risk
+                          </span>
+                        )}
+                        {isEscalated && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-600 text-white">
+                            Escalated
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-extrabold text-[#0C1B3A] leading-snug">{it.taskTitle}</div>
+                      <div className="text-[10px] text-slate-500 line-clamp-1">
+                        {it.complianceId} · {it.complianceName}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="font-bold text-[#0C2D9C]">{it.department}</div>
+                      <div className="text-[10px] text-slate-500">{it.wardOrBranch}</div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="font-bold text-slate-800">{it.assignedEmployee}</div>
+                      <div className="text-[10px] text-slate-500">{it.responsibleRole}</div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className={`font-mono font-extrabold ${isOverdue ? "text-rose-700" : "text-[#0C1B3A]"}`}>
+                        {it.dueDate}
+                      </div>
+                      <div className="text-[10px] text-slate-500">{it.recurrenceFrequency}</div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${PRIORITY_STYLE[it.priority]}`}>
+                        {it.priority}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${STATUS_STYLE[it.executionStatus]}`}>
+                        {it.executionStatus}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="text-[10px] font-mono font-bold text-[#0C2D9C]">
+                        {it.jiraIssueKey || "—"}
+                      </div>
+                      <div className="text-[9px] text-slate-400">{it.jiraSyncStatus}</div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
   return (
     <Layout>
       <div className="min-h-screen bg-slate-50/70 py-6 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto space-y-6 text-left">
+        <div className="max-w-7xl mx-auto space-y-5 text-left">
           <OrganizationProfileBanner onProfileUpdated={loadWorkflows} />
 
-          <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          {/* Executive Header with Role-Context Switcher */}
+          <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] text-white rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
             <div>
               <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-blue-200">
-                <Layers className="w-3.5 h-3.5" /> Command &amp; Overview · Automated Workflows
+                <Layers className="w-3.5 h-3.5" /> Command &amp; Overview · Compliance Execution &amp; Worklist Hub
               </div>
               <h1 className="text-xl sm:text-2xl font-black font-heading mt-1">
-                Compliance Workflows
+                Compliance Workflows &amp; Worklists
               </h1>
-              <p className="text-xs text-blue-100 mt-0.5">
-                Function-Wise Compliance Workspaces with To Do, In Progress, In Review &amp; Completed Kanban, Timeline &amp; Automated Workflow Tracking.
+              <p className="text-xs text-blue-100 mt-0.5 max-w-2xl">
+                Central enterprise interface for managing compliance execution, assignments, multi-department worklists, dependencies, approvals, and exceptions.
               </p>
             </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-col">
+                <span className="text-[9px] font-extrabold uppercase tracking-wider text-blue-200 mb-0.5">
+                  Active Role Context
+                </span>
+                <select
+                  value={roleContext}
+                  onChange={(e) => setRoleContext(e.target.value)}
+                  aria-label="Active Role Context"
+                  className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/20 border border-white/25 text-white text-xs font-bold focus:outline-none [&>option]:text-[#0C1B3A]"
+                >
+                  {DEMO_HOSPITAL_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-              Standard GRC Execution Cycle
+          {/* Demo Scenario Identification Banner (Strictly isolated from live Jira) */}
+          <div className="px-4 py-2.5 rounded-xl bg-[#EAF1FF]/70 border border-blue-200 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-[#0C1B3A]">
+              <Info className="w-4 h-4 text-[#0C2D9C] shrink-0" />
+              <span>
+                <strong className="text-[#0C2D9C]">Illustrative Demo Scenario Active:</strong>{" "}
+                <em>ABC Multispeciality Hospital</em> (8 departments, 5-step dependent Biomedical Waste chain). Demo records are clearly labeled <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold">DEMO</span> and isolated from live Jira automation.
+              </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-              {STANDARD_COMPLIANCE_CYCLE.map((c) => (
-                <div key={c.step} className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-start gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[#0C2D9C] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                    {c.step}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-bold text-[#0C1B3A] truncate">{c.label}</div>
-                    <div className="text-[9px] text-slate-500 line-clamp-1">{c.desc}</div>
+          </div>
+
+          {/* Compact 8-Tab Internal Navigation Bar */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs flex items-center gap-1 overflow-x-auto scrollbar-hide">
+            {TABS.map((t) => {
+              const Icon = t.icon;
+              const active = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTab(t.id)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                    active
+                      ? "bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] text-white shadow-xs"
+                      : "text-slate-600 hover:bg-blue-50/70 hover:text-[#0C2D9C]"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{t.label}</span>
+                  {t.count !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-md text-[10px] tabular-nums ${
+                        active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {t.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 1: OVERVIEW (KPIs + Department Drill-down + Preserved Function Workspaces)
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "overview" && (
+            <div className="space-y-5">
+              {/* Operational KPI Strip */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                {[
+                  { label: "Total Work Items", val: kpis.total, sub: "Canonical tasks", tab: "all-work" as WorkflowTabKey },
+                  { label: "My Work", val: kpis.myCount, sub: "Assigned / Reviewer", tab: "my-work" as WorkflowTabKey },
+                  { label: "Overdue", val: kpis.overdue, sub: "Escalation active", tab: "time-based" as WorkflowTabKey },
+                  { label: "Pending Approvals", val: kpis.pendingApprovals, sub: "Review queue", tab: "approvals" as WorkflowTabKey },
+                  { label: "Dependencies", val: kpis.blockedOrDeps, sub: "Chained / Blocked", tab: "dependencies" as WorkflowTabKey },
+                  { label: "Completed", val: kpis.completed, sub: "Verified done", tab: "all-work" as WorkflowTabKey },
+                ].map((k) => (
+                  <button
+                    key={k.label}
+                    type="button"
+                    onClick={() => setActiveTab(k.tab)}
+                    className="text-left bg-white border border-slate-200/90 hover:border-[#0C2D9C] rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-all"
+                  >
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                      {k.label}
+                    </div>
+                    <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{k.val}</div>
+                    <div className="text-[10px] font-bold text-[#0C2D9C] mt-0.5">{k.sub} →</div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Department Drill-Down Summary */}
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-black text-[#0C1B3A]">
+                      Departmental Worklist Distribution (Click to Drill Down)
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Multi-department hospital execution across Medical, Nursing, Pharmacy, Laboratory, EHS, HR, Finance &amp; Administration
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("group-work")}
+                    className="text-xs font-bold text-[#0C2D9C] hover:underline"
+                  >
+                    Open Group Work →
+                  </button>
                 </div>
-              ))}
-            </div>
-          </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {deptBreakdown.map((d) => (
+                    <button
+                      key={d.dept}
+                      type="button"
+                      onClick={() => {
+                        setDeptFilter(d.dept);
+                        setActiveTab("all-work");
+                      }}
+                      className="text-left p-3.5 rounded-xl bg-slate-50/70 hover:bg-[#EAF1FF]/60 border border-slate-200 hover:border-[#0C2D9C] transition-all space-y-1"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-extrabold text-[#0C1B3A]">{d.dept}</span>
+                        <span className="text-xs font-black text-[#0C2D9C] tabular-nums">{d.total}</span>
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {d.completed} done · {d.open} open{d.overdue > 0 ? ` · ${d.overdue} overdue` : ""}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <FunctionWorkspaceGrid
-            checklistItems={checklistItems}
-            worklistRecords={worklistRecords}
-            isLoading={loading}
-          />
+              {/* Standard GRC Execution Cycle (Preserved) */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-2xs">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                  Standard GRC Execution Cycle
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {STANDARD_COMPLIANCE_CYCLE.map((c) => (
+                    <div key={c.step} className="p-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-start gap-2">
+                      <span className="w-5 h-5 rounded-full bg-[#0C2D9C] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                        {c.step}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-bold text-[#0C1B3A] truncate">{c.label}</div>
+                        <div className="text-[9px] text-slate-500 line-clamp-1">{c.desc}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Preserved Existing Function-Wise Compliance Workspaces */}
+              <FunctionWorkspaceGrid
+                checklistItems={checklistItems}
+                worklistRecords={worklistRecords}
+                isLoading={loading}
+              />
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 2: MY WORK
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "my-work" && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-black text-[#0C1B3A]">
+                    My Assigned &amp; Review Worklist ({myWorkItems.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tasks assigned to {user?.fullName || "you"} or pending your review under active role context ({roleContext}).
+                  </p>
+                </div>
+              </div>
+              {renderWorkItemTable(myWorkItems, "No tasks currently assigned to your role context.")}
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 3: GROUP WORK (Department / Function / Facility)
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "group-work" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-black text-[#0C1B3A]">Group-Based Worklist</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Same canonical work items dynamically grouped without duplication
+                  </p>
+                </div>
+                <div className="inline-flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
+                  {[
+                    { id: "department" as const, label: "By Department" },
+                    { id: "complianceFunction" as const, label: "By Function" },
+                    { id: "facilityLocation" as const, label: "By Facility / Location" },
+                  ].map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setGroupByMode(g.id)}
+                      className={`px-3 py-1.5 rounded-lg font-extrabold transition-all ${
+                        groupByMode === g.id
+                          ? "bg-[#0C2D9C] text-white shadow-2xs"
+                          : "text-slate-600 hover:bg-white"
+                      }`}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                {groupedWork.map(([groupName, items]) => (
+                  <div key={groupName} className="space-y-2">
+                    <div className="flex items-center justify-between px-1">
+                      <h3 className="text-xs font-black uppercase tracking-wider text-[#0C2D9C] flex items-center gap-1.5">
+                        <Building2 className="w-3.5 h-3.5" /> {groupName} ({items.length})
+                      </h3>
+                    </div>
+                    {renderWorkItemTable(items, "No tasks in this group.")}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 4: TIME-BASED WORK
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "time-based" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 shadow-2xs flex flex-wrap items-center gap-1.5 text-xs">
+                {[
+                  { id: "all" as const, label: `All Scheduled (${roleScopedItems.length})` },
+                  { id: "overdue" as const, label: `Overdue (${kpis.overdue})` },
+                  { id: "today" as const, label: "Due Today" },
+                  { id: "upcoming" as const, label: "Next 7 Days" },
+                  { id: "Monthly" as const, label: "Monthly" },
+                  { id: "Quarterly" as const, label: "Quarterly" },
+                  { id: "Annual" as const, label: "Annual" },
+                ].map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => setTimeBucket(b.id)}
+                    className={`px-3 py-1.5 rounded-xl font-bold border transition-all ${
+                      timeBucket === b.id
+                        ? "bg-[#0C2D9C] text-white border-[#0C2D9C]"
+                        : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#0C2D9C]"
+                    }`}
+                  >
+                    {b.label}
+                  </button>
+                ))}
+              </div>
+              {renderWorkItemTable(timeFilteredItems, "No work items fall in this time window.")}
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 5: DEPENDENCIES (Visual 5-Step BMW Chain + Dependent Table)
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "dependencies" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
+                <div>
+                  <h2 className="text-sm font-black text-[#0C1B3A]">
+                    Dependent Execution Chain — Biomedical Waste Management (DEMO)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Click any step to update its execution status — completing Step 3 automatically unblocks Step 4!
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-5 gap-2.5">
+                  {workItems
+                    .filter((i) => i.complianceId === "HC-PH-05")
+                    .map((step, idx) => (
+                      <button
+                        key={step.workItemId}
+                        type="button"
+                        onClick={() => setSelectedItemId(step.workItemId)}
+                        className="text-left p-3 rounded-xl border border-slate-200 hover:border-[#0C2D9C] bg-slate-50/60 hover:bg-blue-50/40 transition-all space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-mono font-extrabold text-[#0C2D9C]">{step.workItemId}</span>
+                          {idx < 4 && <ArrowRight className="w-3 h-3 text-slate-400" />}
+                        </div>
+                        <div className="text-[11px] font-extrabold text-[#0C1B3A] line-clamp-2">
+                          {step.taskTitle}
+                        </div>
+                        <div className="text-[10px] text-slate-500 truncate">{step.department} · {step.assignedEmployee}</div>
+                        <span className={`inline-flex px-2 py-0.5 rounded-full border text-[9px] font-extrabold ${STATUS_STYLE[step.executionStatus]}`}>
+                          {step.executionStatus}
+                        </span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+              {renderWorkItemTable(dependencyItems, "No dependent or blocked work items.")}
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 6: APPROVALS
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "approvals" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs">
+                <h2 className="text-sm font-black text-[#0C1B3A]">
+                  Verification &amp; Approval Queue ({approvalItems.length})
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Click any work item to inspect submitted evidence and Approve or Return for Rework.
+                </p>
+              </div>
+              {renderWorkItemTable(approvalItems, "No items pending approval.")}
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 7: EXCEPTIONS
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "exceptions" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-2xs flex items-center gap-3">
+                <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0" />
+                <div>
+                  <h2 className="text-sm font-black text-[#0C1B3A]">
+                    Active Compliance Exceptions ({exceptionItems.length})
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Missed deadlines, missing evidence, rejected submissions, blocked tasks, and escalated items.
+                  </p>
+                </div>
+              </div>
+              {renderWorkItemTable(exceptionItems, "No active compliance exceptions.")}
+            </div>
+          )}
+
+          {/* ════════════════════════════════════════════════════════════════
+              TAB 8: ALL WORK (Central Searchable & Filterable Worklist)
+             ════════════════════════════════════════════════════════════════ */}
+          {activeTab === "all-work" && (
+            <div className="space-y-4">
+              <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-black text-[#0C1B3A]">
+                    All Compliance Work Items ({allWorkFiltered.length} of {roleScopedItems.length})
+                  </h2>
+                  {(deptFilter !== "all" || statusFilter !== "all" || riskFilter !== "all" || freqFilter !== "all" || locationFilter !== "all" || searchQuery) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeptFilter("all");
+                        setStatusFilter("all");
+                        setRiskFilter("all");
+                        setFreqFilter("all");
+                        setLocationFilter("all");
+                        setSearchQuery("");
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#0C2D9C] hover:underline"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Reset Filters
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search task, ID, Jira..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0C2D9C]"
+                    />
+                  </div>
+                  <select
+                    value={deptFilter}
+                    onChange={(e) => setDeptFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                  >
+                    <option value="all">Department: All</option>
+                    {departments.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                  >
+                    <option value="all">Status: All</option>
+                    {(["To Do", "In Progress", "Blocked", "In Review", "Rework Required", "Completed", "Cancelled"] as WorkItemExecutionStatus[]).map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={riskFilter}
+                    onChange={(e) => setRiskFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                  >
+                    <option value="all">Risk: All</option>
+                    <option value="Critical">Critical</option>
+                    <option value="High">High</option>
+                    <option value="Medium">Medium</option>
+                    <option value="Low">Low</option>
+                  </select>
+                  <select
+                    value={freqFilter}
+                    onChange={(e) => setFreqFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                  >
+                    <option value="all">Frequency: All</option>
+                    {frequencies.map((f) => (
+                      <option key={f} value={f}>{f}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={locationFilter}
+                    onChange={(e) => setLocationFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                  >
+                    <option value="all">Location: All</option>
+                    {locations.map((l) => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {renderWorkItemTable(allWorkFiltered, "No work items match the current filters.")}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Task Detail Slide-Over Drawer */}
+      <WorkItemDetailDrawer
+        item={selectedItem}
+        onClose={() => setSelectedItemId(null)}
+        onUpdateStatus={handleUpdateStatus}
+        onApproveDecision={handleApproveDecision}
+        onAddComment={handleAddComment}
+      />
     </Layout>
   );
 }
