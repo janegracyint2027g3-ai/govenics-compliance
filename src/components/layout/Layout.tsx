@@ -37,6 +37,7 @@ import {
   Sparkles,
   Layers,
   BookMarked,
+  Settings2,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -60,6 +61,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Command & Overview",
     items: [
       { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
+      { to: "/grc/setup", label: "Organization Setup Centre", icon: Settings2 },
       { to: "/grc/master-compliance", label: "Master Compliance", icon: BookMarked },
       { to: "/grc/workflows", label: "Compliance Workflows", icon: Layers },
       { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
@@ -154,6 +156,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
   const quickRef = useRef<HTMLDivElement>(null);
 
   const activeGroupId = useMemo(() => {
+    if (location.pathname.startsWith("/grc/setup")) return "command";
     if (location.pathname.startsWith("/grc/periodicity")) return "monitoring";
     if (location.pathname.startsWith("/grc/hsl-core")) return "hls";
     const found = NAV_GROUPS.find((g) => g.items.some((i) => i.to === location.pathname));

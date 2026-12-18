@@ -10,6 +10,7 @@ import authSessions from './_handlers/auth/sessions.js';
 import authVisitorSession from './_handlers/auth/visitor-session.js';
 import authExchangeCode from './_handlers/auth/exchange-code.js';
 import companyProfile from './_handlers/company/profile.js';
+import organizationSetup from './_handlers/setup/organization-setup.js';
 
 import complianceChecklist from './_handlers/compliance/checklist.js';
 import complianceGenerate from './_handlers/compliance/generate.js';
@@ -108,6 +109,8 @@ const exactRoutes = {
   '/api/auth/visitor-session': authVisitorSession,
   '/api/auth/exchange-code': authExchangeCode,
   '/api/company/profile': companyProfile,
+  '/api/setup/state': organizationSetup,
+  '/api/setup/activate-discovery': organizationSetup,
 
   '/api/compliance/checklist': complianceChecklist,
   '/api/compliance/generate': complianceGenerate,
