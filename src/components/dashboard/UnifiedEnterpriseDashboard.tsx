@@ -34,7 +34,6 @@ import {
   Legend,
 } from "recharts";
 import {
-  Filter,
   RotateCcw,
   X,
   CheckCircle2,
@@ -47,6 +46,10 @@ import {
   FileCheck2,
   Wrench,
   ArrowUpRight,
+  Target,
+  ShieldAlert,
+  AlertTriangle,
+  Clock,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -280,10 +283,10 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
     const seenIds = new Set<string>();
 
     const hasLiveWorklist = Object.values(worklistRecords || {}).some(
-      (r: any) => r?.status && r.status !== "To Do"
+      (r: any) => r?.status && toWorklistStatus(r.status) !== "To Do"
     );
     const hasLiveChecklist = (bundle.checklistItems || []).some(
-      (it: any) => it?.status && it.status !== "Not Started" && it.status !== "To Do"
+      (it: any) => it?.status && toWorklistStatus(it.status) !== "To Do"
     );
     const useSamplePreview = !hasLiveWorklist && !hasLiveChecklist;
 
@@ -953,39 +956,18 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span className="inline-flex items-center gap-1 font-bold text-slate-500 mr-0.5">
-              <Filter className="w-3.5 h-3.5 text-[#2457D6]" />
-              Scope:
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-[#EAF1FF] text-[#102D78] font-extrabold tabular-nums">
-              Readiness {metrics.completionPct}%
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold tabular-nums">
-              {metrics.total} Applicable
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[#102D78] font-bold tabular-nums">
-              {metrics.completed} Completed
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#2457D6] font-bold tabular-nums">
-              {metrics.open} Open
-            </span>
-            {metrics.overdue > 0 && (
-              <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold tabular-nums">
-                {metrics.overdue} Overdue
-              </span>
-            )}
-            {hasActiveFilters && (
+          {hasActiveFilters && (
+            <div className="flex items-center">
               <button
                 type="button"
                 onClick={resetAllFilters}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0C1B3A] text-white font-bold hover:bg-[#2457D6] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0C1B3A] text-white text-[11px] font-bold hover:bg-[#2457D6] transition-colors shadow-2xs"
               >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset</span>
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Filters</span>
               </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Row 2: Horizontal Function Tabs (No Dropdown) */}
@@ -1110,30 +1092,168 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
           badge={isLoading ? "Loading records..." : `${metrics.total} Applicable Obligations`}
         />
 
-        {/* KPI Cards Row (Click any card to cross-filter all 6 sections) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+        {/* Executive KPI Statcards Row (Interactive cross-filtering across all 4 sections) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3.5">
           {[
-            { label: "Completion %", val: `${metrics.completionPct}%`, sub: `${metrics.completed}/${metrics.total}`, onClick: () => resetAllFilters(), active: !hasActiveFilters },
-            { label: "Applicable", val: metrics.total, sub: "Active scope", onClick: () => setStatusFilter("all"), active: statusFilter === "all" && hasActiveFilters },
-            { label: "Completed", val: metrics.completed, sub: "Verified done", onClick: () => toggleFilter(statusFilter, "Completed", setStatusFilter), active: statusFilter === "Completed" },
-            { label: "Open", val: metrics.open, sub: "In execution", onClick: () => toggleFilter(statusFilter, "In Progress", setStatusFilter), active: statusFilter === "In Progress" },
-            { label: "Critical Risks", val: metrics.critical, sub: "Click to filter", onClick: () => toggleFilter(riskFilter, "Critical", setRiskFilter), active: riskFilter === "Critical" },
-            { label: "High Risks", val: metrics.high, sub: "Click to filter", onClick: () => toggleFilter(riskFilter, "High", setRiskFilter), active: riskFilter === "High" },
-            { label: "Overdue", val: metrics.overdue, sub: "Past due date", onClick: () => toggleFilter(statusFilter, "Overdue", setStatusFilter), active: statusFilter === "Overdue" },
-          ].map((k) => (
-            <button
-              key={k.label}
-              type="button"
-              onClick={k.onClick}
-              className={`text-left bg-white rounded-2xl border p-4 shadow-2xs transition-all hover:border-[#2457D6] ${
-                k.active ? "border-[#2457D6] ring-2 ring-[#2457D6]/15" : "border-slate-200/90"
-              }`}
-            >
-              <div className="text-[11px] font-bold text-slate-500">{k.label}</div>
-              <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{k.val}</div>
-              <div className="text-[10px] font-semibold text-[#2457D6] mt-0.5">{k.sub}</div>
-            </button>
-          ))}
+            {
+              label: "Completion",
+              val: `${metrics.completionPct}%`,
+              sub: `${metrics.completed} of ${metrics.total} done`,
+              pct: metrics.completionPct,
+              hero: true,
+              icon: Target,
+              topBar: "from-[#0C1B3A] to-[#2457D6]",
+              iconBg: "bg-white/15 text-white",
+              barColor: "bg-sky-300",
+              subColor: "text-blue-100",
+              onClick: () => resetAllFilters(),
+              active: !hasActiveFilters,
+            },
+            {
+              label: "Applicable",
+              val: metrics.total,
+              sub: `${activeCategories.length} functions`,
+              pct: 100,
+              hero: false,
+              icon: Layers,
+              topBar: "from-[#0C1B3A] to-[#1E3A8A]",
+              iconBg: "bg-[#EAF1FF] text-[#102D78]",
+              barColor: "bg-[#102D78]",
+              subColor: "text-[#102D78]",
+              onClick: () => setStatusFilter("all"),
+              active: statusFilter === "all" && hasActiveFilters,
+            },
+            {
+              label: "Completed",
+              val: metrics.completed,
+              sub: `${metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0}% verified`,
+              pct: metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0,
+              hero: false,
+              icon: CheckCircle2,
+              topBar: "from-[#1D4ED8] to-[#3B82F6]",
+              iconBg: "bg-blue-50 text-[#2457D6]",
+              barColor: "bg-[#2457D6]",
+              subColor: "text-[#2457D6]",
+              onClick: () => toggleFilter(statusFilter, "Completed", setStatusFilter),
+              active: statusFilter === "Completed",
+            },
+            {
+              label: "Open Active",
+              val: metrics.open,
+              sub: `${metrics.inProgress} in progress`,
+              pct: metrics.total > 0 ? Math.round((metrics.open / metrics.total) * 100) : 0,
+              hero: false,
+              icon: Activity,
+              topBar: "from-[#2563EB] to-[#60A5FA]",
+              iconBg: "bg-sky-50 text-sky-700",
+              barColor: "bg-[#3B82F6]",
+              subColor: "text-sky-700",
+              onClick: () => toggleFilter(statusFilter, "In Progress", setStatusFilter),
+              active: statusFilter === "In Progress",
+            },
+            {
+              label: "Critical Risks",
+              val: metrics.critical,
+              sub: `${metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0}% exposure`,
+              pct: metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0,
+              hero: false,
+              icon: ShieldAlert,
+              topBar: "from-[#0C1B3A] to-[#102D78]",
+              iconBg: "bg-[#0C1B3A]/10 text-[#0C1B3A]",
+              barColor: "bg-[#0C1B3A]",
+              subColor: "text-[#0C1B3A]",
+              onClick: () => toggleFilter(riskFilter, "Critical", setRiskFilter),
+              active: riskFilter === "Critical",
+            },
+            {
+              label: "High Risks",
+              val: metrics.high,
+              sub: `${metrics.total > 0 ? Math.round((metrics.high / metrics.total) * 100) : 0}% elevated`,
+              pct: metrics.total > 0 ? Math.round((metrics.high / metrics.total) * 100) : 0,
+              hero: false,
+              icon: AlertTriangle,
+              topBar: "from-[#1E40AF] to-[#3B82F6]",
+              iconBg: "bg-indigo-50 text-indigo-700",
+              barColor: "bg-indigo-600",
+              subColor: "text-indigo-700",
+              onClick: () => toggleFilter(riskFilter, "High", setRiskFilter),
+              active: riskFilter === "High",
+            },
+            {
+              label: "Overdue",
+              val: metrics.overdue,
+              sub: metrics.overdue > 0 ? "Action required" : "On schedule",
+              pct: metrics.total > 0 ? Math.round((metrics.overdue / metrics.total) * 100) : 0,
+              hero: false,
+              icon: Clock,
+              topBar: "from-rose-600 to-rose-400",
+              iconBg: "bg-rose-50 text-rose-700",
+              barColor: "bg-rose-500",
+              subColor: metrics.overdue > 0 ? "text-rose-600" : "text-slate-500",
+              onClick: () => toggleFilter(statusFilter, "Overdue", setStatusFilter),
+              active: statusFilter === "Overdue",
+            },
+          ].map((k) => {
+            const Icon = k.icon;
+            return (
+              <button
+                key={k.label}
+                type="button"
+                onClick={k.onClick}
+                className={`group relative overflow-hidden text-left rounded-2xl border p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-md ${
+                  k.hero
+                    ? "bg-gradient-to-br from-[#0C1B3A] via-[#102D78] to-[#2457D6] text-white border-[#102D78] shadow-sm"
+                    : k.active
+                      ? "bg-white border-[#2457D6] ring-2 ring-[#2457D6]/20 shadow-sm"
+                      : "bg-white border-slate-200/90 shadow-2xs hover:border-[#2457D6]"
+                }`}
+              >
+                {!k.hero && (
+                  <span
+                    className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${k.topBar}`}
+                  />
+                )}
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className={`text-[10px] font-extrabold uppercase tracking-wider ${
+                      k.hero ? "text-blue-200" : "text-slate-500"
+                    }`}
+                  >
+                    {k.label}
+                  </span>
+                  <span
+                    className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 ${k.iconBg}`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+
+                <div
+                  className={`text-2xl font-black mt-2 tabular-nums tracking-tight ${
+                    k.hero ? "text-white" : "text-[#0C1B3A]"
+                  }`}
+                >
+                  {k.val}
+                </div>
+
+                <div className="mt-2.5 space-y-1.5">
+                  <div
+                    className={`h-1.5 w-full rounded-full overflow-hidden ${
+                      k.hero ? "bg-white/20" : "bg-slate-100"
+                    }`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${k.barColor}`}
+                      style={{ width: `${Math.min(100, Math.max(k.pct > 0 ? 6 : 0, k.pct))}%` }}
+                    />
+                  </div>
+                  <div className={`text-[10px] font-bold truncate ${k.subColor}`}>
+                    {k.sub}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* 2-Column Analytical Row: Readiness Gauge + Monthly Compliance Trend */}
