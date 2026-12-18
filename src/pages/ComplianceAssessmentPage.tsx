@@ -1,3 +1,8 @@
+// src/pages/ComplianceAssessmentPage.tsx
+// Enterprise Statutory Compliance Assessment & Checklist — Profile Consistency Guard,
+// Clickable KPIs, Multi-View Organization, Structured Applicability Explanations,
+// 6-State Lifecycle & Seamless Connection to Compliance Workflows & Jira.
+
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
@@ -7,7 +12,6 @@ import { IcpChecklistGeneratorPanel } from "@/components/compliance/IcpChecklist
 import { ComplianceEnquirySection } from "@/components/compliance/ComplianceEnquirySection";
 import { getComplianceGovtCode } from "@/utils/complianceCodes";
 import {
-  Sparkles,
   Search,
   RefreshCw,
   CheckCircle2,
@@ -16,9 +20,25 @@ import {
   ChevronUp,
   Printer,
   ArrowLeft,
-  ShieldAlert,
   MessageSquarePlus,
+  AlertTriangle,
+  Layers,
+  Clock,
+  Scale,
+  Users,
+  FileText,
+  RotateCcw,
+  CheckSquare,
+  Building2,
 } from "lucide-react";
+
+type ExecutionLifecycleStatus =
+  | "Not Started"
+  | "In Progress"
+  | "In Review"
+  | "Completed"
+  | "Blocked"
+  | "Rework Required";
 
 interface ChecklistItem {
   ruleId: string;
@@ -38,53 +58,115 @@ interface ChecklistItem {
   regulatoryReference?: string;
   requirementType?: string;
   priority: "Critical" | "High" | "Medium" | "Low";
-  status: "Not Started" | "In Progress" | "Completed" | "Overdue" | "Not Applicable" | "Under Review";
+  status: string;
+  owner?: string;
+  reviewer?: string;
   notes?: string;
   internalDeadline?: string;
   jiraIssueKey?: string | null;
   updatedAt?: string;
 }
 
-interface ChecklistSummary {
-  totalItems: number;
-  completedItems: number;
-  inProgressItems: number;
-  overdueItems?: number;
-  underReviewItems?: number;
-  notStartedItems: number;
-  criticalPriorityTotal?: number;
-  highPriorityTotal: number;
-  highPriorityCompleted: number;
-  completionPercentage: number;
-  generatedAt: string;
+interface IcpProfileSnapshot {
+  icpLabel?: string;
+  companyName?: string;
+  industrySector?: string;
+  subIndustry?: string;
+  businessType?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  employeeCount?: number | null;
+  selectedCategories?: string[];
+  assessmentScope?: string;
+  generatedAt?: string;
 }
+
+type GroupViewMode =
+  | "all"
+  | "category"
+  | "authority"
+  | "jurisdiction"
+  | "priority"
+  | "status"
+  | "due";
+
+function normalizeLifecycleStatus(raw?: string): ExecutionLifecycleStatus {
+  const s = String(raw || "").toLowerCase().trim();
+  if (s === "completed" || s === "compliant" || s === "done") return "Completed";
+  if (s === "in review" || s === "under review" || s === "review") return "In Review";
+  if (s === "in progress" || s === "in_progress") return "In Progress";
+  if (s === "blocked") return "Blocked";
+  if (s === "rework required" || s === "rework") return "Rework Required";
+  return "Not Started";
+}
+
+function getDeadlineIndicators(item: ChecklistItem): { isOverdue: boolean; isDueSoon: boolean; daysLeft: number | null } {
+  const normStatus = normalizeLifecycleStatus(item.status);
+  if (normStatus === "Completed") return { isOverdue: false, isDueSoon: false, daysLeft: null };
+  if (String(item.status || "").toLowerCase() === "overdue") {
+    return { isOverdue: true, isDueSoon: false, daysLeft: -1 };
+  }
+  const dateStr = item.internalDeadline || (/^\d{4}-\d{2}-\d{2}/.test(item.deadline || "") ? item.deadline.slice(0, 10) : "");
+  if (!dateStr) return { isOverdue: false, isDueSoon: false, daysLeft: null };
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dt = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(dt.getTime())) return { isOverdue: false, isDueSoon: false, daysLeft: null };
+  const daysLeft = Math.round((dt.getTime() - today.getTime()) / 86400000);
+  return { isOverdue: daysLeft < 0, isDueSoon: daysLeft >= 0 && daysLeft <= 15, daysLeft };
+}
+
+function computeMaturityTier(completionPct: number): { label: string; basis: string } {
+  if (completionPct >= 90) return { label: "Optimized", basis: "≥90% completed" };
+  if (completionPct >= 75) return { label: "Managed", basis: "75–89% completed" };
+  if (completionPct >= 50) return { label: "Defined", basis: "50–74% completed" };
+  if (completionPct >= 25) return { label: "Developing", basis: "25–49% completed" };
+  return { label: "Foundational", basis: "<25% completed" };
+}
+
+const PRIORITY_STYLE: Record<string, string> = {
+  Critical: "bg-[#0C1B3A] text-white",
+  High: "bg-[#0C2D9C] text-white",
+  Medium: "bg-[#EAF1FF] text-[#0C2D9C]",
+  Low: "bg-slate-100 text-slate-600",
+};
+
+const LIFECYCLE_STYLE: Record<ExecutionLifecycleStatus, string> = {
+  "Not Started": "bg-slate-100 text-slate-700 border-slate-200",
+  "In Progress": "bg-sky-50 text-sky-800 border-sky-200",
+  "In Review": "bg-indigo-50 text-indigo-800 border-indigo-200",
+  Completed: "bg-[#EAF1FF] text-[#0C2D9C] border-blue-200",
+  Blocked: "bg-rose-50 text-rose-700 border-rose-200",
+  "Rework Required": "bg-amber-50 text-amber-800 border-amber-200",
+};
 
 export default function ComplianceAssessmentPage() {
   const { company } = useAuth();
 
   const [items, setItems] = useState<ChecklistItem[]>([]);
-  const [summary, setSummary] = useState<ChecklistSummary | null>(null);
-  const [icpLabel, setIcpLabel] = useState<string | null>(null);
+  const [icpProfile, setIcpProfile] = useState<IcpProfileSnapshot | null>(null);
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [showGeneratorPanel, setShowGeneratorPanel] = useState<boolean>(false);
   const [saveToast, setSaveToast] = useState<string | null>(null);
 
-  // Filters & Search
+  // Filters, Grouping & Search
+  const [viewMode, setViewMode] = useState<GroupViewMode>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("All");
   const [selectedPriority, setSelectedPriority] = useState<string>("All");
   const [selectedStatus, setSelectedStatus] = useState<string>("All");
+  const [indicatorFilter, setIndicatorFilter] = useState<"all" | "overdue" | "due-soon" | "critical-high">("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
 
-  // Expanded items state (for viewing notes, docs & "Why this applies")
+  // Expandable Details & Applicability Explanations
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [whyExpanded, setWhyExpanded] = useState<Record<string, boolean>>({});
-
-  // Track pending unsaved edits { ruleId: { notes, internalDeadline } }
   const [pendingEdits, setPendingEdits] = useState<Record<string, Partial<ChecklistItem>>>({});
 
   useEffect(() => {
-    document.title = "Intelligent Statutory Compliance Checklist | GOVENICS";
+    document.title = "Statutory Compliance Assessment & Checklist | GOVENICS";
   }, []);
 
   const fetchChecklist = useCallback(async (syncJira = true) => {
@@ -96,12 +178,12 @@ export default function ComplianceAssessmentPage() {
       const json = await res.json();
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
-        setSummary(json.checklist.summary || null);
-        setIcpLabel(json.checklist.icpProfile?.icpLabel || null);
+        setIcpProfile(json.checklist.icpProfile || null);
+        setGeneratedAt(json.checklist.summary?.generatedAt || json.checklist.icpProfile?.generatedAt || null);
       } else {
         setItems([]);
-        setSummary(null);
-        setIcpLabel(null);
+        setIcpProfile(null);
+        setGeneratedAt(null);
       }
     } catch (err) {
       console.error("Failed to load checklist", err);
@@ -116,13 +198,14 @@ export default function ComplianceAssessmentPage() {
 
   const handleGenerated = (checklist: any) => {
     setItems(checklist.items || []);
-    setSummary(checklist.summary || null);
-    setIcpLabel(checklist.icpProfile?.icpLabel || null);
+    setIcpProfile(checklist.icpProfile || null);
+    setGeneratedAt(checklist.summary?.generatedAt || checklist.icpProfile?.generatedAt || new Date().toISOString());
     setPendingEdits({});
     setShowGeneratorPanel(false);
-    setSaveToast("Personalized compliance checklist generated and updated across your workspace.");
+    setSaveToast("Personalized statutory compliance checklist generated for your verified organization profile.");
     setTimeout(() => setSaveToast(null), 4000);
-    // Automatically register applicable checklist obligations in the background
+
+    // Background synchronization preserving existing Jira references
     fetch("/api/compliance/checklist", {
       method: "PUT",
       credentials: "include",
@@ -133,35 +216,50 @@ export default function ComplianceAssessmentPage() {
       .then((j) => {
         if (j?.success && j.checklist) {
           setItems(j.checklist.items || []);
-          setSummary(j.checklist.summary || null);
         }
       })
       .catch(() => {});
   };
 
-  const toggleExpanded = (ruleId: string) => {
-    setExpandedItems((prev) => ({ ...prev, [ruleId]: !prev[ruleId] }));
-  };
+  // Detect Profile & Assessment Drift (Section 6)
+  const profileDriftReasons = useMemo(() => {
+    if (!icpProfile || items.length === 0) return [];
+    const reasons: string[] = [];
+    const savedOrg = (icpProfile.companyName || "").trim().toLowerCase();
+    const activeOrg = (company?.companyName || "").trim().toLowerCase();
+    if (savedOrg && activeOrg && savedOrg !== activeOrg) {
+      reasons.push(`Organization changed (${icpProfile.companyName} → ${company?.companyName})`);
+    }
+    const savedInd = (icpProfile.industrySector || "").trim().toLowerCase();
+    const activeInd = (company?.industrySector || "").trim().toLowerCase();
+    if (savedInd && activeInd && !activeInd.includes(savedInd.split(" ")[0]) && !savedInd.includes(activeInd.split(" ")[0])) {
+      reasons.push(`Industry changed (${icpProfile.industrySector} → ${company?.industrySector})`);
+    }
+    const savedState = (icpProfile.state || "").trim().toLowerCase();
+    const activeState = (company?.state || "").trim().toLowerCase();
+    if (savedState && activeState && savedState !== activeState) {
+      reasons.push(`Jurisdiction changed (${icpProfile.state} → ${company?.state})`);
+    }
+    return reasons;
+  }, [icpProfile, company, items.length]);
 
-  const toggleWhyExpanded = (ruleId: string) => {
-    setWhyExpanded((prev) => ({ ...prev, [ruleId]: !prev[ruleId] }));
-  };
+  // Real, transparent KPI calculations (Zero fabricated scores)
+  const metrics = useMemo(() => {
+    const total = items.length;
+    const completed = items.filter((i) => normalizeLifecycleStatus(i.status) === "Completed").length;
+    const inProgress = items.filter((i) => normalizeLifecycleStatus(i.status) === "In Progress").length;
+    const inReview = items.filter((i) => normalizeLifecycleStatus(i.status) === "In Review").length;
+    const notStarted = items.filter((i) => normalizeLifecycleStatus(i.status) === "Not Started").length;
+    const overdue = items.filter((i) => getDeadlineIndicators(i).isOverdue).length;
+    const dueSoon = items.filter((i) => getDeadlineIndicators(i).isDueSoon).length;
+    const criticalHigh = items.filter((i) => i.priority === "Critical" || i.priority === "High").length;
+    const completionPct = total > 0 ? Math.round((completed / total) * 100) : 0;
+    const maturity = computeMaturityTier(completionPct);
+    return { total, completed, inProgress, inReview, notStarted, overdue, dueSoon, criticalHigh, completionPct, maturity };
+  }, [items]);
 
-  // Handle status change (auto-saves immediately so dashboard & GRC pages stay in sync)
-  const handleStatusChange = async (ruleId: string, newStatus: ChecklistItem["status"]) => {
-    setItems((prev) =>
-      prev.map((it) => (it.ruleId === ruleId ? { ...it, status: newStatus } : it))
-    );
-    setPendingEdits((prev) => {
-      const next = { ...prev };
-      if (next[ruleId]) {
-        const { status: _removed, ...rest } = next[ruleId];
-        if (Object.keys(rest).length === 0) delete next[ruleId];
-        else next[ruleId] = rest;
-      }
-      return next;
-    });
-
+  const handleStatusChange = async (ruleId: string, newStatus: ExecutionLifecycleStatus) => {
+    setItems((prev) => prev.map((it) => (it.ruleId === ruleId ? { ...it, status: newStatus } : it)));
     try {
       const res = await fetch("/api/compliance/checklist", {
         method: "PUT",
@@ -172,42 +270,22 @@ export default function ComplianceAssessmentPage() {
       const json = await res.json();
       if (res.ok && json.success && json.checklist) {
         setItems(json.checklist.items || []);
-        setSummary(json.checklist.summary || null);
-        setSaveToast(`Status updated to "${newStatus}" and saved.`);
+        setSaveToast(`Obligation status updated to "${newStatus}" and saved.`);
         setTimeout(() => setSaveToast(null), 3000);
       }
     } catch (err) {
-      console.error("Failed to auto-save status change", err);
+      console.error("Failed to save status change", err);
     }
   };
 
-  const handleNotesChange = (ruleId: string, notes: string) => {
-    setItems((prev) =>
-      prev.map((it) => (it.ruleId === ruleId ? { ...it, notes } : it))
-    );
-    setPendingEdits((prev) => ({
-      ...prev,
-      [ruleId]: { ...prev[ruleId], notes },
-    }));
-  };
-
-  const handleDeadlineChange = (ruleId: string, internalDeadline: string) => {
-    setItems((prev) =>
-      prev.map((it) => (it.ruleId === ruleId ? { ...it, internalDeadline } : it))
-    );
-    setPendingEdits((prev) => ({
-      ...prev,
-      [ruleId]: { ...prev[ruleId], internalDeadline },
-    }));
+  const handleFieldEdit = (ruleId: string, patch: Partial<ChecklistItem>) => {
+    setItems((prev) => prev.map((it) => (it.ruleId === ruleId ? { ...it, ...patch } : it)));
+    setPendingEdits((prev) => ({ ...prev, [ruleId]: { ...prev[ruleId], ...patch } }));
   };
 
   const handleSaveChanges = async () => {
-    const updates = Object.entries(pendingEdits).map(([ruleId, edit]) => ({
-      ruleId,
-      ...edit,
-    }));
+    const updates = Object.entries(pendingEdits).map(([ruleId, edit]) => ({ ruleId, ...edit }));
     if (updates.length === 0) return;
-
     setIsSaving(true);
     try {
       const res = await fetch("/api/compliance/checklist", {
@@ -219,482 +297,636 @@ export default function ComplianceAssessmentPage() {
       const json = await res.json();
       if (json.success && json.checklist) {
         setItems(json.checklist.items || []);
-        setSummary(json.checklist.summary || null);
         setPendingEdits({});
-        setSaveToast("Notes & target deadlines saved.");
+        setSaveToast("Ownership, target deadlines, and compliance notes saved.");
         setTimeout(() => setSaveToast(null), 3000);
       }
-    } catch (err) {
-      console.error("Failed to save changes", err);
     } finally {
       setIsSaving(false);
     }
   };
 
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    items.forEach((it) => set.add(it.category));
-    return ["All", ...Array.from(set)];
-  }, [items]);
+  const categories = useMemo(
+    () => ["All", ...Array.from(new Set(items.map((it) => it.category).filter(Boolean))).sort()],
+    [items]
+  );
 
   const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return items.filter((item) => {
+      const normStatus = normalizeLifecycleStatus(item.status);
+      const ind = getDeadlineIndicators(item);
+
       if (selectedCategory !== "All" && item.category !== selectedCategory) return false;
       if (selectedPriority !== "All" && item.priority !== selectedPriority) return false;
-      if (selectedStatus !== "All" && item.status !== selectedStatus) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchTitle = item.title.toLowerCase().includes(q);
-        const matchLegislation = item.legislation.toLowerCase().includes(q);
-        const matchAuthority = item.authority.toLowerCase().includes(q);
-        const matchDesc = item.description.toLowerCase().includes(q);
-        if (!matchTitle && !matchLegislation && !matchAuthority && !matchDesc) return false;
+      if (selectedStatus !== "All" && normStatus !== selectedStatus) return false;
+      if (indicatorFilter === "overdue" && !ind.isOverdue) return false;
+      if (indicatorFilter === "due-soon" && !ind.isDueSoon) return false;
+      if (indicatorFilter === "critical-high" && item.priority !== "Critical" && item.priority !== "High") return false;
+
+      if (q) {
+        const hay = `${item.ruleId} ${item.title} ${item.legislation} ${item.authority} ${item.category} ${item.jurisdiction} ${item.description} ${item.jiraIssueKey || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [items, selectedCategory, selectedPriority, selectedStatus, searchQuery]);
+  }, [items, selectedCategory, selectedPriority, selectedStatus, indicatorFilter, searchQuery]);
+
+  // Grouped view engine
+  const groupedItems = useMemo(() => {
+    if (viewMode === "all") return [["All Statutory Obligations", filteredItems] as const];
+    const map = new Map<string, ChecklistItem[]>();
+    filteredItems.forEach((it) => {
+      let key = "General";
+      if (viewMode === "category") key = it.category || "Uncategorized";
+      else if (viewMode === "authority") key = it.authority || "Statutory Authority";
+      else if (viewMode === "jurisdiction") key = it.jurisdiction || "India";
+      else if (viewMode === "priority") key = `${it.priority} Priority`;
+      else if (viewMode === "status") key = normalizeLifecycleStatus(it.status);
+      else if (viewMode === "due") {
+        const ind = getDeadlineIndicators(it);
+        key = ind.isOverdue ? "Overdue" : ind.isDueSoon ? "Due Within 15 Days" : it.frequency || "Scheduled";
+      }
+      const list = map.get(key) || [];
+      list.push(it);
+      map.set(key, list);
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
+  }, [filteredItems, viewMode]);
+
+  const hasActiveFilters =
+    selectedCategory !== "All" ||
+    selectedPriority !== "All" ||
+    selectedStatus !== "All" ||
+    indicatorFilter !== "all" ||
+    searchQuery.trim() !== "";
+
+  const resetFilters = () => {
+    setSelectedCategory("All");
+    setSelectedPriority("All");
+    setSelectedStatus("All");
+    setIndicatorFilter("all");
+    setSearchQuery("");
+  };
 
   const hasPendingChanges = Object.keys(pendingEdits).length > 0;
-  const criticalCount = summary?.criticalPriorityTotal ?? items.filter((i) => i.priority === "Critical").length;
-  const overdueCount = summary?.overdueItems ?? items.filter((i) => i.status === "Overdue").length;
 
   return (
     <Layout>
       <div className="min-h-screen bg-slate-50/70 pt-6 pb-16 print:bg-white print:pt-4 print:pb-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-
-          {/* ─── Organization & Compliance Profile Section ─── */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 text-left">
           <div className="print:hidden">
             <OrganizationProfileBanner onProfileUpdated={fetchChecklist} />
           </div>
 
-          {/* ─── Breadcrumb & Header ─── */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 text-left border-b border-slate-200 pb-5 print:border-none">
+          {/* Breadcrumb & Header */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4 print:border-none">
             <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <Link to="/dashboard" className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link to="/dashboard" className="text-xs font-bold text-slate-500 hover:text-[#0C2D9C] flex items-center gap-1">
                   <ArrowLeft className="w-3.5 h-3.5" />
                   <span>Dashboard</span>
                 </Link>
                 <span className="text-slate-300">/</span>
-                <span className="text-xs font-bold text-blue-600">ICP Compliance Checklist</span>
-                {icpLabel && (
-                  <span className="px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-[10px] font-bold text-[#0C2D9C]">
-                    ICP: {icpLabel}
+                <span className="text-xs font-bold text-[#0C2D9C]">Statutory Compliance Checklist</span>
+                {generatedAt && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] border border-blue-200 text-[10px] font-bold text-[#0C2D9C]">
+                    Assessed: {new Date(generatedAt).toLocaleDateString("en-IN")}
                   </span>
                 )}
               </div>
-              <h1 className="text-2xl sm:text-3xl font-black font-heading text-slate-900">
+              <h1 className="text-2xl sm:text-3xl font-black font-heading text-[#0C1B3A]">
                 Statutory Compliance Assessment &amp; Checklist
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                Personalized obligations calibrated for{" "}
-                <span className="text-slate-800 font-bold">{company?.companyName || "Your Organisation"}</span>.
+                Verified applicability register for{" "}
+                <span className="text-[#0C1B3A] font-extrabold">
+                  {icpProfile?.companyName || company?.companyName || "Your Organization"}
+                </span>{" "}
+                · {icpProfile?.industrySector || company?.industrySector || "Enterprise"}{" "}
+                {icpProfile?.state || company?.state ? `· ${icpProfile?.state || company?.state}` : ""}
               </p>
             </div>
 
-            {/* Header Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5 print:hidden">
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
               {hasPendingChanges && (
                 <button
                   onClick={handleSaveChanges}
                   disabled={isSaving}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/20 transition-all flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#0C2D9C] hover:bg-[#2563EB] disabled:opacity-50 text-white rounded-xl text-xs font-extrabold shadow-sm flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>{isSaving ? "Saving..." : `Save Notes (${Object.keys(pendingEdits).length})`}</span>
+                  <span>{isSaving ? "Saving..." : `Save Updates (${Object.keys(pendingEdits).length})`}</span>
                 </button>
               )}
 
               {items.length > 0 && (
                 <button
                   onClick={() => setShowGeneratorPanel((prev) => !prev)}
-                  className="px-4 py-2.5 bg-white border border-slate-200 hover:bg-blue-50 text-[#0C2D9C] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                  className="px-3.5 py-2 bg-white border border-slate-200 hover:border-[#0C2D9C] text-[#0C2D9C] rounded-xl text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>{showGeneratorPanel ? "Hide Configuration" : "Configure & Regenerate"}</span>
                 </button>
               )}
 
+              <Link
+                to="/grc/workflows"
+                className="px-3.5 py-2 bg-[#EAF1FF] hover:bg-blue-100 text-[#0C2D9C] border border-blue-200 rounded-xl text-xs font-extrabold flex items-center gap-1.5"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Compliance Workflows</span>
+              </Link>
+
               <a
                 href="#compliance-enquiry"
-                className="px-4 py-2.5 bg-blue-50 hover:bg-blue-100 text-[#0C2D9C] border border-blue-200 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
+                className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-bold flex items-center gap-1.5"
               >
-                <MessageSquarePlus className="w-3.5 h-3.5" />
-                <span>Need Expert Assistance?</span>
+                <MessageSquarePlus className="w-3.5 h-3.5 text-[#0C2D9C]" />
+                <span>Expert Help</span>
               </a>
 
               <button
                 onClick={() => window.print()}
-                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+                className="px-3.5 py-2 bg-[#0C1B3A] hover:bg-[#0C2D9C] text-white rounded-xl text-xs font-bold flex items-center gap-1.5"
               >
                 <Printer className="w-3.5 h-3.5" />
-                <span>Export / Print</span>
+                <span>Print</span>
               </button>
             </div>
           </div>
 
-          {/* Toast Notification */}
+          {/* Profile Drift Warning (Section 6: Never show stale results silently) */}
+          {profileDriftReasons.length > 0 && (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-start gap-2.5 text-amber-900">
+                <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                <div>
+                  <div className="font-black">Organization Profile Updated — Checklist Regeneration Recommended</div>
+                  <p className="text-[11px] mt-0.5">
+                    This checklist was generated under an earlier profile ({profileDriftReasons.join("; ")}). Review your configuration to align statutory applicability with your current organization profile.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGeneratorPanel(true)}
+                className="px-3.5 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 text-white font-extrabold shrink-0"
+              >
+                Review &amp; Regenerate
+              </button>
+            </div>
+          )}
+
+          {/* Toast */}
           {saveToast && (
-            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2 text-left">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="p-3.5 bg-[#EAF1FF] border border-blue-200 text-[#0C2D9C] rounded-xl text-xs font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{saveToast}</span>
             </div>
           )}
 
-          {/* ─── Intelligent Compliance Requirement Configuration Panel ─── */}
+          {/* ICP Configuration Engine */}
           {!isLoading && (items.length === 0 || showGeneratorPanel) && (
             <div className="print:hidden">
-              <IcpChecklistGeneratorPanel onGenerated={handleGenerated} />
+              <IcpChecklistGeneratorPanel onGenerated={handleGenerated} existingProfile={icpProfile} />
             </div>
           )}
 
-          {/* ─── ICP-Specific Dashboard Metrics ─── */}
-          {summary && items.length > 0 && (
-            <div className="p-5 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-4 text-left">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Applicable</span>
-                  <div className="text-2xl font-black text-slate-900 mt-0.5">{summary.totalItems}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Completed</span>
-                  <div className="text-2xl font-black text-emerald-700 mt-0.5">{summary.completedItems}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700">In Progress</span>
-                  <div className="text-2xl font-black text-blue-700 mt-0.5">{summary.inProgressItems}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">Overdue</span>
-                  <div className="text-2xl font-black text-amber-800 mt-0.5">{overdueCount}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Critical Priority</span>
-                  <div className="text-2xl font-black text-rose-700 mt-0.5">{criticalCount}</div>
-                </div>
-                <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#0C2D9C]">Compliance Maturity</span>
-                  <div className="text-2xl font-black text-[#0C2D9C] mt-0.5">{summary.completionPercentage}%</div>
-                </div>
-              </div>
-
-              <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
-                <div
-                  className="bg-[#2563EB] h-full rounded-full transition-all duration-500"
-                  style={{ width: `${summary.completionPercentage}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* ─── Filter Bar ─── */}
+          {/* Assessment Profile Summary Bar (Section 6) */}
           {items.length > 0 && (
-            <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-xs space-y-3 print:hidden">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0C1B3A]">
+                  <Building2 className="w-3.5 h-3.5 text-[#0C2D9C]" />
+                  {icpProfile?.companyName || company?.companyName}
+                </span>
+                <span className="text-slate-500">
+                  Industry: <strong className="text-slate-800">{icpProfile?.industrySector || company?.industrySector || "—"}</strong>
+                </span>
+                {(icpProfile?.subIndustry || company?.subIndustry) && (
+                  <span className="text-slate-500">
+                    Classification: <strong className="text-slate-800">{icpProfile?.subIndustry || company?.subIndustry}</strong>
+                  </span>
+                )}
+                <span className="text-slate-500">
+                  Jurisdiction: <strong className="text-slate-800">{[icpProfile?.state || company?.state, icpProfile?.country || company?.country || "India"].filter(Boolean).join(", ")}</strong>
+                </span>
+                {(icpProfile?.employeeCount || company?.employeeCount) && (
+                  <span className="text-slate-500">
+                    Workforce: <strong className="text-slate-800">{icpProfile?.employeeCount || company?.employeeCount}</strong>
+                  </span>
+                )}
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-[#0C2D9C]">
+                Scope: {icpProfile?.assessmentScope || "Complete Compliance Assessment"}
+              </span>
+            </div>
+          )}
+
+          {/* Executive Summary KPI Strip (Clickable Cross-Filters + Transparent Maturity) */}
+          {items.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+                {[
+                  { label: "Total Applicable", val: metrics.total, onClick: resetFilters, active: !hasActiveFilters },
+                  { label: "Completed", val: metrics.completed, onClick: () => { resetFilters(); setSelectedStatus("Completed"); }, active: selectedStatus === "Completed" },
+                  { label: "In Progress", val: metrics.inProgress, onClick: () => { resetFilters(); setSelectedStatus("In Progress"); }, active: selectedStatus === "In Progress" },
+                  { label: "In Review", val: metrics.inReview, onClick: () => { resetFilters(); setSelectedStatus("In Review"); }, active: selectedStatus === "In Review" },
+                  { label: "Not Started", val: metrics.notStarted, onClick: () => { resetFilters(); setSelectedStatus("Not Started"); }, active: selectedStatus === "Not Started" },
+                  { label: "Overdue", val: metrics.overdue, onClick: () => { resetFilters(); setIndicatorFilter("overdue"); }, active: indicatorFilter === "overdue", danger: metrics.overdue > 0 },
+                  { label: "Due Soon (15d)", val: metrics.dueSoon, onClick: () => { resetFilters(); setIndicatorFilter("due-soon"); }, active: indicatorFilter === "due-soon" },
+                  { label: "Critical / High", val: metrics.criticalHigh, onClick: () => { resetFilters(); setIndicatorFilter("critical-high"); }, active: indicatorFilter === "critical-high" },
+                ].map((k) => (
+                  <button
+                    key={k.label}
+                    type="button"
+                    onClick={k.onClick}
+                    className={`text-left p-3 rounded-xl border transition-all ${
+                      k.active
+                        ? "bg-[#EAF1FF]/70 border-[#0C2D9C] ring-2 ring-[#0C2D9C]/15"
+                        : k.danger
+                          ? "bg-rose-50/50 border-rose-200 hover:border-rose-400"
+                          : "bg-slate-50/70 border-slate-200 hover:border-[#0C2D9C]"
+                    }`}
+                  >
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
+                      {k.label}
+                    </div>
+                    <div className={`text-xl font-black mt-0.5 tabular-nums ${k.danger ? "text-rose-700" : "text-[#0C1B3A]"}`}>
+                      {k.val}
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Completion Progress Bar & Transparent Maturity Tier */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 text-xs">
+                <div className="flex-1 space-y-1">
+                  <div className="flex items-center justify-between text-[11px] font-bold">
+                    <span className="text-slate-600">
+                      Completion Rate ({metrics.completed} of {metrics.total} obligations verified)
+                    </span>
+                    <span className="font-black text-[#0C2D9C] tabular-nums">{metrics.completionPct}%</span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] transition-all duration-500"
+                      style={{ width: `${metrics.completionPct}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="px-3.5 py-2 rounded-xl bg-[#F8FAFD] border border-blue-200 shrink-0 text-right">
+                  <div className="text-[10px] font-extrabold uppercase text-slate-400">Compliance Maturity</div>
+                  <div className="text-xs font-black text-[#0C2D9C]">
+                    {metrics.maturity.label} <span className="font-semibold text-slate-500">({metrics.maturity.basis})</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Multi-View Switcher + Search & Filter Bar */}
+          {items.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3 print:hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex flex-wrap items-center gap-1 bg-slate-100 p-1 rounded-xl text-[11px]">
+                  {[
+                    { id: "all" as const, label: "All Obligations" },
+                    { id: "category" as const, label: "By Function" },
+                    { id: "authority" as const, label: "By Authority" },
+                    { id: "jurisdiction" as const, label: "By Jurisdiction" },
+                    { id: "priority" as const, label: "By Priority" },
+                    { id: "status" as const, label: "By Status" },
+                    { id: "due" as const, label: "By Due Date" },
+                  ].map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setViewMode(v.id)}
+                      className={`px-3 py-1.5 rounded-lg font-extrabold transition-all ${
+                        viewMode === v.id
+                          ? "bg-[#0C2D9C] text-white shadow-2xs"
+                          : "text-slate-600 hover:bg-white hover:text-[#0C2D9C]"
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0C2D9C] hover:underline"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Reset Filters ({filteredItems.length}/{items.length})
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search by act, authority or keyword..."
-                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 outline-none focus:border-blue-500 focus:bg-white transition-all"
+                    placeholder="Search obligation, Act, authority, Jira..."
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0C2D9C]"
                   />
                 </div>
-
-                <div>
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-blue-500"
-                  >
-                    {categories.map((c) => (
-                      <option key={c} value={c}>{c === "All" ? "All Compliance Categories" : c}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <select
-                    value={selectedPriority}
-                    onChange={(e) => setSelectedPriority(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-blue-500"
-                  >
-                    <option value="All">All Priorities</option>
-                    <option value="Critical">Critical Priority</option>
-                    <option value="High">High Priority</option>
-                    <option value="Medium">Medium Priority</option>
-                    <option value="Low">Low Priority</option>
-                  </select>
-                </div>
-
-                <div>
-                  <select
-                    value={selectedStatus}
-                    onChange={(e) => setSelectedStatus(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 outline-none focus:border-blue-500"
-                  >
-                    <option value="All">All Statuses</option>
-                    <option value="Not Started">Not Started</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Overdue">Overdue</option>
-                    <option value="Under Review">Under Review</option>
-                    <option value="Not Applicable">Not Applicable</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex justify-between items-center text-[11px] text-slate-500 pt-1">
-                <span>Showing {filteredItems.length} of {items.length} applicable obligations</span>
-                {(selectedCategory !== "All" || selectedPriority !== "All" || selectedStatus !== "All" || searchQuery) && (
-                  <button
-                    onClick={() => {
-                      setSelectedCategory("All");
-                      setSelectedPriority("All");
-                      setSelectedStatus("All");
-                      setSearchQuery("");
-                    }}
-                    className="text-blue-600 font-bold hover:underline"
-                  >
-                    Reset Filters
-                  </button>
-                )}
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                >
+                  {categories.map((c) => (
+                    <option key={c} value={c}>{c === "All" ? "Function / Category: All" : c}</option>
+                  ))}
+                </select>
+                <select
+                  value={selectedPriority}
+                  onChange={(e) => setSelectedPriority(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                >
+                  <option value="All">Priority: All</option>
+                  <option value="Critical">Critical</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </select>
+                <select
+                  value={selectedStatus}
+                  onChange={(e) => setSelectedStatus(e.target.value)}
+                  className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-semibold text-slate-700"
+                >
+                  <option value="All">Execution Status: All</option>
+                  {(["Not Started", "In Progress", "In Review", "Completed", "Blocked", "Rework Required"] as ExecutionLifecycleStatus[]).map(
+                    (st) => (
+                      <option key={st} value={st}>{st}</option>
+                    )
+                  )}
+                </select>
               </div>
             </div>
           )}
 
-          {/* ─── Checklist Items List ─── */}
-          {filteredItems.length > 0 && (
-            <div className="space-y-4 text-left">
-              {filteredItems.map((item) => {
-                const isExpanded = expandedItems[item.ruleId];
-                const isWhyOpen = whyExpanded[item.ruleId] ?? false;
-                const refUrl = item.sourceUrl || item.officialUrl;
-                return (
-                  <div
-                    key={item.ruleId}
-                    className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs transition-all space-y-4 hover:border-blue-200"
-                  >
-                    {/* Header Row */}
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded font-mono text-[10px] font-bold bg-[#EAF1FF] text-[#0C2D9C] border border-blue-200">
-                            {getComplianceGovtCode(item)}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-                            item.priority === "Critical"
-                              ? "bg-rose-100 text-rose-800 border border-rose-300"
-                              : item.priority === "High"
-                              ? "bg-rose-50 text-rose-700 border border-rose-200"
-                              : item.priority === "Medium"
-                              ? "bg-amber-50 text-amber-700 border border-amber-200"
-                              : "bg-slate-100 text-slate-700 border border-slate-200"
-                          }`}>
-                            {item.priority} Priority
-                          </span>
-
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 text-[#0C2D9C] border border-blue-100">
-                            {item.category}
-                          </span>
-
-                          {item.requirementType && (
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                              item.requirementType === "Requires Expert Validation"
-                                ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                : "bg-slate-100 text-slate-700"
-                            }`}>
-                              {item.requirementType}
-                            </span>
-                          )}
-
-                          <span className="text-[11px] font-bold text-slate-400">
-                            {item.legislation}
-                          </span>
-                          {item.jiraIssueKey && (
-                            <span className="px-2 py-0.5 rounded bg-blue-50 text-[#0C2D9C] border border-blue-200 font-mono text-[10px] font-bold">
-                              Jira: {item.jiraIssueKey}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="text-base font-bold text-slate-900 font-heading">
-                          {item.title}
-                        </h3>
+          {/* Grouped Obligation List */}
+          {!isLoading && items.length > 0 && (
+            <div className="space-y-5">
+              {filteredItems.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-xs text-slate-500 font-semibold">
+                  No statutory obligations match your current filter selection.
+                </div>
+              ) : (
+                groupedItems.map(([groupTitle, groupRows]) => (
+                  <div key={groupTitle} className="space-y-2.5">
+                    {viewMode !== "all" && (
+                      <div className="flex items-center justify-between px-1">
+                        <h2 className="text-xs font-black uppercase tracking-wider text-[#0C2D9C]">
+                          {groupTitle} ({groupRows.length})
+                        </h2>
                       </div>
+                    )}
 
-                      {/* Status Selector & Expand */}
-                      <div className="flex items-center gap-2.5 shrink-0 print:hidden">
-                        <select
-                          value={item.status}
-                          onChange={(e) => handleStatusChange(item.ruleId, e.target.value as any)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-bold outline-none border transition-colors cursor-pointer ${
-                            item.status === "Completed"
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                              : item.status === "In Progress"
-                              ? "bg-blue-50 text-blue-800 border-blue-300"
-                              : item.status === "Overdue"
-                              ? "bg-rose-50 text-rose-800 border-rose-300"
-                              : item.status === "Under Review"
-                              ? "bg-amber-50 text-amber-800 border-amber-300"
-                              : item.status === "Not Applicable"
-                              ? "bg-slate-100 text-slate-500 border-slate-200"
-                              : "bg-slate-50 text-slate-700 border-slate-200"
-                          }`}
+                    {groupRows.map((item) => {
+                      const normStatus = normalizeLifecycleStatus(item.status);
+                      const { isOverdue, isDueSoon } = getDeadlineIndicators(item);
+                      const isExpanded = !!expandedItems[item.ruleId];
+                      const isWhyOpen = !!whyExpanded[item.ruleId];
+                      const govtCode = getComplianceGovtCode(item);
+
+                      return (
+                        <div
+                          key={item.ruleId}
+                          className="bg-white border border-slate-200/90 hover:border-blue-300 rounded-2xl p-4 shadow-2xs transition-all space-y-3"
                         >
-                          <option value="Not Started">Not Started</option>
-                          <option value="In Progress">In Progress</option>
-                          <option value="Completed">Completed</option>
-                          <option value="Overdue">Overdue</option>
-                          <option value="Under Review">Under Review</option>
-                          <option value="Not Applicable">Not Applicable</option>
-                        </select>
+                          {/* Main Row */}
+                          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                            <div className="space-y-1.5 flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                                <span className="font-mono font-extrabold text-[#0C2D9C] bg-[#EAF1FF] px-2 py-0.5 rounded">
+                                  {govtCode || item.ruleId}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">
+                                  {item.category}
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full font-extrabold ${PRIORITY_STYLE[item.priority] || PRIORITY_STYLE.Medium}`}>
+                                  {item.priority}
+                                </span>
+                                {isOverdue && (
+                                  <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 font-extrabold">
+                                    Overdue
+                                  </span>
+                                )}
+                                {isDueSoon && !isOverdue && (
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-extrabold">
+                                    Due Soon
+                                  </span>
+                                )}
+                                {item.jiraIssueKey && (
+                                  <span className="font-mono px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#0C2D9C] font-bold">
+                                    Jira: {item.jiraIssueKey}
+                                  </span>
+                                )}
+                              </div>
 
-                        <button
-                          type="button"
-                          onClick={() => toggleExpanded(item.ruleId)}
-                          className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-colors"
-                          title="View required documents, recommended action & notes"
-                        >
-                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                        </button>
-                      </div>
-                    </div>
+                              <h3 className="text-sm font-black text-[#0C1B3A] leading-snug">{item.title}</h3>
 
-                    {/* Metadata Strip */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-[11px]">
-                      <div>
-                        <span className="text-slate-400 font-medium block">Regulatory Authority</span>
-                        <span className="font-bold text-slate-800">{item.authority}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 font-medium block">Statutory Deadline</span>
-                        <span className="font-bold text-slate-800">{item.deadline}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 font-medium block">Reporting Frequency</span>
-                        <span className="font-bold text-slate-800">{item.frequency}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 font-medium block">Jurisdiction</span>
-                        <span className="font-bold text-slate-800">{item.jurisdiction}</span>
-                      </div>
-                    </div>
+                              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-600">
+                                <span className="inline-flex items-center gap-1">
+                                  <Scale className="w-3 h-3 text-[#0C2D9C]" /> {item.authority}
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3 text-[#0C2D9C]" /> {item.frequency} · Due: <strong className="text-[#0C1B3A]">{item.deadline}</strong>
+                                </span>
+                                <span>Jurisdiction: {item.jurisdiction}</span>
+                                {item.owner && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Users className="w-3 h-3 text-[#0C2D9C]" /> {item.owner}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
 
-                    <p className="text-xs text-slate-600 leading-relaxed">{item.description}</p>
+                            {/* Execution Lifecycle Selector & Action Toggles */}
+                            <div className="flex flex-wrap items-center gap-2 shrink-0 print:hidden">
+                              <select
+                                value={normStatus}
+                                onChange={(e) => handleStatusChange(item.ruleId, e.target.value as ExecutionLifecycleStatus)}
+                                aria-label={`Status for ${item.title}`}
+                                className={`px-2.5 py-1.5 rounded-xl border text-xs font-extrabold focus:outline-none ${LIFECYCLE_STYLE[normStatus]}`}
+                              >
+                                {(["Not Started", "In Progress", "In Review", "Completed", "Blocked", "Rework Required"] as ExecutionLifecycleStatus[]).map(
+                                  (st) => (
+                                    <option key={st} value={st}>{st}</option>
+                                  )
+                                )}
+                              </select>
 
-                    {/* Collapsible "Why this applies to your organization" */}
-                    <div className="border border-blue-100 rounded-xl bg-blue-50/50 overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => toggleWhyExpanded(item.ruleId)}
-                        className="w-full px-3 py-2 flex items-center justify-between text-xs font-bold text-[#0C2D9C] hover:bg-blue-50 transition-colors"
-                      >
-                        <span className="flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                          <span>Why this applies to your organization</span>
-                        </span>
-                        {isWhyOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                      </button>
-                      {isWhyOpen && (
-                        <div className="px-3 pb-2.5 text-xs text-blue-900 leading-relaxed">
-                          {item.whyApplies}
-                        </div>
-                      )}
-                    </div>
+                              <button
+                                type="button"
+                                onClick={() => setWhyExpanded((prev) => ({ ...prev, [item.ruleId]: !isWhyOpen }))}
+                                className="px-2.5 py-1.5 rounded-xl bg-[#EAF1FF] text-[#0C2D9C] hover:bg-blue-100 text-[11px] font-extrabold"
+                              >
+                                Why it applies {isWhyOpen ? "▲" : "▼"}
+                              </button>
 
-                    {/* Expandable Details */}
-                    {isExpanded && (
-                      <div className="pt-3 border-t border-slate-100 space-y-3">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                              Required Documents / Evidence
-                            </span>
-                            <p className="text-xs text-slate-700 font-medium">{item.documentation}</p>
+                              <button
+                                type="button"
+                                onClick={() => setExpandedItems((prev) => ({ ...prev, [item.ruleId]: !isExpanded }))}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-[#0C2D9C] text-[11px] font-bold text-slate-700"
+                              >
+                                <span>Details</span>
+                                {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                              </button>
+                            </div>
                           </div>
 
-                          {item.recommendedAction && (
-                            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                                Recommended Action
-                              </span>
-                              <p className="text-xs text-slate-700 font-medium">{item.recommendedAction}</p>
+                          {/* Structured "Why This Applies" Explanation Panel (Section 3D) */}
+                          {isWhyOpen && (
+                            <div className="p-3.5 rounded-xl bg-[#F8FAFD] border border-blue-200/80 space-y-2 text-xs">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#0C2D9C]">
+                                  Structured Applicability Rationale
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-white border border-blue-200 text-[9px] font-bold text-slate-600">
+                                  Profile-Matched · Confirm operational thresholds with Legal/CCO
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-[11px]">
+                                <div>
+                                  <strong className="text-[#0C1B3A]">1. Applicable Legislation:</strong>{" "}
+                                  <span className="text-slate-700">{item.legislation}</span>
+                                </div>
+                                <div>
+                                  <strong className="text-[#0C1B3A]">2. Jurisdiction &amp; Authority:</strong>{" "}
+                                  <span className="text-slate-700">{item.jurisdiction} · {item.authority}</span>
+                                </div>
+                                <div className="md:col-span-2">
+                                  <strong className="text-[#0C1B3A]">3. Organization Match &amp; Trigger:</strong>{" "}
+                                  <span className="text-slate-700">{item.whyApplies || item.description}</span>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Expandable Operational, Evidence, Approval & Workflow Connection Drawer */}
+                          {isExpanded && (
+                            <div className="pt-3 border-t border-slate-100 space-y-3 text-xs">
+                              <p className="text-slate-700 leading-relaxed">{item.description}</p>
+
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                                  <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-500">
+                                    <FileText className="w-3.5 h-3.5 text-[#0C2D9C]" /> Required Documentation &amp; Evidence
+                                  </div>
+                                  <p className="text-[11px] text-slate-700">{item.documentation}</p>
+                                </div>
+                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                  <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                                    Operational Ownership &amp; Target Date
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <input
+                                      type="text"
+                                      placeholder="Assigned Owner"
+                                      value={item.owner || ""}
+                                      onChange={(e) => handleFieldEdit(item.ruleId, { owner: e.target.value })}
+                                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
+                                    />
+                                    <input
+                                      type="text"
+                                      placeholder="Reviewer"
+                                      value={item.reviewer || ""}
+                                      onChange={(e) => handleFieldEdit(item.ruleId, { reviewer: e.target.value })}
+                                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
+                                    />
+                                    <input
+                                      type="date"
+                                      value={item.internalDeadline || ""}
+                                      onChange={(e) => handleFieldEdit(item.ruleId, { internalDeadline: e.target.value })}
+                                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px]"
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <input
+                                  type="text"
+                                  placeholder="Add compliance notes, filing reference (ARN/SRN), or verification remarks..."
+                                  value={item.notes || ""}
+                                  onChange={(e) => handleFieldEdit(item.ruleId, { notes: e.target.value })}
+                                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white text-[11px] focus:outline-none focus:border-[#0C2D9C]"
+                                />
+
+                                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                  {normStatus !== "In Review" && normStatus !== "Completed" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStatusChange(item.ruleId, "In Review")}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[11px] font-extrabold"
+                                    >
+                                      <CheckSquare className="w-3 h-3" /> Submit for Review
+                                    </button>
+                                  )}
+                                  {normStatus === "In Review" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleStatusChange(item.ruleId, "Completed")}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#0C2D9C] hover:bg-[#2563EB] text-white text-[11px] font-extrabold"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3" /> Approve &amp; Complete
+                                    </button>
+                                  )}
+                                  <Link
+                                    to="/grc/workflows"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EAF1FF] hover:bg-blue-100 text-[#0C2D9C] text-[11px] font-extrabold"
+                                  >
+                                    <Layers className="w-3 h-3" /> Track in Workflows
+                                  </Link>
+                                  <Link
+                                    to="/grc/evidence"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold"
+                                  >
+                                    Upload Evidence
+                                  </Link>
+                                  {(item.officialUrl || item.sourceUrl) && (
+                                    <a
+                                      href={item.officialUrl || item.sourceUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[#0C2D9C] hover:bg-blue-50 text-[11px] font-bold"
+                                    >
+                                      Source <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
                             </div>
                           )}
                         </div>
-
-                        {(item.regulatoryReference || refUrl) && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                            {item.regulatoryReference && (
-                              <span className="text-slate-500 font-medium">
-                                Reference: <span className="text-slate-800 font-semibold">{item.regulatoryReference}</span>
-                              </span>
-                            )}
-                            {refUrl && (
-                              <a
-                                href={refUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-blue-600 hover:text-blue-800 font-bold inline-flex items-center gap-1"
-                              >
-                                <span>Verified Regulatory Source</span>
-                                <ExternalLink className="w-3 h-3" />
-                              </a>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                          <div>
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                              Internal Compliance Notes
-                            </label>
-                            <textarea
-                              rows={2}
-                              value={item.notes || ""}
-                              onChange={(e) => handleNotesChange(item.ruleId, e.target.value)}
-                              placeholder="Add compliance owner notes or filing reference..."
-                              className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 font-medium"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-                              Internal Target Date
-                            </label>
-                            <input
-                              type="date"
-                              value={item.internalDeadline || ""}
-                              onChange={(e) => handleDeadlineChange(item.ruleId, e.target.value)}
-                              className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs outline-none focus:border-blue-500 font-medium"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
-                );
-              })}
+                ))
+              )}
             </div>
           )}
 
-          {/* Disclaimer */}
-          {items.length > 0 && (
-            <div className="p-4 bg-slate-100/80 border border-slate-200 rounded-2xl text-[11px] text-slate-600 flex items-start gap-2.5 text-left">
-              <ShieldAlert className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-              <p>
-                <strong>Regulatory Accuracy Notice:</strong> Obligations are calibrated from verified statutory frameworks. Items marked <em>Requires Expert Validation</em> should be confirmed with qualified legal counsel for your specific facility licences and thresholds.
-              </p>
+          {isLoading && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center text-xs font-bold text-slate-500">
+              Loading your statutory compliance assessment...
             </div>
           )}
 
-          {/* ─── Dedicated Compliance Enquiry Section ─── */}
-          <div className="print:hidden">
+          {/* Expert Enquiry Section (Preserved) */}
+          <div id="compliance-enquiry" className="print:hidden pt-4">
             <ComplianceEnquirySection />
           </div>
-
         </div>
       </div>
     </Layout>
