@@ -29,7 +29,6 @@ import {
   FileText,
   RotateCcw,
   CheckSquare,
-  Building2,
 } from "lucide-react";
 
 type ExecutionLifecycleStatus =
@@ -490,37 +489,6 @@ export default function ComplianceAssessmentPage() {
           {!isLoading && (items.length === 0 || showGeneratorPanel) && (
             <div className="print:hidden">
               <IcpChecklistGeneratorPanel onGenerated={handleGenerated} existingProfile={icpProfile} />
-            </div>
-          )}
-
-          {/* Assessment Profile Summary Bar (Section 6) */}
-          {items.length > 0 && (
-            <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-                <span className="inline-flex items-center gap-1.5 font-extrabold text-[#0C1B3A]">
-                  <Building2 className="w-3.5 h-3.5 text-[#0C2D9C]" />
-                  {icpProfile?.companyName || company?.companyName}
-                </span>
-                <span className="text-slate-500">
-                  Industry: <strong className="text-slate-800">{icpProfile?.industrySector || company?.industrySector || "—"}</strong>
-                </span>
-                {(icpProfile?.subIndustry || company?.subIndustry) && (
-                  <span className="text-slate-500">
-                    Classification: <strong className="text-slate-800">{icpProfile?.subIndustry || company?.subIndustry}</strong>
-                  </span>
-                )}
-                <span className="text-slate-500">
-                  Jurisdiction: <strong className="text-slate-800">{[icpProfile?.state || company?.state, icpProfile?.country || company?.country || "India"].filter(Boolean).join(", ")}</strong>
-                </span>
-                {(icpProfile?.employeeCount || company?.employeeCount) && (
-                  <span className="text-slate-500">
-                    Workforce: <strong className="text-slate-800">{icpProfile?.employeeCount || company?.employeeCount}</strong>
-                  </span>
-                )}
-              </div>
-              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-[#0C2D9C]">
-                Scope: {icpProfile?.assessmentScope || "Complete Compliance Assessment"}
-              </span>
             </div>
           )}
 
