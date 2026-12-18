@@ -242,14 +242,14 @@ export default function DashboardPage() {
 
   const handleJumpToSection = (section: string) => {
     const anchorMap: Record<string, string> = {
-      overview: "sec-executive",
-      analytics: "sec-functions",
-      intelligence: "sec-governance",
-      operations: "sec-execution",
-      regulatory: "sec-regulatory",
+      overview: "sec-operational",
+      operations: "sec-operational",
+      analytics: "sec-analytics",
+      regulatory: "sec-operational",
       "risk-reports": "sec-risk",
+      intelligence: "sec-governance",
     };
-    const el = document.getElementById(anchorMap[section] || "sec-executive");
+    const el = document.getElementById(anchorMap[section] || "sec-operational");
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
