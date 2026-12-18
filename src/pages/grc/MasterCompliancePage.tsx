@@ -1,0 +1,928 @@
+// src/pages/grc/MasterCompliancePage.tsx
+// Master Compliance Register — Comprehensive statutory compliance catalogue with
+// full act/rule references, periodicity, due rules, penalties, evidence & step-by-step details.
+
+import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { Layout } from "@/components/layout/Layout";
+import { useAuth } from "@/context/AuthContext";
+import {
+  FUNCTION_CATEGORIES,
+  FUNCTION_COMPLIANCE_CATALOGUE,
+  evaluateTemplateApplicability,
+} from "@/data/functionComplianceCatalogue";
+import {
+  HEALTHCARE_COMPLIANCE_CATALOGUE,
+  HEALTHCARE_FACILITY_CLASSIFICATIONS,
+  detectIndustryMode,
+  getFunctionsForFacility,
+  normalizeFacilityKey,
+  type HealthcareFacilityKey,
+  type HealthcareWorkflowTemplate,
+} from "@/data/healthcareComplianceCatalogue";
+import {
+  BookMarked,
+  Search,
+  Download,
+  ShieldAlert,
+  AlertTriangle,
+  CheckCircle2,
+  Layers,
+  Clock,
+  FileText,
+  Scale,
+  Building2,
+  X,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardList,
+  ShieldCheck,
+  Users,
+  Eye,
+} from "lucide-react";
+
+interface MasterComplianceRow {
+  id: string;
+  complianceName: string;
+  functionKey: string;
+  functionName: string;
+  functionShortName: string;
+  sectorLabel: string;
+  facilityKey?: HealthcareFacilityKey;
+  facilityName?: string;
+  actAndRule: string;
+  sectionRef: string;
+  authority: string;
+  formRef: string;
+  description: string;
+  complianceObjective: string;
+  periodicity: string;
+  dueRule: string;
+  reminderSchedule: string;
+  department: string;
+  responsibleRole: string;
+  accountableRole: string;
+  reviewerRole: string;
+  consultedRole?: string;
+  informedRole?: string;
+  riskClassification: "Critical" | "High" | "Medium" | "Low";
+  priorityTier: string;
+  penaltyForDelay: string;
+  evidenceRequirement: string;
+  applicabilitySummary: string;
+  applicableToOrg: boolean;
+  verifiedStatutoryRule: boolean;
+  implementationSteps: string[];
+  requiredPoliciesAndSops: string[];
+  capaGuidance: string;
+  sourceDocument?: string;
+}
+
+const PAGE_SIZE = 15;
+
+const RISK_BADGE: Record<string, string> = {
+  Critical: "bg-[#0C1B3A] text-white border-[#0C1B3A]",
+  High: "bg-[#102D78] text-white border-[#102D78]",
+  Medium: "bg-[#EAF1FF] text-[#102D78] border-blue-200",
+  Low: "bg-slate-100 text-slate-700 border-slate-200",
+};
+
+export default function MasterCompliancePage() {
+  const { company, user } = useAuth();
+  const industryMode = detectIndustryMode(company, user);
+  const defaultFacilityKey = normalizeFacilityKey(company);
+
+  const [facilityFilter, setFacilityFilter] = useState<string>(
+    industryMode === "healthcare" ? defaultFacilityKey : "all"
+  );
+  const [functionFilter, setFunctionFilter] = useState<string>("all");
+  const [riskFilter, setRiskFilter] = useState<string>("all");
+  const [periodicityFilter, setPeriodicityFilter] = useState<string>("all");
+  const [applicabilityFilter, setApplicabilityFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
+  const [selectedRow, setSelectedRow] = useState<MasterComplianceRow | null>(null);
+
+  // Build unified sector-appropriate Master Compliance list
+  const { masterRows, functionTabs } = useMemo(() => {
+    if (industryMode === "healthcare") {
+      const facilityNameMap = new Map(
+        HEALTHCARE_FACILITY_CLASSIFICATIONS.map((f) => [f.key, f.name])
+      );
+      const fnMetaMap = new Map<string, { name: string; shortName: string }>();
+      (["diagnostic-labs", "small-hospitals", "private-hospitals", "large-hospitals"] as HealthcareFacilityKey[]).forEach(
+        (fk) => {
+          getFunctionsForFacility(fk).forEach((fn) => {
+            fnMetaMap.set(fn.key, { name: fn.name, shortName: fn.shortName });
+          });
+        }
+      );
+
+      const scopedItems: HealthcareWorkflowTemplate[] =
+        facilityFilter === "all"
+          ? HEALTHCARE_COMPLIANCE_CATALOGUE
+          : HEALTHCARE_COMPLIANCE_CATALOGUE.filter((it) => it.facilityKey === facilityFilter);
+
+      const rows: MasterComplianceRow[] = scopedItems.map((it) => {
+        const fnMeta = fnMetaMap.get(it.functionKey);
+        return {
+          id: it.templateId,
+          complianceName: it.complianceName,
+          functionKey: it.functionKey,
+          functionName: fnMeta?.name || it.department || "Healthcare Compliance",
+          functionShortName: fnMeta?.shortName || it.department || "Healthcare",
+          sectorLabel: "Healthcare",
+          facilityKey: it.facilityKey,
+          facilityName: facilityNameMap.get(it.facilityKey) || it.facilityKey,
+          actAndRule: it.actAndRule,
+          sectionRef: it.sectionRef,
+          authority: it.authority || "Regulatory Authority",
+          formRef: it.formRef || "Statutory Register / Filing",
+          description: it.description,
+          complianceObjective: it.complianceObjective || it.description,
+          periodicity: it.defaultPeriodicity,
+          dueRule: it.defaultDueRule,
+          reminderSchedule: it.reminderSchedule,
+          department: it.department,
+          responsibleRole: it.raciAssignment?.responsible || it.responsibleRole,
+          accountableRole: it.raciAssignment?.accountable || it.accountableRole,
+          reviewerRole: it.reviewerRole,
+          consultedRole: it.raciAssignment?.consulted,
+          informedRole: it.raciAssignment?.informed,
+          riskClassification: it.riskClassification,
+          priorityTier: it.priorityTier,
+          penaltyForDelay: it.penaltyNote || it.penaltyForDelay,
+          evidenceRequirement: it.evidenceRequirement,
+          applicabilitySummary: it.applicabilityRules || "Applicable to registered healthcare facilities",
+          applicableToOrg: it.facilityKey === defaultFacilityKey,
+          verifiedStatutoryRule: it.legalVerificationStatus === "Verified" || it.verifiedStatutoryRule,
+          implementationSteps: it.implementationSteps || [],
+          requiredPoliciesAndSops: it.requiredPoliciesAndSops || [],
+          capaGuidance: it.capaGuidance || "",
+          sourceDocument: it.sourceDocument,
+        };
+      });
+
+      const tabMap = new Map<string, { key: string; shortName: string; count: number }>();
+      rows.forEach((r) => {
+        const existing = tabMap.get(r.functionKey);
+        if (existing) existing.count += 1;
+        else tabMap.set(r.functionKey, { key: r.functionKey, shortName: r.functionShortName, count: 1 });
+      });
+
+      return {
+        masterRows: rows,
+        functionTabs: Array.from(tabMap.values()),
+      };
+    }
+
+    // Manufacturing / Factory / Enterprise Master Compliance Catalogue (150 verified rules)
+    const catMap = new Map(FUNCTION_CATEGORIES.map((c) => [c.key, c]));
+    const rows: MasterComplianceRow[] = FUNCTION_COMPLIANCE_CATALOGUE.map((tpl) => {
+      const cat = catMap.get(tpl.functionKey);
+      const ev = evaluateTemplateApplicability(tpl, company, []);
+      return {
+        id: tpl.templateId,
+        complianceName: tpl.complianceName,
+        functionKey: tpl.functionKey,
+        functionName: cat?.name || tpl.functionKey,
+        functionShortName: cat?.shortName || tpl.functionKey,
+        sectorLabel: industryMode === "factory" ? "Manufacturing & Industrial" : "Enterprise",
+        actAndRule: tpl.actAndRule,
+        sectionRef: tpl.sectionRef,
+        authority: tpl.actAndRule.split(",")[0]?.trim() || "Statutory Authority",
+        formRef: tpl.formRef || "Statutory Return / Register",
+        description: tpl.description,
+        complianceObjective: tpl.description,
+        periodicity: tpl.defaultPeriodicity,
+        dueRule: tpl.defaultDueRule,
+        reminderSchedule: tpl.reminderSchedule,
+        department: tpl.department,
+        responsibleRole: tpl.responsibleRole,
+        accountableRole: tpl.accountableRole,
+        reviewerRole: tpl.reviewerRole,
+        riskClassification: tpl.riskClassification,
+        priorityTier: tpl.priorityTier,
+        penaltyForDelay: tpl.penaltyForDelay,
+        evidenceRequirement: tpl.evidenceRequirement,
+        applicabilitySummary: ev.applicabilityReason,
+        applicableToOrg: ev.applicable,
+        verifiedStatutoryRule: tpl.verifiedStatutoryRule,
+        implementationSteps: [
+          `Verify applicability criteria under ${tpl.actAndRule} (${tpl.sectionRef}).`,
+          `Prepare required records and ${tpl.formRef || "statutory documentation"} within the ${tpl.defaultPeriodicity} cycle.`,
+          `Submit for internal review (${tpl.reviewerRole}) and obtain sign-off from ${tpl.accountableRole}.`,
+          `Archive verified evidence (${tpl.evidenceRequirement}) in the Certifications Repository.`,
+        ],
+        requiredPoliciesAndSops: [
+          `${cat?.shortName || tpl.department} Statutory Compliance SOP`,
+          `${tpl.formRef || "Filing & Record Retention"} Verification Checklist`,
+        ],
+        capaGuidance: `If delayed beyond ${tpl.defaultDueRule}, log a non-compliance exception, assess statutory interest/late fee exposure, and file corrective submission immediately.`,
+      };
+    });
+
+    const tabs = FUNCTION_CATEGORIES.map((c) => ({
+      key: c.key,
+      shortName: c.shortName,
+      count: rows.filter((r) => r.functionKey === c.key).length,
+    }));
+
+    return { masterRows: rows, functionTabs: tabs };
+  }, [industryMode, facilityFilter, company, defaultFacilityKey]);
+
+  const periodicityOptions = useMemo(() => {
+    const set = new Set(masterRows.map((r) => r.periodicity).filter(Boolean));
+    return Array.from(set).sort();
+  }, [masterRows]);
+
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return masterRows.filter((r) => {
+      if (functionFilter !== "all" && r.functionKey !== functionFilter) return false;
+      if (riskFilter !== "all" && r.riskClassification !== riskFilter) return false;
+      if (periodicityFilter !== "all" && r.periodicity !== periodicityFilter) return false;
+      if (applicabilityFilter === "applicable" && !r.applicableToOrg) return false;
+      if (applicabilityFilter === "conditional" && r.applicableToOrg) return false;
+      if (q) {
+        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.formRef} ${r.functionName} ${r.department} ${r.description}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [masterRows, functionFilter, riskFilter, periodicityFilter, applicabilityFilter, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedRows = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredRows.slice(start, start + PAGE_SIZE);
+  }, [filteredRows, safePage]);
+
+  const stats = useMemo(() => {
+    const total = filteredRows.length;
+    const critical = filteredRows.filter((r) => r.riskClassification === "Critical").length;
+    const high = filteredRows.filter((r) => r.riskClassification === "High").length;
+    const verified = filteredRows.filter((r) => r.verifiedStatutoryRule).length;
+    const uniqueActs = new Set(filteredRows.map((r) => r.actAndRule.split(",")[0]?.trim())).size;
+    return { total, critical, high, verified, uniqueActs };
+  }, [filteredRows]);
+
+  const hasActiveFilters =
+    functionFilter !== "all" ||
+    riskFilter !== "all" ||
+    periodicityFilter !== "all" ||
+    applicabilityFilter !== "all" ||
+    searchQuery.trim() !== "";
+
+  const resetFilters = () => {
+    setFunctionFilter("all");
+    setRiskFilter("all");
+    setPeriodicityFilter("all");
+    setApplicabilityFilter("all");
+    setSearchQuery("");
+    setPage(1);
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      "Compliance ID",
+      "Compliance Name",
+      "Function",
+      "Department",
+      "Act & Rule",
+      "Section / Clause",
+      "Authority",
+      "Periodicity",
+      "Due Date Rule",
+      "Risk Level",
+      "Responsible Role",
+      "Accountable Role",
+      "Evidence Requirement",
+      "Penalty / Consequence",
+    ];
+    const escape = (v: string) => `"${String(v || "").replace(/"/g, '""')}"`;
+    const csvLines = [
+      headers.map(escape).join(","),
+      ...filteredRows.map((r) =>
+        [
+          r.id,
+          r.complianceName,
+          r.functionName,
+          r.department,
+          r.actAndRule,
+          r.sectionRef,
+          r.authority,
+          r.periodicity,
+          r.dueRule,
+          r.riskClassification,
+          r.responsibleRole,
+          r.accountableRole,
+          r.evidenceRequirement,
+          r.penaltyForDelay,
+        ]
+          .map(escape)
+          .join(",")
+      ),
+    ];
+    const blob = new Blob([csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `govenics-master-compliance-${industryMode}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <Layout>
+      <div className="space-y-6 text-left">
+        {/* Executive Hero Header */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0C1B3A] via-[#102D78] to-[#2457D6] text-white p-6 shadow-md">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-extrabold tracking-wide uppercase">
+                <BookMarked className="w-3.5 h-3.5" />
+                <span>Master Compliance Register</span>
+                <span>·</span>
+                <span>{industryMode === "healthcare" ? "Healthcare Sector" : "Manufacturing & Enterprise"}</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                Master Compliance Directory
+              </h1>
+              <p className="text-xs sm:text-sm text-blue-100 max-w-2xl">
+                Centralized statutory repository containing verified Indian regulatory acts, section references,
+                periodicity, due date rules, evidence mandates, penalties, and step-by-step implementation details.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {industryMode === "healthcare" && (
+                <select
+                  value={facilityFilter}
+                  onChange={(e) => {
+                    setFacilityFilter(e.target.value);
+                    setFunctionFilter("all");
+                    setPage(1);
+                  }}
+                  aria-label="Healthcare Facility Scope"
+                  className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/20 border border-white/25 text-white text-xs font-bold focus:outline-none [&>option]:text-[#0C1B3A]"
+                >
+                  <option value="all">All 4 Healthcare Facilities ({HEALTHCARE_COMPLIANCE_CATALOGUE.length})</option>
+                  {HEALTHCARE_FACILITY_CLASSIFICATIONS.map((f) => (
+                    <option key={f.key} value={f.key}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white text-[#0C1B3A] hover:bg-blue-50 text-xs font-extrabold shadow-xs transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 text-[#2457D6]" />
+                <span>Export Master CSV</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* 5 Executive KPI Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+          {[
+            {
+              label: "Total Compliances",
+              val: stats.total,
+              sub: `${functionTabs.length} functional domains`,
+              icon: Layers,
+              topBar: "from-[#0C1B3A] to-[#2457D6]",
+              iconBg: "bg-[#EAF1FF] text-[#102D78]",
+              onClick: resetFilters,
+            },
+            {
+              label: "Statutory Verified",
+              val: stats.verified,
+              sub: "Act & rule referenced",
+              icon: CheckCircle2,
+              topBar: "from-[#1D4ED8] to-[#3B82F6]",
+              iconBg: "bg-blue-50 text-[#2457D6]",
+              onClick: resetFilters,
+            },
+            {
+              label: "Critical Risk",
+              val: stats.critical,
+              sub: "Click to filter",
+              icon: ShieldAlert,
+              topBar: "from-[#0C1B3A] to-[#102D78]",
+              iconBg: "bg-[#0C1B3A]/10 text-[#0C1B3A]",
+              onClick: () => {
+                setRiskFilter((prev) => (prev === "Critical" ? "all" : "Critical"));
+                setPage(1);
+              },
+            },
+            {
+              label: "High Risk",
+              val: stats.high,
+              sub: "Click to filter",
+              icon: AlertTriangle,
+              topBar: "from-[#1E40AF] to-[#3B82F6]",
+              iconBg: "bg-indigo-50 text-indigo-700",
+              onClick: () => {
+                setRiskFilter((prev) => (prev === "High" ? "all" : "High"));
+                setPage(1);
+              },
+            },
+            {
+              label: "Governing Acts",
+              val: stats.uniqueActs,
+              sub: `${periodicityOptions.length} recurrence cycles`,
+              icon: Scale,
+              topBar: "from-[#2563EB] to-[#60A5FA]",
+              iconBg: "bg-sky-50 text-sky-700",
+              onClick: resetFilters,
+            },
+          ].map((k) => {
+            const Icon = k.icon;
+            return (
+              <button
+                key={k.label}
+                type="button"
+                onClick={k.onClick}
+                className="group relative overflow-hidden text-left bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs hover:border-[#2457D6] hover:-translate-y-0.5 hover:shadow-md transition-all"
+              >
+                <span className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${k.topBar}`} />
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                    {k.label}
+                  </span>
+                  <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${k.iconBg}`}>
+                    <Icon className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+                <div className="text-2xl font-black text-[#0C1B3A] mt-2 tabular-nums">{k.val}</div>
+                <div className="text-[10px] font-bold text-[#2457D6] mt-0.5">{k.sub}</div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Function Tabs + Search & Filter Bar */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs space-y-3.5">
+          {/* Horizontal Function Tabs */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Filter by Compliance Function ({functionTabs.length})
+              </span>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2457D6] hover:underline"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset Filters
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-hide">
+              <button
+                type="button"
+                onClick={() => {
+                  setFunctionFilter("all");
+                  setPage(1);
+                }}
+                className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold border transition-all ${
+                  functionFilter === "all"
+                    ? "bg-[#102D78] text-white border-[#102D78] shadow-xs"
+                    : "bg-slate-50 text-slate-700 border-slate-200 hover:border-[#2457D6] hover:text-[#102D78]"
+                }`}
+              >
+                <span>All Functions</span>
+                <span
+                  className={`px-1.5 rounded-md text-[10px] tabular-nums ${
+                    functionFilter === "all" ? "bg-white/20 text-white" : "bg-white text-slate-600"
+                  }`}
+                >
+                  {masterRows.length}
+                </span>
+              </button>
+              {functionTabs.map((fn) => {
+                const active = functionFilter === fn.key;
+                return (
+                  <button
+                    key={fn.key}
+                    type="button"
+                    onClick={() => {
+                      setFunctionFilter(active ? "all" : fn.key);
+                      setPage(1);
+                    }}
+                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+                      active
+                        ? "bg-[#2457D6] text-white border-[#2457D6] shadow-xs"
+                        : "bg-white text-slate-700 border-slate-200 hover:border-[#2457D6] hover:bg-[#EAF1FF]/40 hover:text-[#102D78]"
+                    }`}
+                  >
+                    <span>{fn.shortName}</span>
+                    <span
+                      className={`px-1.5 rounded-md text-[10px] tabular-nums ${
+                        active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {fn.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Compact Search & Filter Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 text-xs">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search compliance, Act, section, authority..."
+                className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#2457D6] text-slate-700"
+              />
+            </div>
+
+            <select
+              value={riskFilter}
+              onChange={(e) => {
+                setRiskFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Risk Classification"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
+            >
+              <option value="all">Risk: All Severities</option>
+              <option value="Critical">Critical Risk</option>
+              <option value="High">High Risk</option>
+              <option value="Medium">Medium Risk</option>
+              <option value="Low">Low Risk</option>
+            </select>
+
+            <select
+              value={periodicityFilter}
+              onChange={(e) => {
+                setPeriodicityFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Periodicity Filter"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
+            >
+              <option value="all">Periodicity: All Cycles</option>
+              {periodicityOptions.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={applicabilityFilter}
+              onChange={(e) => {
+                setApplicabilityFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Applicability Filter"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
+            >
+              <option value="all">Scope: All Master Entries</option>
+              <option value="applicable">Directly Applicable to Org</option>
+              <option value="conditional">Other / Conditional</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Master Compliance Table */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#0C1B3A]">
+                Statutory Master List ({filteredRows.length} Compliances)
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Click any compliance row to inspect full legal reference, implementation steps, evidence &amp; penalties
+              </p>
+            </div>
+            <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+              Page {safePage} of {totalPages}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">ID &amp; Compliance Name</th>
+                  <th className="py-3 px-3">Function / Dept</th>
+                  <th className="py-3 px-3">Applicable Act &amp; Section</th>
+                  <th className="py-3 px-3">Periodicity &amp; Due Rule</th>
+                  <th className="py-3 px-3">Risk</th>
+                  <th className="py-3 px-3">Ownership</th>
+                  <th className="py-3 px-4 text-right">Details</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {paginatedRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-12 text-center text-slate-500 font-semibold">
+                      No compliances match the current search or filter criteria.
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedRows.map((row) => (
+                    <tr
+                      key={`${row.facilityKey || "ent"}-${row.id}`}
+                      onClick={() => setSelectedRow(row)}
+                      className="hover:bg-blue-50/40 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-4 max-w-[280px]">
+                        <div className="flex items-center gap-1.5 mb-0.5">
+                          <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
+                            {row.id}
+                          </span>
+                          {row.facilityName && (
+                            <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                              {row.facilityName}
+                            </span>
+                          )}
+                        </div>
+                        <div className="font-extrabold text-[#0C1B3A] leading-snug">
+                          {row.complianceName}
+                        </div>
+                        <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                          {row.description}
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="font-bold text-[#102D78]">{row.functionShortName}</div>
+                        <div className="text-[10px] text-slate-500">{row.department}</div>
+                      </td>
+
+                      <td className="py-3 px-3 max-w-[260px]">
+                        <div className="font-bold text-slate-800 line-clamp-1">{row.actAndRule}</div>
+                        <div className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">
+                          {row.sectionRef}
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-3 max-w-[190px]">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-[#102D78] text-[10px] font-extrabold">
+                          <Clock className="w-2.5 h-2.5" />
+                          {row.periodicity}
+                        </span>
+                        <div className="text-[10px] text-slate-500 line-clamp-1 mt-1">{row.dueRule}</div>
+                      </td>
+
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                            RISK_BADGE[row.riskClassification] || RISK_BADGE.Medium
+                          }`}
+                        >
+                          {row.riskClassification}
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="text-[11px] font-bold text-slate-700">{row.responsibleRole}</div>
+                        <div className="text-[10px] text-slate-400">Acct: {row.accountableRole}</div>
+                      </td>
+
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedRow(row);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EAF1FF] text-[#102D78] hover:bg-[#2457D6] hover:text-white text-[11px] font-extrabold transition-colors"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>View</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Footer */}
+          <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between text-xs">
+            <span className="text-slate-500 font-semibold">
+              Showing{" "}
+              <strong className="text-[#0C1B3A]">
+                {filteredRows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
+                {Math.min(safePage * PAGE_SIZE, filteredRows.length)}
+              </strong>{" "}
+              of <strong className="text-[#0C1B3A]">{filteredRows.length}</strong> compliances
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:border-[#2457D6] disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:border-[#2457D6] disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Next
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Full Compliance Details Modal */}
+      {selectedRow &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] bg-[#0C1B3A]/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setSelectedRow(null)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="bg-gradient-to-r from-[#0C1B3A] via-[#102D78] to-[#2457D6] text-white px-6 py-4 flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] font-extrabold uppercase tracking-wider">
+                    <span className="px-2 py-0.5 rounded bg-white/20 font-mono">{selectedRow.id}</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">{selectedRow.functionName}</span>
+                    <span className="px-2 py-0.5 rounded bg-white/15">{selectedRow.riskClassification} Risk</span>
+                    {selectedRow.verifiedStatutoryRule && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-400/25 text-sky-100">
+                        <ShieldCheck className="w-3 h-3" /> Statutory Verified
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-black leading-snug">{selectedRow.complianceName}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRow(null)}
+                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors"
+                  aria-label="Close details"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div className="p-6 overflow-y-auto space-y-5 text-xs">
+                {/* Statutory Reference Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+                      <Scale className="w-3.5 h-3.5 text-[#2457D6]" /> Applicable Act &amp; Rule
+                    </div>
+                    <div className="font-extrabold text-[#0C1B3A]">{selectedRow.actAndRule}</div>
+                    <div className="text-[11px] text-slate-600">{selectedRow.sectionRef}</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+                      <Building2 className="w-3.5 h-3.5 text-[#2457D6]" /> Governing Authority &amp; Form
+                    </div>
+                    <div className="font-extrabold text-[#0C1B3A]">{selectedRow.authority}</div>
+                    <div className="text-[11px] text-slate-600">Form / Ref: {selectedRow.formRef}</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+                      <Clock className="w-3.5 h-3.5 text-[#2457D6]" /> Periodicity &amp; Due Rule
+                    </div>
+                    <div className="font-extrabold text-[#0C1B3A]">{selectedRow.periodicity}</div>
+                    <div className="text-[11px] text-slate-600">{selectedRow.dueRule}</div>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-slate-400">
+                      <Users className="w-3.5 h-3.5 text-[#2457D6]" /> Role Ownership &amp; Department
+                    </div>
+                    <div className="font-extrabold text-[#0C1B3A]">{selectedRow.department}</div>
+                    <div className="text-[11px] text-slate-600">
+                      R: {selectedRow.responsibleRole} · A: {selectedRow.accountableRole} · Review: {selectedRow.reviewerRole}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Objective & Applicability */}
+                <div className="space-y-2">
+                  <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-[#102D78]">
+                    Compliance Objective &amp; Applicability
+                  </h4>
+                  <p className="text-slate-700 leading-relaxed bg-[#F8FAFD] border border-slate-200/80 rounded-xl p-3.5">
+                    {selectedRow.complianceObjective}
+                  </p>
+                  <div className="text-[11px] text-slate-600 px-1">
+                    <strong className="text-[#0C1B3A]">Applicability Criteria:</strong> {selectedRow.applicabilitySummary}
+                  </div>
+                </div>
+
+                {/* Step-by-Step Implementation Procedure */}
+                {selectedRow.implementationSteps.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#102D78]">
+                      <ClipboardList className="w-3.5 h-3.5 text-[#2457D6]" />
+                      Step-by-Step Implementation Procedure
+                    </h4>
+                    <ol className="space-y-1.5 bg-white border border-slate-200 rounded-xl p-3.5">
+                      {selectedRow.implementationSteps.map((step, i) => (
+                        <li key={i} className="flex items-start gap-2.5 text-slate-700">
+                          <span className="w-5 h-5 rounded-full bg-[#EAF1FF] text-[#102D78] font-extrabold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                            {i + 1}
+                          </span>
+                          <span className="leading-relaxed">{step}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {/* Evidence & Penalty Row */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-xl bg-blue-50/50 border border-blue-200/70 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-[#102D78]">
+                      <FileText className="w-3.5 h-3.5 text-[#2457D6]" /> Required Evidence &amp; Records
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">{selectedRow.evidenceRequirement}</p>
+                  </div>
+                  <div className="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200/70 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-rose-800">
+                      <ShieldAlert className="w-3.5 h-3.5 text-rose-600" /> Penalty / Non-Compliance Consequence
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">{selectedRow.penaltyForDelay}</p>
+                  </div>
+                </div>
+
+                {/* SOPs & CAPA Guidance */}
+                {selectedRow.requiredPoliciesAndSops.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-[#102D78]">
+                      Required Policies &amp; SOPs
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedRow.requiredPoliciesAndSops.map((sop) => (
+                        <span
+                          key={sop}
+                          className="px-2.5 py-1 rounded-lg bg-[#EAF1FF] text-[#102D78] font-bold text-[11px]"
+                        >
+                          {sop}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedRow.capaGuidance && (
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
+                    <div className="text-[10px] font-extrabold uppercase text-slate-500">
+                      Corrective Action (CAPA) Guidance
+                    </div>
+                    <p className="text-slate-700 leading-relaxed">{selectedRow.capaGuidance}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
+                <span className="text-[11px] text-slate-500 font-semibold">
+                  Reminder Window: <strong className="text-[#0C1B3A]">{selectedRow.reminderSchedule}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRow(null)}
+                  className="px-4 py-2 rounded-xl bg-[#0C1B3A] hover:bg-[#2457D6] text-white text-xs font-extrabold transition-colors"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+    </Layout>
+  );
+}

@@ -32,6 +32,7 @@ import HslCorePage from "@/pages/grc/HslCorePage";
 import HslClausePage from "@/pages/grc/HslClausePage";
 import FunctionComplianceWorkspacePage from "@/pages/grc/FunctionComplianceWorkspacePage";
 import ComplianceWorkflowsPage from "@/pages/grc/ComplianceWorkflowsPage";
+import MasterCompliancePage from "@/pages/grc/MasterCompliancePage";
 import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
 import DomainCompliancePage from "@/pages/grc/DomainCompliancePage";
 
@@ -67,6 +68,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/master-compliance"
+            element={
+              <ProtectedRoute>
+                <MasterCompliancePage />
               </ProtectedRoute>
             }
           />
