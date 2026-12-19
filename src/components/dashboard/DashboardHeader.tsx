@@ -2,7 +2,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ShieldCheck,
   Bell,
   User,
   MapPin,
@@ -14,7 +13,6 @@ import {
   ChevronDown,
   AlertTriangle,
   Clock,
-  Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import type { DashboardDataBundle } from "./types";
@@ -115,18 +113,8 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   return (
     <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#1D4ED8] text-white rounded-2xl p-5 sm:p-7 shadow-sm border border-blue-900/40 text-left">
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-        {/* Left: Branding, Welcome & Organization Details */}
+        {/* Left: Welcome & Organization Details */}
         <div className="space-y-3 flex-1 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] font-bold uppercase tracking-wider text-blue-100">
-              <ShieldCheck className="w-3.5 h-3.5 text-blue-300" />
-              <span>GOVENICS GRC Intelligence</span>
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/30 border border-blue-300/30 text-[10px] font-bold text-blue-100">
-              <Sparkles className="w-3 h-3" />
-              <span>{icp.roleLabel}</span>
-            </span>
-          </div>
 
           <div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-black font-heading tracking-tight text-white">

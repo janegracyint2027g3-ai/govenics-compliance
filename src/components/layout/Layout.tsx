@@ -520,9 +520,6 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
                   <span className="text-xs sm:text-sm font-extrabold text-[#0C1B3A] truncate font-heading">
                     {currentModule.label}
                   </span>
-                  <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-[#0C2D9C] border border-blue-100">
-                    {currentModule.group}
-                  </span>
                 </div>
                 <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
                   <span className="font-semibold text-[#2563EB]">
