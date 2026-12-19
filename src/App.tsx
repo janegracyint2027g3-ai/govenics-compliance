@@ -17,7 +17,6 @@ import DepartmentScorecardsPage from "@/pages/grc/DepartmentScorecardsPage";
 import CompanyScorecardsPage from "@/pages/grc/CompanyScorecardsPage";
 import ReportsAnalyticsPage from "@/pages/grc/ReportsAnalyticsPage";
 import AuditTrailPage from "@/pages/grc/AuditTrailPage";
-import SgrceLibraryPage from "@/pages/SgrceLibraryPage";
 import ComplianceEnquiryPage from "@/pages/ComplianceEnquiryPage";
 import ComplianceAnalyticsPage from "@/pages/grc/ComplianceAnalyticsPage";
 import ComplianceSchedulesPage from "@/pages/grc/ComplianceSchedulesPage";
@@ -41,9 +40,20 @@ const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
 ).replace(/\/$/, "");
 
+const ELIBRARY_PORTAL_URL = (
+  import.meta.env.VITE_ELIBRARY_URL || "https://govenics-elibrary.vercel.app"
+).replace(/\/$/, "");
+
 function ExternalLoginRedirect() {
   useEffect(() => {
     window.location.replace(`${PUBLIC_SITE_URL}/login`);
+  }, []);
+  return null;
+}
+
+function ExternalElibraryRedirect() {
+  useEffect(() => {
+    window.location.replace(ELIBRARY_PORTAL_URL);
   }, []);
   return null;
 }
@@ -326,7 +336,7 @@ function App() {
             path="/sgrc/e-library"
             element={
               <ProtectedRoute>
-                <SgrceLibraryPage />
+                <ExternalElibraryRedirect />
               </ProtectedRoute>
             }
           />

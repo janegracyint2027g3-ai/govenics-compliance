@@ -49,10 +49,14 @@ interface LayoutProps {
 const PUBLIC_SITE_URL =
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app";
 
+const ELIBRARY_PORTAL_URL = (
+  import.meta.env.VITE_ELIBRARY_URL || "https://govenics-elibrary.vercel.app"
+).replace(/\/$/, "");
+
 interface NavGroup {
   id: string;
   label: string;
-  items: Array<{ to: string; label: string; icon: any }>;
+  items: Array<{ to: string; label: string; icon: any; external?: boolean }>;
 }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -121,7 +125,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Support & Knowledge",
     items: [
       { to: "/grc/enquiries", label: "Expert Assistance", icon: MessageSquarePlus },
-      { to: "/sgrc/e-library", label: "My e-Library Portal", icon: BookOpen },
+      { to: ELIBRARY_PORTAL_URL, label: "My e-Library Portal", icon: BookOpen, external: true },
     ],
   },
 ];
@@ -246,22 +250,40 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
     });
   };
 
-  const renderNavLink = (item: { to: string; label: string; icon: any }, compact = false) => {
+  const renderNavLink = (item: { to: string; label: string; icon: any; external?: boolean }, compact = false) => {
     const Icon = item.icon;
-    const active = location.pathname === item.to;
+    const active = !item.external && location.pathname === item.to;
+    const className = `group relative flex items-center ${
+      compact ? "justify-center px-2 py-2.5" : "gap-2.5 px-3 py-1.5"
+    } rounded-xl text-[12px] font-medium transition-all duration-150 ${
+      active
+        ? "bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-semibold shadow-[0_6px_16px_-4px_rgba(37,99,235,0.55)]"
+        : "text-slate-300/90 hover:bg-white/[0.08] hover:text-white"
+    }`;
+
+    if (item.external) {
+      return (
+        <a
+          key={item.to}
+          href={item.to}
+          title={compact ? item.label : undefined}
+          onClick={() => setSidebarOpen(false)}
+          className={className}
+        >
+          <Icon className="w-4 h-4 shrink-0 transition-colors text-blue-300/85 group-hover:text-blue-200" />
+          {!compact && <span className="truncate">{item.label}</span>}
+          {!compact && <ExternalLink className="ml-auto w-3 h-3 text-blue-300/70 shrink-0" />}
+        </a>
+      );
+    }
+
     return (
       <Link
         key={item.to}
         to={item.to}
         title={compact ? item.label : undefined}
         onClick={() => setSidebarOpen(false)}
-        className={`group relative flex items-center ${
-          compact ? "justify-center px-2 py-2.5" : "gap-2.5 px-3 py-1.5"
-        } rounded-xl text-[12px] font-medium transition-all duration-150 ${
-          active
-            ? "bg-gradient-to-r from-[#2563EB] to-[#1D4ED8] text-white font-semibold shadow-[0_6px_16px_-4px_rgba(37,99,235,0.55)]"
-            : "text-slate-300/90 hover:bg-white/[0.08] hover:text-white"
-        }`}
+        className={className}
       >
         <Icon
           className={`w-4 h-4 shrink-0 transition-colors ${
@@ -552,7 +574,11 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
                           key={`${item.group}-${item.to}-${item.label}`}
                           type="button"
                           onClick={() => {
-                            navigate(item.to);
+                            if (item.to.startsWith("http")) {
+                              window.location.href = item.to;
+                            } else {
+                              navigate(item.to);
+                            }
                             setQuickOpen(false);
                             setQuickQuery("");
                           }}
