@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
 import { AuthProvider } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import AuthCallbackPage from "@/pages/AuthCallbackPage";
@@ -32,9 +32,9 @@ import HslClausePage from "@/pages/grc/HslClausePage";
 import FunctionComplianceWorkspacePage from "@/pages/grc/FunctionComplianceWorkspacePage";
 import ComplianceWorkflowsPage from "@/pages/grc/ComplianceWorkflowsPage";
 import MasterCompliancePage from "@/pages/grc/MasterCompliancePage";
-import OrganizationSetupCentrePage from "@/pages/grc/OrganizationSetupCentrePage";
 import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
 import DomainCompliancePage from "@/pages/grc/DomainCompliancePage";
+import { navigateToSetupCentre } from "@/utils/setupPortalHandoff";
 
 const PUBLIC_SITE_URL = (
   import.meta.env.VITE_PUBLIC_SITE_URL || "https://govnics-murex.vercel.app"
@@ -56,6 +56,27 @@ function ExternalElibraryRedirect() {
     window.location.replace(ELIBRARY_PORTAL_URL);
   }, []);
   return null;
+}
+
+function ExternalSetupRedirect() {
+  const { stepKey } = useParams<{ stepKey?: string }>();
+  useEffect(() => {
+    navigateToSetupCentre(stepKey);
+  }, [stepKey]);
+
+  return (
+    <div className="min-h-screen bg-[#F3F6FB] flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-8 max-w-md w-full text-center space-y-4">
+        <div className="w-8 h-8 border-4 border-blue-200 border-t-[#0C2D9C] rounded-full animate-spin mx-auto" />
+        <h1 className="text-base font-bold text-[#0C1B3A]">
+          Opening Organization Setup Centre...
+        </h1>
+        <p className="text-xs text-slate-500">
+          Transferring your GOVENICS session securely to the standalone Setup Centre app.
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function App() {
@@ -94,7 +115,7 @@ function App() {
             path="/grc/setup"
             element={
               <ProtectedRoute>
-                <OrganizationSetupCentrePage />
+                <ExternalSetupRedirect />
               </ProtectedRoute>
             }
           />
@@ -102,7 +123,7 @@ function App() {
             path="/grc/setup/:stepKey"
             element={
               <ProtectedRoute>
-                <OrganizationSetupCentrePage />
+                <ExternalSetupRedirect />
               </ProtectedRoute>
             }
           />

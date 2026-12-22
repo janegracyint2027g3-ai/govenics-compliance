@@ -9,6 +9,7 @@ import authCheckAvailability from './_handlers/auth/check-availability.js';
 import authSessions from './_handlers/auth/sessions.js';
 import authVisitorSession from './_handlers/auth/visitor-session.js';
 import authExchangeCode from './_handlers/auth/exchange-code.js';
+import authHandoff from './_handlers/auth/handoff.js';
 import companyProfile from './_handlers/company/profile.js';
 import organizationSetup from './_handlers/setup/organization-setup.js';
 
@@ -108,6 +109,7 @@ const exactRoutes = {
   '/api/auth/sessions': authSessions,
   '/api/auth/visitor-session': authVisitorSession,
   '/api/auth/exchange-code': authExchangeCode,
+  '/api/auth/handoff': authHandoff,
   '/api/company/profile': companyProfile,
   '/api/setup/state': organizationSetup,
   '/api/setup/activate-discovery': organizationSetup,

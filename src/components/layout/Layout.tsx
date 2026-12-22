@@ -56,7 +56,7 @@ const ELIBRARY_PORTAL_URL = (
 interface NavGroup {
   id: string;
   label: string;
-  items: Array<{ to: string; label: string; icon: any; external?: boolean }>;
+  items: Array<{ to: string; label: string; icon: any; external?: boolean; externalApp?: boolean }>;
 }
 
 const NAV_GROUPS: NavGroup[] = [
@@ -65,7 +65,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Command & Overview",
     items: [
       { to: "/dashboard", label: "Compliance Dashboard", icon: LayoutDashboard },
-      { to: "/grc/setup", label: "Organization Setup Centre", icon: Settings2 },
+      { to: "/grc/setup", label: "Organization Setup Centre", icon: Settings2, externalApp: true },
       { to: "/grc/master-compliance", label: "Master Compliance", icon: BookMarked },
       { to: "/grc/workflows", label: "Compliance Workflows", icon: Layers },
       { to: "/compliance-assessment", label: "Compliance Checklist", icon: CheckSquare },
@@ -250,7 +250,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
     });
   };
 
-  const renderNavLink = (item: { to: string; label: string; icon: any; external?: boolean }, compact = false) => {
+  const renderNavLink = (item: { to: string; label: string; icon: any; external?: boolean; externalApp?: boolean }, compact = false) => {
     const Icon = item.icon;
     const active = !item.external && location.pathname === item.to;
     const className = `group relative flex items-center ${
@@ -291,7 +291,10 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
           }`}
         />
         {!compact && <span className="truncate">{item.label}</span>}
-        {!compact && active && (
+        {!compact && item.externalApp && (
+          <ExternalLink className="ml-auto w-3 h-3 text-blue-300/70 shrink-0" />
+        )}
+        {!compact && !item.externalApp && active && (
           <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90 shrink-0" />
         )}
       </Link>

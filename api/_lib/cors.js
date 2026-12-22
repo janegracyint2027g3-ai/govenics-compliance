@@ -4,7 +4,10 @@
 export function setCorsHeaders(res, origin) {
   const allowedOrigins = [
     "https://govnics-murex.vercel.app",
+    "https://govenics-compliance.vercel.app",
+    "https://govenics-setup.vercel.app",
     "http://localhost:8081",
+    "http://localhost:8082",
     "http://localhost:3000",
   ];
 
