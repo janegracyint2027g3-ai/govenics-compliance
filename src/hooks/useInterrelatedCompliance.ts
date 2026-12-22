@@ -18,6 +18,11 @@ import {
   type HealthcareFacilityKey,
   type HealthcareWorkflowTemplate,
 } from "@/data/healthcareComplianceCatalogue";
+import {
+  getLocationSpecificTemplates,
+  resolveJurisdictionProfile,
+  type LocationComplianceTemplate,
+} from "@/data/locationComplianceEngine";
 
 export interface InterrelatedObligation {
   id: string;
@@ -29,6 +34,8 @@ export interface InterrelatedObligation {
   actAndRule: string;
   sectionRef: string;
   authority: string;
+  jurisdictionScope: "State-Specific" | "Country-Specific" | "Central / National";
+  jurisdictionLabel: string;
   formRef: string;
   description: string;
   frequency: string;
@@ -195,12 +202,16 @@ export function useInterrelatedCompliance() {
     [industryMode, facilityKey]
   );
 
+  const jurisdictionProfile = useMemo(() => resolveJurisdictionProfile(company), [company]);
+
   const obligations: InterrelatedObligation[] = useMemo(() => {
     const catMap = new Map(activeCategories.map((c) => [c.key, c]));
-    const activeCatalogue =
+    const baseCatalogue =
       industryMode === "healthcare"
         ? getObligationsForFacility(facilityKey)
         : FUNCTION_COMPLIANCE_CATALOGUE;
+    const locationTemplates = getLocationSpecificTemplates(company, industryMode);
+    const activeCatalogue = [...locationTemplates, ...baseCatalogue];
 
     const hasLiveWorklist = Object.values(worklistMap || {}).some(
       (r: any) => r?.status && toWorklistStatus(r.status) !== "To Do"
@@ -250,8 +261,10 @@ export function useInterrelatedCompliance() {
     let idx = 0;
 
     for (const tpl of activeCatalogue) {
+      const locTpl = tpl as Partial<LocationComplianceTemplate>;
+      const isLocTpl = Boolean(locTpl.jurisdictionScope);
       const ev = evaluateTemplateApplicability(tpl, company, checklistItems);
-      const applicable = industryMode === "healthcare" ? true : ev.applicable;
+      const applicable = isLocTpl || industryMode === "healthcare" ? true : ev.applicable;
       if (!applicable) continue;
 
       const hcTpl = tpl as Partial<HealthcareWorkflowTemplate>;
@@ -312,7 +325,9 @@ export function useInterrelatedCompliance() {
         department: tpl.department,
         actAndRule: tpl.actAndRule,
         sectionRef: tpl.sectionRef,
-        authority: hcTpl.authority || tpl.actAndRule.split(",")[0]?.trim() || "Statutory Authority",
+        authority: locTpl.regulatoryAuthority || hcTpl.authority || tpl.actAndRule.split(",")[0]?.trim() || "Statutory Authority",
+        jurisdictionScope: locTpl.jurisdictionScope || "Central / National",
+        jurisdictionLabel: locTpl.jurisdictionLabel || (jurisdictionProfile.isIndia ? "Central (India)" : jurisdictionProfile.countryLabel),
         formRef: tpl.formRef || "Statutory Filing",
         description: tpl.description,
         frequency: tpl.defaultPeriodicity,
@@ -352,7 +367,7 @@ export function useInterrelatedCompliance() {
     }
 
     return rows;
-  }, [activeCategories, industryMode, facilityKey, worklistMap, checklistItems, company, user, localOverrides]);
+  }, [activeCategories, industryMode, facilityKey, worklistMap, checklistItems, company, user, localOverrides, jurisdictionProfile]);
 
   const summary = useMemo(() => {
     const total = obligations.length;
@@ -439,6 +454,7 @@ export function useInterrelatedCompliance() {
     user,
     industryMode,
     facilityKey,
+    jurisdictionProfile,
     activeCategories,
     obligations,
     summary,

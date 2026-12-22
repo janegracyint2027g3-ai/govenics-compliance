@@ -64,6 +64,7 @@ import {
   detectIndustryMode,
   normalizeFacilityKey,
 } from "@/data/healthcareComplianceCatalogue";
+import { getLocationSpecificTemplates } from "@/data/locationComplianceEngine";
 import type { DashboardDataBundle } from "./types";
 
 export interface UnifiedEnterpriseDashboardProps {
@@ -271,10 +272,11 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
     [industryMode, facilityKey]
   );
 
-  const activeCatalogue = useMemo(
-    () => (industryMode === "healthcare" ? getObligationsForFacility(facilityKey) : FUNCTION_COMPLIANCE_CATALOGUE),
-    [industryMode, facilityKey]
-  );
+  const activeCatalogue = useMemo(() => {
+    const base = industryMode === "healthcare" ? getObligationsForFacility(facilityKey) : FUNCTION_COMPLIANCE_CATALOGUE;
+    const locTemplates = getLocationSpecificTemplates(company, industryMode);
+    return [...locTemplates, ...base];
+  }, [industryMode, facilityKey, company]);
 
   // ── CENTRALIZED OBLIGATION DATASET (Live records first; realistic sector sample states when untouched so all charts visualize richly) ──
   const allObligations: UnifiedObligation[] = useMemo(() => {
@@ -325,8 +327,9 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
 
     let idx = 0;
     for (const tpl of activeCatalogue) {
+      const isLocTpl = String(tpl.templateId || "").startsWith("LOC-");
       const ev = evaluateTemplateApplicability(tpl, company, bundle.checklistItems || []);
-      const applicable = industryMode === "healthcare" ? true : ev.applicable;
+      const applicable = isLocTpl || industryMode === "healthcare" ? true : ev.applicable;
       if (!applicable) continue;
 
       const saved = worklistRecords[tpl.templateId] || {};

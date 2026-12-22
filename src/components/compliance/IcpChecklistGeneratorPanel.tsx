@@ -21,6 +21,12 @@ import {
   Wand2,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import {
+  SUPPORTED_COUNTRIES,
+  getLocationSpecificTemplates,
+  getStatesForCountry,
+  resolveJurisdictionProfile,
+} from "@/data/locationComplianceEngine";
 
 interface ComplianceDomainGroup {
   groupId: string;
@@ -470,8 +476,56 @@ export const IcpChecklistGeneratorPanel: React.FC<IcpChecklistGeneratorPanelProp
       });
       const json = await res.json();
       if (res.ok && json.success && json.checklist) {
+        const mode: "healthcare" | "factory" | "other" = isHealthcareSelected
+          ? "healthcare"
+          : /manufactur|factory|industrial|chemical|firework|textile|auto/i.test(industrySector)
+            ? "factory"
+            : "other";
+
+        // Collect primary location + any additional multi-state locations
+        const targetStates = [stateName.trim()];
+        if (multiStateOperations && operatingStates.trim()) {
+          operatingStates
+            .split(/[,;\n]+/)
+            .map((s) => s.trim())
+            .filter((s) => s && !targetStates.some((t) => t.toLowerCase() === s.toLowerCase()))
+            .forEach((s) => targetStates.push(s));
+        }
+
+        const existingItems: any[] = Array.isArray(json.checklist.items) ? json.checklist.items : [];
+        const existingTitles = new Set(existingItems.map((it) => String(it.title || "").toLowerCase()));
+        const locationChecklistItems: any[] = [];
+
+        targetStates.forEach((st) => {
+          const locTemplates = getLocationSpecificTemplates(
+            { country, state: st, city, industrySector, subIndustry },
+            mode
+          );
+          locTemplates.forEach((lt) => {
+            if (existingTitles.has(lt.complianceName.toLowerCase())) return;
+            existingTitles.add(lt.complianceName.toLowerCase());
+            locationChecklistItems.push({
+              ruleId: lt.templateId,
+              title: lt.complianceName,
+              category: `${lt.jurisdictionLabel} · ${lt.department}`,
+              legislation: `${lt.actAndRule} (${lt.sectionRef})`,
+              authority: lt.regulatoryAuthority,
+              jurisdiction: lt.jurisdictionLabel,
+              frequency: lt.defaultPeriodicity,
+              deadline: lt.defaultDueRule,
+              priority: lt.riskClassification,
+              status: "Pending",
+              owner: lt.responsibleRole,
+              evidenceRequired: lt.evidenceRequirement,
+              applicabilityExplanation: `Location-specific statutory obligation triggered by operating in ${lt.jurisdictionLabel} under ${lt.regulatoryAuthority}.`,
+              verifiedStatutoryRule: lt.verifiedStatutoryRule,
+            });
+          });
+        });
+
         onGenerated({
           ...json.checklist,
+          items: [...locationChecklistItems, ...existingItems],
           icpProfile: {
             ...(json.checklist.icpProfile || {}),
             companyName: company?.companyName || user?.companyName,
@@ -602,24 +656,50 @@ export const IcpChecklistGeneratorPanel: React.FC<IcpChecklistGeneratorPanelProp
             </label>
 
             <label className="space-y-1">
-              <span className="font-bold text-slate-700">Country</span>
-              <input
-                type="text"
+              <span className="font-bold text-slate-700">Country *</span>
+              <select
                 value={country}
-                onChange={(e) => setCountry(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0C2D9C]"
-              />
+                onChange={(e) => {
+                  const nextCountry = e.target.value;
+                  setCountry(nextCountry);
+                  const states = getStatesForCountry(nextCountry);
+                  if (states.length > 0) setStateName(states[0].label);
+                }}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-[#0C2D9C]"
+              >
+                {!SUPPORTED_COUNTRIES.some((c) => c.label.toLowerCase() === country.toLowerCase()) && country && (
+                  <option value={country}>{country}</option>
+                )}
+                {SUPPORTED_COUNTRIES.map((c) => (
+                  <option key={c.key} value={c.label}>{c.label}</option>
+                ))}
+              </select>
             </label>
 
             <label className="space-y-1">
               <span className="font-bold text-slate-700">State / Jurisdiction *</span>
-              <input
-                type="text"
-                value={stateName}
-                onChange={(e) => setStateName(e.target.value)}
-                placeholder="e.g., Tamil Nadu"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0C2D9C]"
-              />
+              {getStatesForCountry(country).length > 0 ? (
+                <select
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-semibold focus:outline-none focus:border-[#0C2D9C]"
+                >
+                  {!getStatesForCountry(country).some((s) => s.label.toLowerCase() === stateName.toLowerCase()) && stateName && (
+                    <option value={stateName}>{stateName}</option>
+                  )}
+                  {getStatesForCountry(country).map((s) => (
+                    <option key={s.key} value={s.label}>{s.label}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  placeholder="e.g., Tamil Nadu / Kerala"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-[#0C2D9C]"
+                />
+              )}
             </label>
 
             <label className="space-y-1">
@@ -645,6 +725,27 @@ export const IcpChecklistGeneratorPanel: React.FC<IcpChecklistGeneratorPanelProp
               />
             </label>
           </div>
+
+          {(() => {
+            const jp = resolveJurisdictionProfile({ country, state: stateName, city });
+            const mode: "healthcare" | "factory" | "other" = isHealthcareSelected
+              ? "healthcare"
+              : /manufactur|factory|industrial|chemical|firework|textile|auto/i.test(industrySector)
+                ? "factory"
+                : "other";
+            const locCount = getLocationSpecificTemplates({ country, state: stateName, city, industrySector, subIndustry }, mode).length;
+            return (
+              <div className="px-3.5 py-2.5 rounded-xl bg-blue-50/70 border border-blue-200 text-[11px] text-[#0C1B3A] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-extrabold text-[#0C2D9C]">Location-Specific Statutory Pack ({jp.displayLabel}):</span>{" "}
+                  <span>{locCount} jurisdiction-specific obligations mapped to <strong>{jp.labourAuthority}</strong> &amp; <strong>{jp.spcbAuthority}</strong>.</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-white border border-blue-200 text-[#0C2D9C] font-extrabold text-[10px]">
+                  {jp.verifiedStatePack ? "Verified Jurisdiction Pack" : "Local Validation Flagged"}
+                </span>
+              </div>
+            );
+          })()}
 
           {employeeThresholdHints.length > 0 && (
             <div className="px-3 py-2 rounded-xl bg-[#EAF1FF]/70 border border-blue-200 text-[11px] text-[#0C2D9C] font-semibold">

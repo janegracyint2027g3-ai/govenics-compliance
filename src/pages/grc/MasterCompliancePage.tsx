@@ -21,6 +21,12 @@ import {
   type HealthcareWorkflowTemplate,
 } from "@/data/healthcareComplianceCatalogue";
 import {
+  SUPPORTED_COUNTRIES,
+  getLocationSpecificTemplates,
+  getStatesForCountry,
+  resolveJurisdictionProfile,
+} from "@/data/locationComplianceEngine";
+import {
   BookMarked,
   Search,
   Download,
@@ -55,6 +61,8 @@ interface MasterComplianceRow {
   actAndRule: string;
   sectionRef: string;
   authority: string;
+  jurisdictionScope: "State-Specific" | "Country-Specific" | "Central / National";
+  jurisdictionLabel: string;
   formRef: string;
   description: string;
   complianceObjective: string;
@@ -136,7 +144,11 @@ export default function MasterCompliancePage() {
   const { company, user } = useAuth();
   const industryMode = detectIndustryMode(company, user);
   const defaultFacilityKey = normalizeFacilityKey(company);
+  const orgJurisdiction = useMemo(() => resolveJurisdictionProfile(company), [company]);
 
+  const [selectedCountry, setSelectedCountry] = useState<string>(orgJurisdiction.countryLabel);
+  const [selectedState, setSelectedState] = useState<string>(orgJurisdiction.stateLabel);
+  const [jurisdictionScopeFilter, setJurisdictionScopeFilter] = useState<string>("all");
   const [facilityFilter, setFacilityFilter] = useState<string>(
     industryMode === "healthcare" ? defaultFacilityKey : "all"
   );
@@ -149,8 +161,77 @@ export default function MasterCompliancePage() {
   const [page, setPage] = useState<number>(1);
   const [selectedRow, setSelectedRow] = useState<MasterComplianceRow | null>(null);
 
-  // Build unified sector-appropriate Master Compliance list
+  const activeJurisdiction = useMemo(
+    () =>
+      resolveJurisdictionProfile({
+        country: selectedCountry,
+        state: selectedState,
+        city: company?.city,
+      }),
+    [selectedCountry, selectedState, company?.city]
+  );
+
+  // Build unified sector-appropriate + location-specific Master Compliance list
   const { masterRows, functionTabs } = useMemo(() => {
+    const locTemplates = getLocationSpecificTemplates(
+      {
+        country: selectedCountry,
+        state: selectedState,
+        city: company?.city,
+        industrySector: company?.industrySector,
+        subIndustry: company?.subIndustry,
+      },
+      industryMode
+    );
+    const catMapAll = new Map(FUNCTION_CATEGORIES.map((c) => [c.key, c]));
+    const locationRows: MasterComplianceRow[] = locTemplates.map((lt) => {
+      const cat = catMapAll.get(lt.functionKey);
+      const iso = resolveIsoMapping(lt.functionKey, lt.complianceName, lt.actAndRule);
+      return {
+        id: lt.templateId,
+        complianceName: lt.complianceName,
+        functionKey: lt.functionKey,
+        functionName: cat?.name || lt.department,
+        functionShortName: cat?.shortName || lt.department,
+        sectorLabel: lt.jurisdictionLabel,
+        actAndRule: lt.actAndRule,
+        sectionRef: lt.sectionRef,
+        authority: lt.regulatoryAuthority,
+        jurisdictionScope: lt.jurisdictionScope,
+        jurisdictionLabel: lt.jurisdictionLabel,
+        formRef: lt.sectionRef,
+        description: lt.description,
+        complianceObjective: lt.description,
+        periodicity: lt.defaultPeriodicity,
+        dueRule: lt.defaultDueRule,
+        reminderSchedule: "T-30 / T-15 / T-7 / T-1",
+        department: lt.department,
+        responsibleRole: lt.responsibleRole,
+        accountableRole: lt.accountableRole,
+        reviewerRole: lt.reviewerRole,
+        riskClassification: lt.riskClassification,
+        priorityTier: lt.riskClassification === "Critical" ? "P0 - Mandatory" : "P1 - Statutory",
+        isoStandard: iso.isoStandard,
+        isoClause: iso.isoClause,
+        penaltyForDelay: `As prescribed under ${lt.actAndRule} (${lt.jurisdictionLabel})`,
+        evidenceRequirement: lt.evidenceRequirement,
+        applicabilitySummary: `Location-specific obligation triggered by organization jurisdiction (${lt.jurisdictionLabel}).`,
+        applicableToOrg: true,
+        verifiedStatutoryRule: lt.verifiedStatutoryRule,
+        implementationSteps: [
+          `Confirm local registration/threshold under ${lt.actAndRule} in ${lt.jurisdictionLabel}.`,
+          `Prepare required filings and statutory registers for ${lt.regulatoryAuthority}.`,
+          `Complete internal verification (${lt.reviewerRole}) and sign-off (${lt.accountableRole}).`,
+          `Archive verified proof (${lt.evidenceRequirement}) in Evidence Vault.`,
+        ],
+        requiredPoliciesAndSops: [
+          `${lt.jurisdictionLabel} ${lt.department} Statutory SOP`,
+          `${lt.regulatoryAuthority} Filing Checklist`,
+        ],
+        capaGuidance: `If overdue in ${lt.jurisdictionLabel}, initiate CAPA immediately and file belated compliance with ${lt.regulatoryAuthority}.`,
+      };
+    });
+
     if (industryMode === "healthcare") {
       const facilityNameMap = new Map(
         HEALTHCARE_FACILITY_CLASSIFICATIONS.map((f) => [f.key, f.name])
@@ -169,48 +250,53 @@ export default function MasterCompliancePage() {
           ? HEALTHCARE_COMPLIANCE_CATALOGUE
           : HEALTHCARE_COMPLIANCE_CATALOGUE.filter((it) => it.facilityKey === facilityFilter);
 
-      const rows: MasterComplianceRow[] = scopedItems.map((it) => {
-        const fnMeta = fnMetaMap.get(it.functionKey);
-        const iso = resolveIsoMapping(it.functionKey, it.complianceName, it.actAndRule, it.facilityKey);
-        return {
-          id: it.templateId,
-          complianceName: it.complianceName,
-          functionKey: it.functionKey,
-          functionName: fnMeta?.name || it.department || "Healthcare Compliance",
-          functionShortName: fnMeta?.shortName || it.department || "Healthcare",
-          sectorLabel: "Healthcare",
-          facilityKey: it.facilityKey,
-          facilityName: facilityNameMap.get(it.facilityKey) || it.facilityKey,
-          actAndRule: it.actAndRule,
-          sectionRef: it.sectionRef,
-          authority: it.authority || "Regulatory Authority",
-          formRef: it.formRef || "Statutory Register / Filing",
-          description: it.description,
-          complianceObjective: it.complianceObjective || it.description,
-          periodicity: it.defaultPeriodicity,
-          dueRule: it.defaultDueRule,
-          reminderSchedule: it.reminderSchedule,
-          department: it.department,
-          responsibleRole: it.raciAssignment?.responsible || it.responsibleRole,
-          accountableRole: it.raciAssignment?.accountable || it.accountableRole,
-          reviewerRole: it.reviewerRole,
-          consultedRole: it.raciAssignment?.consulted,
-          informedRole: it.raciAssignment?.informed,
-          riskClassification: it.riskClassification,
-          priorityTier: it.priorityTier,
-          isoStandard: iso.isoStandard,
-          isoClause: iso.isoClause,
-          penaltyForDelay: it.penaltyNote || it.penaltyForDelay,
-          evidenceRequirement: it.evidenceRequirement,
-          applicabilitySummary: it.applicabilityRules || "Applicable to registered healthcare facilities",
-          applicableToOrg: it.facilityKey === defaultFacilityKey,
-          verifiedStatutoryRule: it.legalVerificationStatus === "Verified" || it.verifiedStatutoryRule,
-          implementationSteps: it.implementationSteps || [],
-          requiredPoliciesAndSops: it.requiredPoliciesAndSops || [],
-          capaGuidance: it.capaGuidance || "",
-          sourceDocument: it.sourceDocument,
-        };
-      });
+      const rows: MasterComplianceRow[] = [
+        ...locationRows,
+        ...scopedItems.map((it) => {
+          const fnMeta = fnMetaMap.get(it.functionKey);
+          const iso = resolveIsoMapping(it.functionKey, it.complianceName, it.actAndRule, it.facilityKey);
+          return {
+            id: it.templateId,
+            complianceName: it.complianceName,
+            functionKey: it.functionKey,
+            functionName: fnMeta?.name || it.department || "Healthcare Compliance",
+            functionShortName: fnMeta?.shortName || it.department || "Healthcare",
+            sectorLabel: "Healthcare",
+            facilityKey: it.facilityKey,
+            facilityName: facilityNameMap.get(it.facilityKey) || it.facilityKey,
+            actAndRule: it.actAndRule,
+            sectionRef: it.sectionRef,
+            authority: it.authority || "Regulatory Authority",
+            jurisdictionScope: "Central / National" as const,
+            jurisdictionLabel: activeJurisdiction.isIndia ? "Central (India)" : activeJurisdiction.countryLabel,
+            formRef: it.formRef || "Statutory Register / Filing",
+            description: it.description,
+            complianceObjective: it.complianceObjective || it.description,
+            periodicity: it.defaultPeriodicity,
+            dueRule: it.defaultDueRule,
+            reminderSchedule: it.reminderSchedule,
+            department: it.department,
+            responsibleRole: it.raciAssignment?.responsible || it.responsibleRole,
+            accountableRole: it.raciAssignment?.accountable || it.accountableRole,
+            reviewerRole: it.reviewerRole,
+            consultedRole: it.raciAssignment?.consulted,
+            informedRole: it.raciAssignment?.informed,
+            riskClassification: it.riskClassification,
+            priorityTier: it.priorityTier,
+            isoStandard: iso.isoStandard,
+            isoClause: iso.isoClause,
+            penaltyForDelay: it.penaltyNote || it.penaltyForDelay,
+            evidenceRequirement: it.evidenceRequirement,
+            applicabilitySummary: it.applicabilityRules || "Applicable to registered healthcare facilities",
+            applicableToOrg: it.facilityKey === defaultFacilityKey,
+            verifiedStatutoryRule: it.legalVerificationStatus === "Verified" || it.verifiedStatutoryRule,
+            implementationSteps: it.implementationSteps || [],
+            requiredPoliciesAndSops: it.requiredPoliciesAndSops || [],
+            capaGuidance: it.capaGuidance || "",
+            sourceDocument: it.sourceDocument,
+          };
+        }),
+      ];
 
       const tabMap = new Map<string, { key: string; shortName: string; count: number }>();
       rows.forEach((r) => {
@@ -225,54 +311,59 @@ export default function MasterCompliancePage() {
       };
     }
 
-    // Manufacturing / Factory / Enterprise Master Compliance Catalogue (150 verified rules)
+    // Manufacturing / Factory / Enterprise Master Compliance Catalogue (150 verified rules + Location Pack)
     const catMap = new Map(FUNCTION_CATEGORIES.map((c) => [c.key, c]));
-    const rows: MasterComplianceRow[] = FUNCTION_COMPLIANCE_CATALOGUE.map((tpl) => {
-      const cat = catMap.get(tpl.functionKey);
-      const ev = evaluateTemplateApplicability(tpl, company, []);
-      const iso = resolveIsoMapping(tpl.functionKey, tpl.complianceName, tpl.actAndRule);
-      return {
-        id: tpl.templateId,
-        complianceName: tpl.complianceName,
-        functionKey: tpl.functionKey,
-        functionName: cat?.name || tpl.functionKey,
-        functionShortName: cat?.shortName || tpl.functionKey,
-        sectorLabel: industryMode === "factory" ? "Manufacturing & Industrial" : "Enterprise",
-        actAndRule: tpl.actAndRule,
-        sectionRef: tpl.sectionRef,
-        authority: tpl.actAndRule.split(",")[0]?.trim() || "Statutory Authority",
-        formRef: tpl.formRef || "Statutory Return / Register",
-        description: tpl.description,
-        complianceObjective: tpl.description,
-        periodicity: tpl.defaultPeriodicity,
-        dueRule: tpl.defaultDueRule,
-        reminderSchedule: tpl.reminderSchedule,
-        department: tpl.department,
-        responsibleRole: tpl.responsibleRole,
-        accountableRole: tpl.accountableRole,
-        reviewerRole: tpl.reviewerRole,
-        riskClassification: tpl.riskClassification,
-        priorityTier: tpl.priorityTier,
-        isoStandard: iso.isoStandard,
-        isoClause: iso.isoClause,
-        penaltyForDelay: tpl.penaltyForDelay,
-        evidenceRequirement: tpl.evidenceRequirement,
-        applicabilitySummary: ev.applicabilityReason,
-        applicableToOrg: ev.applicable,
-        verifiedStatutoryRule: tpl.verifiedStatutoryRule,
-        implementationSteps: [
-          `Verify applicability criteria under ${tpl.actAndRule} (${tpl.sectionRef}).`,
-          `Prepare required records and ${tpl.formRef || "statutory documentation"} within the ${tpl.defaultPeriodicity} cycle.`,
-          `Submit for internal review (${tpl.reviewerRole}) and obtain sign-off from ${tpl.accountableRole}.`,
-          `Archive verified evidence (${tpl.evidenceRequirement}) in the Certifications Repository.`,
-        ],
-        requiredPoliciesAndSops: [
-          `${cat?.shortName || tpl.department} Statutory Compliance SOP`,
-          `${tpl.formRef || "Filing & Record Retention"} Verification Checklist`,
-        ],
-        capaGuidance: `If delayed beyond ${tpl.defaultDueRule}, log a non-compliance exception, assess statutory interest/late fee exposure, and file corrective submission immediately.`,
-      };
-    });
+    const rows: MasterComplianceRow[] = [
+      ...locationRows,
+      ...FUNCTION_COMPLIANCE_CATALOGUE.map((tpl) => {
+        const cat = catMap.get(tpl.functionKey);
+        const ev = evaluateTemplateApplicability(tpl, company, []);
+        const iso = resolveIsoMapping(tpl.functionKey, tpl.complianceName, tpl.actAndRule);
+        return {
+          id: tpl.templateId,
+          complianceName: tpl.complianceName,
+          functionKey: tpl.functionKey,
+          functionName: cat?.name || tpl.functionKey,
+          functionShortName: cat?.shortName || tpl.functionKey,
+          sectorLabel: industryMode === "factory" ? "Manufacturing & Industrial" : "Enterprise",
+          actAndRule: tpl.actAndRule,
+          sectionRef: tpl.sectionRef,
+          authority: tpl.actAndRule.split(",")[0]?.trim() || "Statutory Authority",
+          jurisdictionScope: "Central / National" as const,
+          jurisdictionLabel: activeJurisdiction.isIndia ? "Central (India)" : activeJurisdiction.countryLabel,
+          formRef: tpl.formRef || "Statutory Return / Register",
+          description: tpl.description,
+          complianceObjective: tpl.description,
+          periodicity: tpl.defaultPeriodicity,
+          dueRule: tpl.defaultDueRule,
+          reminderSchedule: tpl.reminderSchedule,
+          department: tpl.department,
+          responsibleRole: tpl.responsibleRole,
+          accountableRole: tpl.accountableRole,
+          reviewerRole: tpl.reviewerRole,
+          riskClassification: tpl.riskClassification,
+          priorityTier: tpl.priorityTier,
+          isoStandard: iso.isoStandard,
+          isoClause: iso.isoClause,
+          penaltyForDelay: tpl.penaltyForDelay,
+          evidenceRequirement: tpl.evidenceRequirement,
+          applicabilitySummary: ev.applicabilityReason,
+          applicableToOrg: ev.applicable,
+          verifiedStatutoryRule: tpl.verifiedStatutoryRule,
+          implementationSteps: [
+            `Verify applicability criteria under ${tpl.actAndRule} (${tpl.sectionRef}).`,
+            `Prepare required records and ${tpl.formRef || "statutory documentation"} within the ${tpl.defaultPeriodicity} cycle.`,
+            `Submit for internal review (${tpl.reviewerRole}) and obtain sign-off from ${tpl.accountableRole}.`,
+            `Archive verified evidence (${tpl.evidenceRequirement}) in the Certifications Repository.`,
+          ],
+          requiredPoliciesAndSops: [
+            `${cat?.shortName || tpl.department} Statutory Compliance SOP`,
+            `${tpl.formRef || "Filing & Record Retention"} Verification Checklist`,
+          ],
+          capaGuidance: `If delayed beyond ${tpl.defaultDueRule}, log a non-compliance exception, assess statutory interest/late fee exposure, and file corrective submission immediately.`,
+        };
+      }),
+    ];
 
     const tabs = FUNCTION_CATEGORIES.map((c) => ({
       key: c.key,
@@ -281,7 +372,7 @@ export default function MasterCompliancePage() {
     }));
 
     return { masterRows: rows, functionTabs: tabs };
-  }, [industryMode, facilityFilter, company, defaultFacilityKey]);
+  }, [industryMode, facilityFilter, company, defaultFacilityKey, selectedCountry, selectedState, activeJurisdiction]);
 
   const periodicityOptions = useMemo(() => {
     const set = new Set(masterRows.map((r) => r.periodicity).filter(Boolean));
@@ -296,6 +387,8 @@ export default function MasterCompliancePage() {
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return masterRows.filter((r) => {
+      if (jurisdictionScopeFilter === "location" && r.jurisdictionScope === "Central / National") return false;
+      if (jurisdictionScopeFilter === "central" && r.jurisdictionScope !== "Central / National") return false;
       if (functionFilter !== "all" && r.functionKey !== functionFilter) return false;
       if (riskFilter !== "all" && r.riskClassification !== riskFilter) return false;
       if (periodicityFilter !== "all" && r.periodicity !== periodicityFilter) return false;
@@ -303,12 +396,12 @@ export default function MasterCompliancePage() {
       if (applicabilityFilter === "applicable" && !r.applicableToOrg) return false;
       if (applicabilityFilter === "conditional" && r.applicableToOrg) return false;
       if (q) {
-        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.formRef} ${r.functionName} ${r.department} ${r.isoStandard} ${r.isoClause} ${r.periodicity} ${r.riskClassification} ${r.description}`.toLowerCase();
+        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.jurisdictionLabel} ${r.formRef} ${r.functionName} ${r.department} ${r.isoStandard} ${r.isoClause} ${r.periodicity} ${r.riskClassification} ${r.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [masterRows, functionFilter, riskFilter, periodicityFilter, isoFilter, applicabilityFilter, searchQuery]);
+  }, [masterRows, jurisdictionScopeFilter, functionFilter, riskFilter, periodicityFilter, isoFilter, applicabilityFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -327,6 +420,7 @@ export default function MasterCompliancePage() {
   }, [filteredRows]);
 
   const hasActiveFilters =
+    jurisdictionScopeFilter !== "all" ||
     functionFilter !== "all" ||
     riskFilter !== "all" ||
     periodicityFilter !== "all" ||
@@ -335,6 +429,7 @@ export default function MasterCompliancePage() {
     searchQuery.trim() !== "";
 
   const resetFilters = () => {
+    setJurisdictionScopeFilter("all");
     setFunctionFilter("all");
     setRiskFilter("all");
     setPeriodicityFilter("all");
@@ -440,6 +535,41 @@ export default function MasterCompliancePage() {
                   ))}
                 </select>
               )}
+              <select
+                value={selectedCountry}
+                onChange={(e) => {
+                  const nextCountry = e.target.value;
+                  setSelectedCountry(nextCountry);
+                  const states = getStatesForCountry(nextCountry);
+                  setSelectedState(states[0]?.label || nextCountry);
+                  setPage(1);
+                }}
+                aria-label="Jurisdiction Country"
+                className="px-3 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-bold focus:outline-none"
+              >
+                {SUPPORTED_COUNTRIES.map((c) => (
+                  <option key={c.key} value={c.label} className="text-[#0C1B3A]">
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              {getStatesForCountry(selectedCountry).length > 0 && (
+                <select
+                  value={selectedState}
+                  onChange={(e) => {
+                    setSelectedState(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Jurisdiction State"
+                  className="px-3 py-2 rounded-xl bg-white/15 border border-white/25 text-white text-xs font-bold focus:outline-none"
+                >
+                  {getStatesForCountry(selectedCountry).map((s) => (
+                    <option key={s.key} value={s.label} className="text-[#0C1B3A]">
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={handleExportCsv}
@@ -448,6 +578,42 @@ export default function MasterCompliancePage() {
                 <Download className="w-3.5 h-3.5 text-[#2457D6]" />
                 <span>Export Master CSV</span>
               </button>
+            </div>
+          </div>
+          {/* Active Location Authorities Strip */}
+          <div className="mt-3 pt-3 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-100">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-white/15 font-extrabold text-white">
+                Active Jurisdiction: {activeJurisdiction.displayLabel}
+              </span>
+              <span>SPCB/Env: <strong className="text-white">{activeJurisdiction.spcbAuthority}</strong></span>
+              <span>·</span>
+              <span>Labour: <strong className="text-white">{activeJurisdiction.labourAuthority}</strong></span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "All Rules" },
+                  { id: "location", label: `${activeJurisdiction.stateLabel} Specific` },
+                  { id: "central", label: "Central / National" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setJurisdictionScopeFilter(opt.id);
+                    setPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition ${
+                    jurisdictionScopeFilter === opt.id
+                      ? "bg-white text-[#0C1B3A]"
+                      : "bg-white/10 text-blue-100 hover:bg-white/20"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
