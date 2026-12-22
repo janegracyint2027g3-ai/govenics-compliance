@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
-import { AuthProvider } from "@/context/AuthContext";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import AuthCallbackPage from "@/pages/AuthCallbackPage";
 import DashboardPage from "@/pages/DashboardPage";
@@ -60,23 +60,12 @@ function ExternalElibraryRedirect() {
 
 function ExternalSetupRedirect() {
   const { stepKey } = useParams<{ stepKey?: string }>();
+  const { user, company } = useAuth();
   useEffect(() => {
-    navigateToSetupCentre(stepKey);
-  }, [stepKey]);
+    navigateToSetupCentre(stepKey, { user, company });
+  }, [stepKey, user, company]);
 
-  return (
-    <div className="min-h-screen bg-[#F3F6FB] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-md p-8 max-w-md w-full text-center space-y-4">
-        <div className="w-8 h-8 border-4 border-blue-200 border-t-[#0C2D9C] rounded-full animate-spin mx-auto" />
-        <h1 className="text-base font-bold text-[#0C1B3A]">
-          Opening Organization Setup Centre...
-        </h1>
-        <p className="text-xs text-slate-500">
-          Transferring your GOVENICS session securely to the standalone Setup Centre app.
-        </p>
-      </div>
-    </div>
-  );
+  return null;
 }
 
 function App() {

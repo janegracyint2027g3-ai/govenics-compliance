@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
+import { navigateToSetupCentre } from "@/utils/setupPortalHandoff";
 import {
   OFFICER_AND_DOMAIN_TABS,
 } from "@/components/compliance/ComplianceOfficerAndDomainBar";
@@ -277,6 +278,25 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
       );
     }
 
+    if (item.externalApp) {
+      return (
+        <button
+          key={item.to}
+          type="button"
+          title={compact ? item.label : undefined}
+          onClick={() => {
+            setSidebarOpen(false);
+            navigateToSetupCentre(undefined, { user, company });
+          }}
+          className={`w-full text-left ${className}`}
+        >
+          <Icon className="w-4 h-4 shrink-0 transition-colors text-blue-300/85 group-hover:text-blue-200" />
+          {!compact && <span className="truncate">{item.label}</span>}
+          {!compact && <ExternalLink className="ml-auto w-3 h-3 text-blue-300/70 shrink-0" />}
+        </button>
+      );
+    }
+
     return (
       <Link
         key={item.to}
@@ -291,10 +311,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
           }`}
         />
         {!compact && <span className="truncate">{item.label}</span>}
-        {!compact && item.externalApp && (
-          <ExternalLink className="ml-auto w-3 h-3 text-blue-300/70 shrink-0" />
-        )}
-        {!compact && !item.externalApp && active && (
+        {!compact && active && (
           <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90 shrink-0" />
         )}
       </Link>
@@ -574,7 +591,9 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
                           key={`${item.group}-${item.to}-${item.label}`}
                           type="button"
                           onClick={() => {
-                            if (item.to.startsWith("http")) {
+                            if (item.to === "/grc/setup") {
+                              navigateToSetupCentre(undefined, { user, company });
+                            } else if (item.to.startsWith("http")) {
                               window.location.href = item.to;
                             } else {
                               navigate(item.to);
