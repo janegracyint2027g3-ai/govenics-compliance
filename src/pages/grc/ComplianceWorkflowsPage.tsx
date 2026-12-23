@@ -125,7 +125,78 @@ export default function ComplianceWorkflowsPage() {
       }
       if (wlRes.status === "fulfilled" && wlRes.value.ok) {
         const j = await wlRes.value.json();
-        if (j?.success && j.records) setWorklistRecords(j.records);
+        if (j?.success && j.records) {
+          setWorklistRecords(j.records);
+          const liveEntries = Object.values(j.records as Record<string, any>).filter(
+            (rec: any) => rec && (rec.generatedByAdminAgent || rec.complianceName)
+          );
+          if (liveEntries.length > 0) {
+            const mappedLive: ComplianceWorkItem[] = liveEntries.map((rec: any, idx: number) => {
+              const rawSt = String(rec.status || "To Do");
+              const execStatus: WorkItemExecutionStatus =
+                rawSt === "Completed" || rawSt === "In Progress" || rawSt === "In Review" || rawSt === "Blocked" || rawSt === "Rework Required" || rawSt === "Cancelled"
+                  ? (rawSt as WorkItemExecutionStatus)
+                  : "To Do";
+              const prio =
+                rec.riskClassification === "Critical" || rec.riskClassification === "High" || rec.riskClassification === "Low"
+                  ? rec.riskClassification
+                  : "Medium";
+              const freq =
+                rec.frequency === "Daily" || rec.frequency === "Weekly" || rec.frequency === "Monthly" || rec.frequency === "Quarterly" || rec.frequency === "Half-Yearly" || rec.frequency === "Annual"
+                  ? rec.frequency
+                  : "Annual";
+              return {
+                workItemId: rec.templateId || `WI-LIVE-${idx + 1}`,
+                complianceId: rec.templateId || `COMP-${idx + 1}`,
+                complianceName: rec.complianceName || rec.templateId || "Compliance Obligation",
+                taskTitle: `${rec.complianceName || rec.templateId}${rec.actAndRule ? ` — ${rec.actAndRule}` : ""}`,
+                complianceFunction: rec.department || rec.functionKey || "Statutory Compliance",
+                compliancePeriod: new Date().toISOString().slice(0, 7),
+                department: rec.department || "Compliance",
+                subdepartment: rec.templateName || "Admin-Generated Worklist",
+                organization: company?.companyName || user?.companyName || "GOVENICS Organization",
+                legalEntity: company?.businessRegistrationType || "Registered Entity",
+                facilityLocation: rec.jurisdiction || [company?.city, company?.state, company?.country].filter(Boolean).join(", ") || "India",
+                wardOrBranch: company?.city || company?.state || "Primary Unit",
+                responsibleRole: rec.responsibleRole || "CCO",
+                assignedEmployee: rec.owner || user?.fullName || "Compliance Owner",
+                assignedEmail: rec.ownerEmail || user?.email || "",
+                accountableOwner: rec.accountableRole || "CCO",
+                reviewerApprover: rec.accountableRole || "CCO",
+                backupOwner: "Compliance Manager",
+                regulatoryAuthority: rec.authority || "Statutory Authority",
+                jurisdiction: rec.jurisdiction || company?.state || "India",
+                startDate: (rec.updatedAt || new Date().toISOString()).slice(0, 10),
+                dueDate: rec.dueDate || new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+                recurrenceFrequency: freq,
+                priority: prio,
+                riskClassification: prio,
+                executionStatus: execStatus,
+                approvalStatus: execStatus === "Completed" ? "Approved" : execStatus === "In Review" ? "Under Review" : "Pending",
+                dependencies: [],
+                evidenceRefs: [],
+                exceptions: [],
+                comments: Array.isArray(rec.comments)
+                  ? rec.comments.map((c: any, ci: number) => ({
+                      id: `CMT-${ci}`,
+                      authorName: c.actor || "User",
+                      authorRole: rec.responsibleRole || "FO",
+                      text: c.text || "",
+                      createdAt: String(c.timestamp || "").slice(0, 10),
+                    }))
+                  : [],
+                jiraIssueKey: rec.jiraIssueKey || undefined,
+                jiraSyncStatus: rec.jiraIssueKey ? "Synced" : "Not Synced",
+                isDemo: false,
+              };
+            });
+            setWorkItems((prev) => {
+              const liveIds = new Set(mappedLive.map((m) => m.workItemId));
+              const remaining = prev.filter((p) => !liveIds.has(p.workItemId) && p.isDemo);
+              return [...mappedLive, ...remaining];
+            });
+          }
+        }
       }
     } finally {
       setLoading(false);
@@ -276,8 +347,9 @@ export default function ComplianceWorkflowsPage() {
     });
   }, [roleScopedItems, deptFilter, statusFilter, riskFilter, freqFilter, locationFilter, searchQuery]);
 
-  // Handlers for live status progression, approval decisions & comments (propagates across dependent tasks!)
+  // Handlers for live status progression, approval decisions & comments (propagates across dependent tasks AND pushes to Jira GV!)
   const handleUpdateStatus = (workItemId: string, nextStatus: WorkItemExecutionStatus) => {
+    const targetItem = workItems.find((w) => w.workItemId === workItemId);
     setWorkItems((prev) =>
       prev.map((it) => {
         if (it.workItemId === workItemId) {
@@ -310,6 +382,32 @@ export default function ComplianceWorkflowsPage() {
         return it;
       })
     );
+
+    // Persist live status transition to Redis + push straight to Jira Project GV so Admin sees live progress
+    if (targetItem && !targetItem.isDemo) {
+      const mappedStatus =
+        nextStatus === "Completed" || nextStatus === "In Progress" || nextStatus === "In Review"
+          ? nextStatus
+          : "To Do";
+      const orgId = company?.companyId || user?.companyId || "";
+      fetch("/api/compliance/function-worklist", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: orgId || undefined,
+          companyName: company?.companyName || user?.companyName,
+          templateId: targetItem.workItemId,
+          functionKey: targetItem.complianceFunction,
+          complianceName: targetItem.complianceName,
+          category: targetItem.department,
+          status: mappedStatus,
+          dueDate: targetItem.dueDate,
+          jiraIssueKey: targetItem.jiraIssueKey,
+          comment: `Status updated to ${nextStatus} by ${user?.fullName || user?.email || "User"} in Compliance Workflows`,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const handleApproveDecision = (workItemId: string, decision: "Approved" | "Rework Required") => {
@@ -317,6 +415,7 @@ export default function ComplianceWorkflowsPage() {
   };
 
   const handleAddComment = (workItemId: string, text: string) => {
+    const targetItem = workItems.find((w) => w.workItemId === workItemId);
     setWorkItems((prev) =>
       prev.map((it) =>
         it.workItemId === workItemId
@@ -336,6 +435,23 @@ export default function ComplianceWorkflowsPage() {
           : it
       )
     );
+    if (targetItem && !targetItem.isDemo) {
+      const orgId = company?.companyId || user?.companyId || "";
+      fetch("/api/compliance/function-worklist", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: orgId || undefined,
+          companyName: company?.companyName || user?.companyName,
+          templateId: targetItem.workItemId,
+          complianceName: targetItem.complianceName,
+          category: targetItem.department,
+          jiraIssueKey: targetItem.jiraIssueKey,
+          comment: text,
+        }),
+      }).catch(() => {});
+    }
   };
 
   const selectedItem = useMemo(
