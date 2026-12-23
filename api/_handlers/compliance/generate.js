@@ -4,6 +4,7 @@
 import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { evaluateIcpObligations } from "../../_lib/icpComplianceEngine.js";
+import { loadOrganizationSetupState, resolveRoleJiraMappingForObligation } from "../../_lib/setupRoleJiraMapper.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 
 export function buildChecklistSummary(items = [], generatedAt = new Date().toISOString()) {
@@ -128,6 +129,9 @@ export default async function handler(req, res) {
       customRequirement: body.customRequirement || "",
     });
 
+    // ─── Load Organization Setup Centre Roles & Key Persons for Jira Mapping ──
+    const setupState = await loadOrganizationSetupState(effectiveCompanyId);
+
     // ─── Preserve existing item statuses & notes on regeneration ──────────
     const existingRaw = await redis.get(KEYS.checklist(effectiveCompanyId));
     let existingChecklist = null;
@@ -138,8 +142,18 @@ export default async function handler(req, res) {
     const checklistItems = obligations.map((rule) => {
       const existing = existingChecklist?.items?.find((i) => i.ruleId === rule.ruleId);
       const currentStatus = existing?.status || existing?.completionStatus || "Not Started";
+      const roleMap = resolveRoleJiraMappingForObligation(setupState, rule, user);
       return {
         ...rule,
+        functionKey: roleMap.functionKey,
+        department: roleMap.department,
+        owner: roleMap.jiraMapping.assigneeName,
+        ownerEmail: roleMap.jiraMapping.assigneeEmail,
+        responsibleRole: roleMap.raciAssignment.responsibleRole,
+        accountableRole: roleMap.raciAssignment.accountableRole,
+        raciAssignment: roleMap.raciAssignment,
+        jiraMapping: roleMap.jiraMapping,
+        mappedFromSetupCentre: roleMap.mappedFromSetupCentre,
         status: currentStatus,
         completionStatus: currentStatus,
         notes: existing?.notes || "",
@@ -215,11 +229,14 @@ export default async function handler(req, res) {
       items: checklistItems.map((it) => ({
         ruleId: it.ruleId,
         requirement: it.title,
-        department: it.category || "Compliance & Legal",
+        department: it.department || it.category || "Compliance & Legal",
         regulation: it.legislation || "Applicable Regulation",
         complianceStatus: statusToGrc(it.status),
         assessmentDate: generatedAt,
-        responsiblePerson: user.fullName || user.email || "",
+        responsiblePerson: it.owner || user.fullName || user.email || "",
+        responsibleRole: it.responsibleRole || "FO",
+        accountableRole: it.accountableRole || "CCO",
+        jiraMapping: it.jiraMapping || null,
         assessorName: user.fullName || "",
         evidenceRefs: it.uploadedDocuments || [],
         riskRating: it.priority || "Medium",
@@ -241,13 +258,81 @@ export default async function handler(req, res) {
       await redis.sadd(`grc:assessment:list:${effectiveCompanyId}`, syncAssessmentId);
     }
 
+    // ─── Auto-Map Setup Centre Roles to Jira on Compliance Generation (Non-blocking) ──
+    let jiraSyncSummary = { triggered: false, mappedCount: 0, mappedFromSetupCentre: Boolean(setupState) };
+    try {
+      const supabaseUrl = (
+        process.env.SUPABASE_URL ||
+        process.env.VITE_SUPABASE_URL ||
+        process.env.Project_URL ||
+        ""
+      ).replace(/\/$/, "");
+      const supabaseServiceKey =
+        process.env.SUPABASE_SERVICE_ROLE_KEY ||
+        process.env.SUPABASE_SERVICE_KEY ||
+        process.env.Secret_key ||
+        "";
+
+      const applicableForJira = checklistItems.filter((it) => it.status !== "Not Applicable");
+      jiraSyncSummary.mappedCount = applicableForJira.length;
+
+      if (supabaseUrl && supabaseServiceKey && applicableForJira.length > 0) {
+        const jiraPayload = {
+          action: "sync_checklist_obligations",
+          companyId: effectiveCompanyId,
+          companyName: effectiveProfile.companyName || "",
+          actor: user.email || user.userId,
+          preventDuplicate: true,
+          obligations: applicableForJira.slice(0, 40).map((it) => ({
+            obligationId: it.ruleId,
+            complianceName: it.title,
+            category: it.category,
+            functionKey: it.functionKey,
+            department: it.department,
+            legislation: it.legislation,
+            priority: it.priority,
+            status: it.status,
+            dueDate: it.internalDeadline || it.deadline || null,
+            assigneeName: it.jiraMapping?.assigneeName || it.owner,
+            assigneeEmail: it.jiraMapping?.assigneeEmail || it.ownerEmail || user.email,
+            jiraAccountId: it.jiraMapping?.jiraAccountId || null,
+            reporterName: it.jiraMapping?.reporterName || user.fullName,
+            reporterEmail: it.jiraMapping?.reporterEmail || user.email,
+            responsibleRole: it.jiraMapping?.responsibleRole || it.responsibleRole,
+            accountableRole: it.jiraMapping?.accountableRole || it.accountableRole,
+            consultedRole: it.jiraMapping?.consultedRole,
+            informedRole: it.jiraMapping?.informedRole,
+            approvalRequired: it.jiraMapping?.approvalRequired,
+            labels: it.jiraMapping?.labels || [],
+            raciSummary: it.jiraMapping?.raciSummary || "",
+          })),
+        };
+
+        const jiraRes = await fetch(`${supabaseUrl}/functions/v1/jira-compliance-engine`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${supabaseServiceKey}`,
+            apikey: supabaseServiceKey,
+          },
+          body: JSON.stringify(jiraPayload),
+          signal: AbortSignal.timeout(8000),
+        });
+        jiraSyncSummary.triggered = jiraRes.ok;
+      }
+    } catch {
+      // Best-effort non-blocking background Jira sync
+    }
+
     await auditLog(user.userId, "ICP_CHECKLIST_GENERATED", {
       companyId: effectiveCompanyId,
       icpKey: icp.icpKey,
       totalItems: checklistItems.length,
+      rolesMappedFromSetupCentre: Boolean(setupState?.rolesRaci?.length),
+      jiraSyncTriggered: jiraSyncSummary.triggered,
     });
 
-    return successResponse(res, { checklist });
+    return successResponse(res, { checklist, jiraSyncSummary });
   } catch (err) {
     console.error("[compliance/generate] Error:", err);
     return errorResponse(res, 500, "Error generating compliance checklist.");

@@ -3,6 +3,7 @@
 
 import { setCorsHeaders, handleOptions, errorResponse, successResponse } from "../../_lib/cors.js";
 import { getAuthenticatedUser, checkRateLimit } from "../../_lib/auth.js";
+import { loadOrganizationSetupState, resolveRoleJiraMappingForObligation } from "../../_lib/setupRoleJiraMapper.js";
 
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
@@ -38,20 +39,60 @@ export default async function handler(req, res) {
 
     const auth = await getAuthenticatedUser(req).catch(() => null);
     const actor = auth?.email || auth?.userId || "compliance-portal";
+    const effectiveCompanyId = req.body?.companyId || req.query?.companyId || auth?.companyId || auth?.userId;
 
-    const payload =
-      req.method === "GET"
-        ? {
-            action: "get_monitoring",
-            companyId: req.query?.companyId || auth?.companyId || undefined,
-          }
-        : {
-            ...(req.body || {}),
-            companyId: req.body?.companyId || auth?.companyId,
-            assigneeEmail: req.body?.assigneeEmail || auth?.email,
-            assigneeUserId: req.body?.assigneeUserId || auth?.userId,
-            actor: req.body?.actor || actor,
-          };
+    let payload;
+    if (req.method === "GET") {
+      payload = {
+        action: "get_monitoring",
+        companyId: effectiveCompanyId || undefined,
+      };
+    } else {
+      const body = req.body || {};
+      // Resolve Organization Setup Centre Roles & Key Persons -> Jira Assignee / Labels / RACI
+      const setupState = await loadOrganizationSetupState(effectiveCompanyId);
+      const roleMap = resolveRoleJiraMappingForObligation(setupState, body, auth);
+
+      const enrichItem = (item) => {
+        const m = resolveRoleJiraMappingForObligation(setupState, item, auth);
+        return {
+          ...item,
+          assigneeName: item.assigneeName || m.jiraMapping.assigneeName,
+          assigneeEmail: item.assigneeEmail || m.jiraMapping.assigneeEmail || auth?.email,
+          jiraAccountId: item.jiraAccountId || m.jiraMapping.jiraAccountId,
+          reporterName: item.reporterName || m.jiraMapping.reporterName,
+          reporterEmail: item.reporterEmail || m.jiraMapping.reporterEmail || auth?.email,
+          responsibleRole: item.responsibleRole || m.jiraMapping.responsibleRole,
+          accountableRole: item.accountableRole || m.jiraMapping.accountableRole,
+          consultedRole: item.consultedRole || m.jiraMapping.consultedRole,
+          informedRole: item.informedRole || m.jiraMapping.informedRole,
+          approvalRequired: item.approvalRequired ?? m.jiraMapping.approvalRequired,
+          labels: Array.isArray(item.labels) && item.labels.length > 0 ? item.labels : m.jiraMapping.labels,
+          raciSummary: item.raciSummary || m.jiraMapping.raciSummary,
+        };
+      };
+
+      payload = {
+        ...body,
+        companyId: effectiveCompanyId,
+        assigneeName: body.assigneeName || roleMap.jiraMapping.assigneeName,
+        assigneeEmail: body.assigneeEmail || roleMap.jiraMapping.assigneeEmail || auth?.email,
+        jiraAccountId: body.jiraAccountId || roleMap.jiraMapping.jiraAccountId,
+        reporterName: body.reporterName || roleMap.jiraMapping.reporterName,
+        reporterEmail: body.reporterEmail || roleMap.jiraMapping.reporterEmail || auth?.email,
+        responsibleRole: body.responsibleRole || roleMap.jiraMapping.responsibleRole,
+        accountableRole: body.accountableRole || roleMap.jiraMapping.accountableRole,
+        consultedRole: body.consultedRole || roleMap.jiraMapping.consultedRole,
+        informedRole: body.informedRole || roleMap.jiraMapping.informedRole,
+        approvalRequired: body.approvalRequired ?? roleMap.jiraMapping.approvalRequired,
+        labels: Array.isArray(body.labels) && body.labels.length > 0 ? body.labels : roleMap.jiraMapping.labels,
+        raciSummary: body.raciSummary || roleMap.jiraMapping.raciSummary,
+        assigneeUserId: body.assigneeUserId || auth?.userId,
+        actor: body.actor || actor,
+        ...(Array.isArray(body.obligations) ? { obligations: body.obligations.map(enrichItem) } : {}),
+        ...(Array.isArray(body.tasks) ? { tasks: body.tasks.map(enrichItem) } : {}),
+      };
+    }
 
     const fnRes = await fetch(`${SUPABASE_URL}/functions/v1/jira-compliance-engine`, {
       method: "POST",
