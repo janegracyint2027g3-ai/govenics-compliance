@@ -5,6 +5,7 @@ import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { evaluateIcpObligations } from "../../_lib/icpComplianceEngine.js";
 import { loadOrganizationSetupState, resolveRoleJiraMappingForObligation } from "../../_lib/setupRoleJiraMapper.js";
+import { getBackendLocationObligations } from "../../_lib/locationObligations.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 
 export function buildChecklistSummary(items = [], generatedAt = new Date().toISOString()) {
@@ -122,12 +123,24 @@ export default async function handler(req, res) {
     };
 
     // ─── Run ICP-Specific Compliance Intelligence Engine ──────────────────
-    const { icp, activeCategories, assessmentScope, obligations } = evaluateIcpObligations({
+    const { icp, activeCategories, assessmentScope, obligations: baseObligations } = evaluateIcpObligations({
       profileInput: effectiveProfile,
       selectedCategories: Array.isArray(body.selectedCategories) ? body.selectedCategories : [],
       assessmentScope: body.assessmentScope || "Complete Compliance Assessment",
       customRequirement: body.customRequirement || "",
     });
+
+    // ─── Merge Country + State Location-Specific Statutory Obligations ────
+    const locationObligations = getBackendLocationObligations({
+      country: effectiveProfile.country,
+      state: effectiveProfile.state,
+      city: effectiveProfile.city,
+      industrySector: effectiveProfile.industrySector,
+      subIndustry: effectiveProfile.subIndustry,
+    });
+    const seenBaseTitles = new Set(baseObligations.map((o) => String(o.title || "").toLowerCase()));
+    const dedupedLoc = locationObligations.filter((o) => !seenBaseTitles.has(String(o.title || "").toLowerCase()));
+    const obligations = [...dedupedLoc, ...baseObligations];
 
     // ─── Load Organization Setup Centre Roles & Key Persons for Jira Mapping ──
     const setupState = await loadOrganizationSetupState(effectiveCompanyId);

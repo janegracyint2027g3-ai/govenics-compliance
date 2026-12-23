@@ -5,6 +5,7 @@ import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 import { buildChecklistSummary } from "./generate.js";
+import { loadOrganizationSetupState, resolveRoleJiraMappingForObligation } from "../../_lib/setupRoleJiraMapper.js";
 
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
@@ -183,44 +184,81 @@ export default async function handler(req, res) {
         typeof checklistRaw === "string" ? JSON.parse(checklistRaw) : checklistRaw;
 
       if (syncAllToJira) {
+        const setupState = await loadOrganizationSetupState(effectiveCompanyId);
         const applicableItems = (checklist.items || []).filter(
           (it) => it.status !== "Not Applicable"
         );
         const period = new Date().toISOString().slice(0, 7);
-        const jiraRes = await callJiraEngine({
-          action: "activate_category",
-          companyId: effectiveCompanyId,
-          companyName: user.companyName || "GOVENICS Organization",
-          category: "Statutory Compliance Checklist",
-          assigneeEmail: user.email,
-          assigneeUserId: user.userId,
-          obligations: applicableItems.map((it) => ({
-            obligationId: it.ruleId,
-            complianceName: it.title,
-            statutoryReference: it.legislation || "Applicable Regulation",
-            compliancePeriod: String(it.frequency || "").toLowerCase().includes("annual")
-              ? String(new Date().getFullYear())
-              : period,
-            periodicity: it.frequency || "Monthly",
-            dueDate: /^\d{4}-\d{2}-\d{2}$/.test(it.internalDeadline || it.deadline || "")
-              ? it.internalDeadline || it.deadline
-              : undefined,
-            jurisdiction: "India",
-            authority: it.category || "Compliance & Legal",
-            requiredDocuments: Array.isArray(it.requiredDocuments)
-              ? it.requiredDocuments.join(", ")
-              : it.requiredDocuments || "",
-            priority: it.priority || "Medium",
-            riskLevel: it.priority || "Medium",
-          })),
-        });
+
+        // Group by function/department so each Jira Parent Task & Subtask shows its exact Setup Centre RACI roles
+        const byFn = new Map();
+        for (const it of applicableItems) {
+          const roleMap = resolveRoleJiraMappingForObligation(setupState, it, user);
+          const fnName = String(it.department || roleMap.department || it.category || "Statutory Compliance").trim();
+          if (!byFn.has(fnName)) byFn.set(fnName, []);
+          byFn.get(fnName).push({ it, roleMap });
+        }
 
         const keyMap = {};
-        for (const cr of jiraRes?.created || []) {
-          if (cr.obligation_id && cr.jira_issue_key) keyMap[cr.obligation_id] = cr.jira_issue_key;
-        }
-        for (const sk of jiraRes?.skipped || []) {
-          if (sk.obligation_id && sk.jira_issue_key) keyMap[sk.obligation_id] = sk.jira_issue_key;
+        let totalCreated = 0;
+        let totalSkipped = 0;
+        let anySuccess = false;
+
+        for (const [fnName, entries] of Array.from(byFn.entries()).slice(0, 8)) {
+          const first = entries[0];
+          const fnR = first.it.responsibleRole || first.roleMap.raciAssignment.responsibleRole || "FO";
+          const fnA = first.it.accountableRole || first.roleMap.raciAssignment.accountableRole || "CCO";
+          const roleAnnotatedCategory = `${fnName} | R: ${fnR} · A: ${fnA}`;
+
+          const jiraRes = await callJiraEngine({
+            action: "activate_category",
+            companyId: effectiveCompanyId,
+            companyName: user.companyName || checklist.profileSnapshot?.companyName || "GOVENICS Organization",
+            category: roleAnnotatedCategory,
+            assigneeEmail: first.it.jiraMapping?.assigneeEmail || first.roleMap.jiraMapping.assigneeEmail || user.email,
+            assigneeUserId: user.userId,
+            jiraAccountId: first.it.jiraMapping?.jiraAccountId || first.roleMap.jiraMapping.jiraAccountId || undefined,
+            responsibleRole: fnR,
+            accountableRole: fnA,
+            obligations: entries.map(({ it, roleMap }) => {
+              const obR = it.responsibleRole || roleMap.raciAssignment.responsibleRole || fnR;
+              const obA = it.accountableRole || roleMap.raciAssignment.accountableRole || fnA;
+              const cleanTitle = String(it.title || "").replace(/^\[R:[^\]]+\]\s*/i, "");
+              return {
+                obligationId: it.ruleId,
+                complianceName: `[R: ${obR} · A: ${obA}] ${cleanTitle}`,
+                statutoryReference: it.legislation || "Applicable Regulation",
+                compliancePeriod: String(it.frequency || "").toLowerCase().includes("annual")
+                  ? String(new Date().getFullYear())
+                  : period,
+                periodicity: it.frequency || "Monthly",
+                dueDate: /^\d{4}-\d{2}-\d{2}$/.test(it.internalDeadline || it.deadline || "")
+                  ? it.internalDeadline || it.deadline
+                  : undefined,
+                jurisdiction: it.jurisdiction || checklist.profileSnapshot?.state || "India",
+                authority: it.authority || it.category || "Compliance & Legal",
+                requiredDocuments: Array.isArray(it.requiredDocuments)
+                  ? it.requiredDocuments.join(", ")
+                  : it.requiredDocuments || it.documentation || "",
+                priority: it.priority || "Medium",
+                riskLevel: it.priority || "Medium",
+                responsibleRole: obR,
+                accountableRole: obA,
+                assigneeEmail: it.jiraMapping?.assigneeEmail || roleMap.jiraMapping.assigneeEmail || user.email,
+                jiraAccountId: it.jiraMapping?.jiraAccountId || roleMap.jiraMapping.jiraAccountId || undefined,
+              };
+            }),
+          });
+
+          if (jiraRes?.success) anySuccess = true;
+          totalCreated += jiraRes?.created?.length || 0;
+          totalSkipped += jiraRes?.skipped?.length || 0;
+          for (const cr of jiraRes?.created || []) {
+            if (cr.obligation_id && cr.jira_issue_key) keyMap[cr.obligation_id] = cr.jira_issue_key;
+          }
+          for (const sk of jiraRes?.skipped || []) {
+            if (sk.obligation_id && sk.jira_issue_key) keyMap[sk.obligation_id] = sk.jira_issue_key;
+          }
         }
 
         checklist.items = (checklist.items || []).map((it) =>
@@ -231,9 +269,9 @@ export default async function handler(req, res) {
 
         return successResponse(res, {
           checklist: normalizedBulk,
-          jiraSync: jiraRes,
-          message: jiraRes?.success
-            ? `Checklist synced with Jira (${jiraRes.created?.length || 0} created, ${jiraRes.skipped?.length || 0} linked).`
+          jiraSync: { success: anySuccess, createdCount: totalCreated, skippedCount: totalSkipped },
+          message: anySuccess
+            ? `Checklist synced with Jira (${totalCreated} created, ${totalSkipped} linked).`
             : "Checklist Jira sync attempted.",
         });
       }
