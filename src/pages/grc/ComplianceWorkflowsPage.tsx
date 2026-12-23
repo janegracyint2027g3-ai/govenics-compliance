@@ -75,9 +75,9 @@ function normalizeCategoryLabel(raw?: string): string {
   if (/equipment|radiation|aerb|mgps|calibrat|biomedical eng/.test(s)) return "Medical Equipment & Radiation Safety";
   if (/blood|transfusion|hvpi/.test(s)) return "Blood Bank & Transfusion Safety";
   if (/fire|infrastructure|ceig|lift|disaster/.test(s)) return "Fire & Infrastructure Safety";
-  if (/ehs|environment|pollution|safety|waste/.test(s)) return "EHS & Safety";
   if (/hospital licen|licensing|permit|registration|cea|kpme|pcpndt|mtp/.test(s)) return "Hospital Licensing & Regulatory";
   if (/clinical|nursing|patient|quality|nabh|physio/.test(s)) return "Clinical Governance & Patient Safety";
+  if (/ehs|environment|pollution|hazardous waste/.test(s)) return "EHS & Safety";
   if (/labour|labor|hr|employment|staff|workforce/.test(s)) return "Labour & HR";
   if (/finance|tax|gst|account|tds|pt/.test(s)) return "Finance & Tax";
   if (/corporate|secretarial|governance|mca|board/.test(s)) return "Corporate & Secretarial";
@@ -329,22 +329,15 @@ export default function ComplianceWorkflowsPage() {
     loadWorkflows();
   }, [loadWorkflows]);
 
-  // Strictly scope work items to the logged-in user's Industry, Location/Jurisdiction, Role & Department
+  // Strictly scope work items to the logged-in user's Industry & State/Jurisdiction
+  // Always display Admin-assigned live worklist tasks (never silently hide Admin-generated obligations!)
   const roleScopedItems = useMemo(() => {
     const orgAndLocationFiltered = workItems.filter((it) =>
       isRelevantToOrgAndLocation(it, industryMode, jurisdiction.stateKey, jurisdiction.countryKey)
     );
 
-    // Apply logged-in specialist Role/Department scope when on default role context
-    const deptRoleFiltered =
-      roleContext === "All Authorized Roles" && userRoleScope.allowedCategories
-        ? orgAndLocationFiltered.filter((it) =>
-            userRoleScope.allowedCategories!.includes(normalizeCategoryLabel(it.department))
-          )
-        : orgAndLocationFiltered;
-
     if (roleContext === "All Authorized Roles") {
-      return deptRoleFiltered.length > 0 ? deptRoleFiltered : orgAndLocationFiltered;
+      return orgAndLocationFiltered;
     }
 
     return orgAndLocationFiltered.filter(
@@ -354,7 +347,7 @@ export default function ComplianceWorkflowsPage() {
         it.reviewerApprover.toLowerCase().includes(roleContext.toLowerCase()) ||
         normalizeCategoryLabel(it.department).toLowerCase().includes(roleContext.toLowerCase())
     );
-  }, [workItems, roleContext, industryMode, jurisdiction.stateKey, jurisdiction.countryKey, userRoleScope]);
+  }, [workItems, roleContext, industryMode, jurisdiction.stateKey, jurisdiction.countryKey]);
 
   // KPI Metrics (derived from the single canonical list)
   const kpis = useMemo(() => {
