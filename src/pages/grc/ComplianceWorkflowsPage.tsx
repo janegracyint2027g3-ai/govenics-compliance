@@ -19,6 +19,7 @@ import {
   ArrowRight,
   Building2,
   ShieldAlert,
+  ShieldCheck,
   Info,
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
@@ -62,6 +63,19 @@ const PRIORITY_STYLE: Record<string, string> = {
   Medium: "bg-[#EAF1FF] text-[#0C2D9C]",
   Low: "bg-slate-100 text-slate-600",
 };
+
+function normalizeCategoryLabel(raw?: string): string {
+  const s = String(raw || "").toLowerCase();
+  if (/labour|labor|hr|employment|staff|workforce/.test(s)) return "Labour & HR";
+  if (/ehs|environment|safety|fire|waste|bmw|pollution/.test(s)) return "EHS & Safety";
+  if (/finance|tax|gst|account|tds|pt/.test(s)) return "Finance & Tax";
+  if (/clinical|nursing|pharmacy|medical|hospital|patient|quality|lab|ipc/.test(s)) return "Clinical Governance & Quality";
+  if (/licen|permit|registration|cea|kpme/.test(s)) return "Licensing & Permits";
+  if (/corporate|secretarial|governance|mca|board/.test(s)) return "Corporate & Secretarial";
+  if (/it|cyber|privacy|dpdp|data|mrd/.test(s)) return "IT & Cybersecurity";
+  if (/operation|factory|production/.test(s)) return "Operations & Production";
+  return raw ? String(raw).trim() : "Statutory Compliance";
+}
 
 export default function ComplianceWorkflowsPage() {
   const { user, company } = useAuth();
@@ -145,14 +159,15 @@ export default function ComplianceWorkflowsPage() {
                 rec.frequency === "Daily" || rec.frequency === "Weekly" || rec.frequency === "Monthly" || rec.frequency === "Quarterly" || rec.frequency === "Half-Yearly" || rec.frequency === "Annual"
                   ? rec.frequency
                   : "Annual";
+              const canonicalDept = normalizeCategoryLabel(rec.department || rec.functionKey);
               return {
                 workItemId: rec.templateId || `WI-LIVE-${idx + 1}`,
                 complianceId: rec.templateId || `COMP-${idx + 1}`,
                 complianceName: rec.complianceName || rec.templateId || "Compliance Obligation",
                 taskTitle: `${rec.complianceName || rec.templateId}${rec.actAndRule ? ` — ${rec.actAndRule}` : ""}`,
-                complianceFunction: rec.department || rec.functionKey || "Statutory Compliance",
+                complianceFunction: canonicalDept,
                 compliancePeriod: new Date().toISOString().slice(0, 7),
-                department: rec.department || "Compliance",
+                department: canonicalDept,
                 subdepartment: rec.templateName || "Admin-Generated Worklist",
                 organization: company?.companyName || user?.companyName || "GOVENICS Organization",
                 legalEntity: company?.businessRegistrationType || "Registered Entity",
@@ -190,11 +205,8 @@ export default function ComplianceWorkflowsPage() {
                 isDemo: false,
               };
             });
-            setWorkItems((prev) => {
-              const liveIds = new Set(mappedLive.map((m) => m.workItemId));
-              const remaining = prev.filter((p) => !liveIds.has(p.workItemId) && p.isDemo);
-              return [...mappedLive, ...remaining];
-            });
+            // When live Admin-generated worklist items exist, show ONLY live categorized items (no duplicate demo clutter)
+            setWorkItems(mappedLive);
           }
         }
       }
@@ -247,19 +259,54 @@ export default function ComplianceWorkflowsPage() {
   const locations = useMemo(() => Array.from(new Set(workItems.map((i) => i.facilityLocation))).sort(), [workItems]);
   const frequencies = useMemo(() => Array.from(new Set(workItems.map((i) => i.recurrenceFrequency))).sort(), [workItems]);
 
-  // Department summary for Overview drill-down
+  // Department / Category summary for the unified neat Worklist Card Grid
+  const hasLiveWorklist = useMemo(() => workItems.some((w) => !w.isDemo), [workItems]);
+  const [categorySearch, setCategorySearch] = useState("");
+
   const deptBreakdown = useMemo(() => {
-    const map = new Map<string, { dept: string; total: number; completed: number; open: number; overdue: number }>();
+    const map = new Map<
+      string,
+      {
+        dept: string;
+        total: number;
+        toDo: number;
+        inProg: number;
+        inReview: number;
+        completed: number;
+        overdue: number;
+        ownerRole: string;
+        reviewerRole: string;
+        sampleActs: string[];
+      }
+    >();
     roleScopedItems.forEach((it) => {
-      const cur = map.get(it.department) || { dept: it.department, total: 0, completed: 0, open: 0, overdue: 0 };
+      const cat = normalizeCategoryLabel(it.department);
+      const cur = map.get(cat) || {
+        dept: cat,
+        total: 0,
+        toDo: 0,
+        inProg: 0,
+        inReview: 0,
+        completed: 0,
+        overdue: 0,
+        ownerRole: it.responsibleRole || "FO",
+        reviewerRole: it.reviewerApprover || "CCO",
+        sampleActs: [],
+      };
       cur.total += 1;
       if (it.executionStatus === "Completed") cur.completed += 1;
-      else cur.open += 1;
+      else if (it.executionStatus === "In Review") cur.inReview += 1;
+      else if (it.executionStatus === "In Progress") cur.inProg += 1;
+      else cur.toDo += 1;
       if (getWorkItemIndicators(it).isOverdue) cur.overdue += 1;
-      map.set(it.department, cur);
+      if (cur.sampleActs.length < 2 && it.complianceName) cur.sampleActs.push(it.complianceName);
+      map.set(cat, cur);
     });
-    return Array.from(map.values()).sort((a, b) => b.total - a.total);
-  }, [roleScopedItems]);
+    const q = categorySearch.trim().toLowerCase();
+    return Array.from(map.values())
+      .filter((c) => !q || c.dept.toLowerCase().includes(q) || c.sampleActs.some((a) => a.toLowerCase().includes(q)))
+      .sort((a, b) => b.total - a.total);
+  }, [roleScopedItems, categorySearch]);
 
   // Tab-specific slices of the exact same canonical workItems
   const myWorkItems = useMemo(
@@ -614,16 +661,31 @@ export default function ComplianceWorkflowsPage() {
             </div>
           </div>
 
-          {/* Demo Scenario Identification Banner (Strictly isolated from live Jira) */}
-          <div className="px-4 py-2.5 rounded-xl bg-[#EAF1FF]/70 border border-blue-200 text-xs flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-[#0C1B3A]">
-              <Info className="w-4 h-4 text-[#0C2D9C] shrink-0" />
-              <span>
-                <strong className="text-[#0C2D9C]">Illustrative Demo Scenario Active:</strong>{" "}
-                <em>ABC Multispeciality Hospital</em> (8 departments, 5-step dependent Biomedical Waste chain). Demo records are clearly labeled <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-extrabold">DEMO</span> and isolated from live Jira automation.
+          {/* Live vs Demo Status Banner */}
+          {hasLiveWorklist ? (
+            <div className="px-4 py-2.5 rounded-xl bg-[#EAF1FF]/80 border border-blue-200 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#0C1B3A]">
+                <ShieldCheck className="w-4 h-4 text-[#0C2D9C] shrink-0" />
+                <span>
+                  <strong className="text-[#0C2D9C]">Live Categorized Compliance Worklist Active:</strong>{" "}
+                  Generated for <strong>{company?.companyName || user?.companyName || "your organization"}</strong> across <strong>{deptBreakdown.length} categories</strong>. Status &amp; comment updates automatically sync to <strong>Jira Project GV</strong>.
+                </span>
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-[#0C2D9C] text-white text-[10px] font-extrabold">
+                LIVE · JIRA SYNCED
               </span>
             </div>
-          </div>
+          ) : (
+            <div className="px-4 py-2.5 rounded-xl bg-[#EAF1FF]/70 border border-blue-200 text-xs flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#0C1B3A]">
+                <Info className="w-4 h-4 text-[#0C2D9C] shrink-0" />
+                <span>
+                  <strong className="text-[#0C2D9C]">Illustrative Demo Scenario Active:</strong>{" "}
+                  <em>ABC Multispeciality Hospital</em>. Once your Admin generates a compliance worklist, your live categorized obligations will appear here automatically.
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* Compact 8-Tab Internal Navigation Bar */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs flex items-center gap-1 overflow-x-auto scrollbar-hide">
@@ -687,54 +749,114 @@ export default function ComplianceWorkflowsPage() {
                 ))}
               </div>
 
-              {/* Department Drill-Down Summary */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-sm font-black text-[#0C1B3A]">
-                      Departmental Worklist Distribution (Click to Drill Down)
-                    </h2>
-                    <p className="text-[11px] text-slate-500">
-                      Multi-department hospital execution across Medical, Nursing, Pharmacy, Laboratory, EHS, HR, Finance &amp; Administration
-                    </p>
+              {/* Single Unified Categorized & Grouped Compliance Worklist (Preserved Clean Card Design) */}
+              {hasLiveWorklist ? (
+                <div className="space-y-4">
+                  <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#2457D6]">
+                        Categorized Compliance Worklist · {deptBreakdown.length} Groups · {roleScopedItems.length} Obligations
+                      </div>
+                      <h2 className="text-lg font-black text-[#0C1B3A] mt-0.5">
+                        Function-Wise Compliance Workspace ({company?.companyName || "Organization"})
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Categorized and grouped by compliance domain. Select any category card to manage tasks, update progress, and sync live to Jira.
+                      </p>
+                    </div>
+                    <div className="relative w-full sm:w-64 shrink-0">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={categorySearch}
+                        onChange={(e) => setCategorySearch(e.target.value)}
+                        placeholder={`Filter ${deptBreakdown.length} categories...`}
+                        className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#0C2D9C] text-xs"
+                      />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("group-work")}
-                    className="text-xs font-bold text-[#0C2D9C] hover:underline"
-                  >
-                    Open Group Work →
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {deptBreakdown.map((d) => (
-                    <button
-                      key={d.dept}
-                      type="button"
-                      onClick={() => {
-                        setDeptFilter(d.dept);
-                        setActiveTab("all-work");
-                      }}
-                      className="text-left p-3.5 rounded-xl bg-slate-50/70 hover:bg-[#EAF1FF]/60 border border-slate-200 hover:border-[#0C2D9C] transition-all space-y-1"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-extrabold text-[#0C1B3A]">{d.dept}</span>
-                        <span className="text-xs font-black text-[#0C2D9C] tabular-nums">{d.total}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        {d.completed} done · {d.open} open{d.overdue > 0 ? ` · ${d.overdue} overdue` : ""}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              {/* Preserved Existing Function-Wise Compliance Workspaces */}
-              <FunctionWorkspaceGrid
-                checklistItems={checklistItems}
-                worklistRecords={worklistRecords}
-                isLoading={loading}
-              />
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {deptBreakdown.map((d) => {
+                      const pct = d.total > 0 ? Math.round((d.completed / d.total) * 100) : 0;
+                      return (
+                        <div
+                          key={d.dept}
+                          onClick={() => {
+                            setDeptFilter(d.dept);
+                            setActiveTab("all-work");
+                          }}
+                          className="cursor-pointer bg-white border border-slate-200/90 hover:border-[#0C2D9C] rounded-2xl p-5 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between gap-4"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-[#EAF1FF] border border-blue-200 text-[#0C2D9C] flex items-center justify-center shrink-0">
+                                <ShieldCheck className="w-5 h-5" />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="text-sm font-black text-[#0C1B3A] truncate">{d.dept}</h3>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  {d.total} applicable {d.total === 1 ? "obligation" : "obligations"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="text-base font-black text-[#0C2D9C] tabular-nums">{pct}%</div>
+                              <div className="text-[9px] font-extrabold uppercase tracking-wider text-slate-400">
+                                COMPLETE
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-xs text-slate-600 line-clamp-2 min-h-[2rem]">
+                            {d.sampleActs.join(" · ")}
+                          </p>
+
+                          <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#0C2D9C] to-[#2563EB] transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-4 gap-2 text-center">
+                            <div className="py-1.5 px-1 rounded-xl bg-slate-50 border border-slate-200">
+                              <div className="text-xs font-black text-[#0C1B3A] tabular-nums">{d.toDo}</div>
+                              <div className="text-[9px] font-bold text-slate-500">To Do</div>
+                            </div>
+                            <div className="py-1.5 px-1 rounded-xl bg-blue-50/70 border border-blue-200">
+                              <div className="text-xs font-black text-[#0C2D9C] tabular-nums">{d.inProg}</div>
+                              <div className="text-[9px] font-bold text-[#0C2D9C]">In Prog</div>
+                            </div>
+                            <div className="py-1.5 px-1 rounded-xl bg-amber-50/70 border border-amber-200">
+                              <div className="text-xs font-black text-amber-800 tabular-nums">{d.inReview}</div>
+                              <div className="text-[9px] font-bold text-amber-700">In Review</div>
+                            </div>
+                            <div className="py-1.5 px-1 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                              <div className="text-xs font-black text-emerald-800 tabular-nums">{d.completed}</div>
+                              <div className="text-[9px] font-bold text-emerald-700">Done</div>
+                            </div>
+                          </div>
+
+                          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                            <span className="text-slate-500 font-medium truncate">
+                              Owner: <strong className="text-[#0C1B3A]">{d.ownerRole}</strong> · Reviewer:{" "}
+                              <strong className="text-[#0C1B3A]">{d.reviewerRole}</strong>
+                            </span>
+                            <span className="text-[#0C2D9C] font-extrabold shrink-0">Open Worklist →</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <FunctionWorkspaceGrid
+                  checklistItems={checklistItems}
+                  worklistRecords={worklistRecords}
+                  isLoading={loading}
+                />
+              )}
             </div>
           )}
 
