@@ -204,18 +204,27 @@ export default async function handler(req, res) {
         let totalSkipped = 0;
         let anySuccess = false;
 
+        const defaultJiraAssignee = (
+          process.env.JIRA_DEFAULT_ASSIGNEE_EMAIL ||
+          process.env.JIRA_EMAIL ||
+          "janegracy.int2027g3@gmail.com"
+        ).trim();
+
         for (const [fnName, entries] of Array.from(byFn.entries()).slice(0, 8)) {
           const first = entries[0];
           const fnR = first.it.responsibleRole || first.roleMap.raciAssignment.responsibleRole || "FO";
           const fnA = first.it.accountableRole || first.roleMap.raciAssignment.accountableRole || "CCO";
-          const roleAnnotatedCategory = `${fnName} | R: ${fnR} · A: ${fnA}`;
+          const roleAnnotatedCategory = `[R: ${fnR} · A: ${fnA}] ${fnName}`;
+          const resolvedEmail =
+            (first.roleMap.mappedFromSetupCentre && first.roleMap.jiraMapping.assigneeEmail) ||
+            defaultJiraAssignee;
 
           const jiraRes = await callJiraEngine({
             action: "activate_category",
             companyId: effectiveCompanyId,
             companyName: user.companyName || checklist.profileSnapshot?.companyName || "GOVENICS Organization",
             category: roleAnnotatedCategory,
-            assigneeEmail: first.it.jiraMapping?.assigneeEmail || first.roleMap.jiraMapping.assigneeEmail || user.email,
+            assigneeEmail: resolvedEmail,
             assigneeUserId: user.userId,
             jiraAccountId: first.it.jiraMapping?.jiraAccountId || first.roleMap.jiraMapping.jiraAccountId || undefined,
             responsibleRole: fnR,

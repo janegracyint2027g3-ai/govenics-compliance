@@ -53,10 +53,16 @@ export default async function handler(req, res) {
       const setupState = await loadOrganizationSetupState(effectiveCompanyId);
       const roleMap = resolveRoleJiraMappingForObligation(setupState, body, auth);
 
+      const defaultJiraAssignee = (
+        process.env.JIRA_DEFAULT_ASSIGNEE_EMAIL ||
+        process.env.JIRA_EMAIL ||
+        "janegracy.int2027g3@gmail.com"
+      ).trim();
+
       const formatRoleCategory = (cat, r, a) => {
         const clean = String(cat || "Compliance").trim();
         if (!r || /R:\s*/i.test(clean)) return clean;
-        return `${clean} | R: ${r}${a ? ` · A: ${a}` : ""}`;
+        return `[R: ${r}${a ? ` · A: ${a}` : ""}] ${clean}`;
       };
       const formatRoleName = (name, r, a) => {
         const clean = String(name || "").trim();
@@ -95,7 +101,10 @@ export default async function handler(req, res) {
         ...(body.category ? { category: formatRoleCategory(body.category, topR, topA) } : {}),
         ...(body.complianceName ? { complianceName: formatRoleName(body.complianceName, topR, topA) } : {}),
         assigneeName: body.assigneeName || roleMap.jiraMapping.assigneeName,
-        assigneeEmail: body.assigneeEmail || roleMap.jiraMapping.assigneeEmail || auth?.email,
+        assigneeEmail:
+          body.assigneeEmail ||
+          (roleMap.mappedFromSetupCentre ? roleMap.jiraMapping.assigneeEmail : "") ||
+          defaultJiraAssignee,
         jiraAccountId: body.jiraAccountId || roleMap.jiraMapping.jiraAccountId,
         reporterName: body.reporterName || roleMap.jiraMapping.reporterName,
         reporterEmail: body.reporterEmail || roleMap.jiraMapping.reporterEmail || auth?.email,

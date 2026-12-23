@@ -307,7 +307,15 @@ export default async function handler(req, res) {
               const first = items[0];
               const fnR = first.jiraMapping?.responsibleRole || first.responsibleRole || "FO";
               const fnA = first.jiraMapping?.accountableRole || first.accountableRole || "CCO";
-              const roleAnnotatedCategory = `${fnName} | R: ${fnR} · A: ${fnA}`;
+              const roleAnnotatedCategory = `[R: ${fnR} · A: ${fnA}] ${fnName}`;
+              const defaultJiraAssignee = (
+                process.env.JIRA_DEFAULT_ASSIGNEE_EMAIL ||
+                process.env.JIRA_EMAIL ||
+                "janegracy.int2027g3@gmail.com"
+              ).trim();
+              const resolvedEmail =
+                (first.mappedFromSetupCentre && first.jiraMapping?.assigneeEmail) ||
+                defaultJiraAssignee;
               return fetch(`${supabaseUrl}/functions/v1/jira-compliance-engine`, {
                 method: "POST",
                 headers: {
@@ -320,7 +328,7 @@ export default async function handler(req, res) {
                   companyId: effectiveCompanyId,
                   companyName: effectiveProfile.companyName || "",
                   category: roleAnnotatedCategory,
-                  assigneeEmail: first.jiraMapping?.assigneeEmail || first.ownerEmail || user.email,
+                  assigneeEmail: resolvedEmail,
                   assigneeUserId: user.userId,
                   jiraAccountId: first.jiraMapping?.jiraAccountId || undefined,
                   responsibleRole: fnR,
