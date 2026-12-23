@@ -35,6 +35,8 @@ import {
   buildHealthcareDemoWorkItems,
   DEMO_HOSPITAL_ROLES,
 } from "@/data/healthcareWorkItemDemo";
+import { detectIndustryMode } from "@/data/healthcareComplianceCatalogue";
+import { resolveJurisdictionProfile } from "@/data/locationComplianceEngine";
 import { WorkItemDetailDrawer } from "@/components/workflows/WorkItemDetailDrawer";
 
 type WorkflowTabKey =
@@ -69,7 +71,7 @@ function normalizeCategoryLabel(raw?: string): string {
   if (/labour|labor|hr|employment|staff|workforce/.test(s)) return "Labour & HR";
   if (/ehs|environment|safety|fire|waste|bmw|pollution/.test(s)) return "EHS & Safety";
   if (/finance|tax|gst|account|tds|pt/.test(s)) return "Finance & Tax";
-  if (/clinical|nursing|pharmacy|medical|hospital|patient|quality|lab|ipc/.test(s)) return "Clinical Governance & Quality";
+  if (/clinical|nursing|pharmacy|medical|hospital|patient|quality|lab|ipc|physio/.test(s)) return "Clinical Governance & Quality";
   if (/licen|permit|registration|cea|kpme/.test(s)) return "Licensing & Permits";
   if (/corporate|secretarial|governance|mca|board/.test(s)) return "Corporate & Secretarial";
   if (/it|cyber|privacy|dpdp|data|mrd/.test(s)) return "IT & Cybersecurity";
@@ -77,8 +79,88 @@ function normalizeCategoryLabel(raw?: string): string {
   return raw ? String(raw).trim() : "Statutory Compliance";
 }
 
+function isRelevantToOrgAndLocation(
+  item: ComplianceWorkItem,
+  industryMode: "healthcare" | "factory" | "other",
+  stateKey: string,
+  countryKey: string
+): boolean {
+  const hay = `${item.workItemId} ${item.complianceId} ${item.complianceName} ${item.taskTitle} ${item.department} ${item.regulatoryAuthority} ${item.jurisdiction}`.toLowerCase();
+
+  // 1. Strict Industry Isolation
+  if (industryMode === "healthcare") {
+    if (/factories act|dish |boiler|explosives|fireworks|loc-[a-z]+-fac-|agt-mfg-/.test(hay)) {
+      return false;
+    }
+  } else if (industryMode === "factory") {
+    if (/clinical establishment|kpme|nursing home|ndps|blood bank|nabh|hai surveillance|loc-[a-z]+-hc-|agt-hc-/.test(hay)) {
+      return false;
+    }
+  }
+
+  // 2. Strict Country & State Jurisdiction Isolation
+  if (countryKey === "india") {
+    if (/loc-(us|uk|uae|sg|intl)-|\bhipaa\b|\bosha\b|\bhmrc\b|\bacra\b|\bmohre\b/.test(hay)) {
+      return false;
+    }
+    const stateMarkers: Array<{ key: string; re: RegExp }> = [
+      { key: "tamil-nadu", re: /tamil nadu|tnpcb|tnlwf|tnfrs|loc-tn-/i },
+      { key: "kerala", re: /\bkerala\b|kspcb|klwf|loc-kl-/i },
+      { key: "karnataka", re: /karnataka|e-karmika|kpme|loc-ka-/i },
+      { key: "maharashtra", re: /maharashtra|mpcb|mlwf|gumasta|bombay nursing|loc-mh-/i },
+      { key: "gujarat", re: /\bgujarat\b|gpcb|loc-gj-/i },
+      { key: "telangana", re: /telangana|tgpcb|loc-ts-/i },
+      { key: "delhi", re: /\bdelhi\b|dpcc|loc-dl-/i },
+    ];
+    if (stateKey && stateKey !== "central") {
+      for (const sm of stateMarkers) {
+        if (sm.re.test(hay) && sm.key !== stateKey) {
+          return false;
+        }
+      }
+    }
+  }
+
+  return true;
+}
+
+function inferUserDepartmentFocus(designation?: string): {
+  isExecutive: boolean;
+  label: string;
+  allowedCategories: string[] | null;
+} {
+  const d = String(designation || "").trim();
+  const low = d.toLowerCase();
+  if (!low || /ceo|cco|bod|director|chief|compliance|admin|superintendent|head|manager|officer|owner|founder/.test(low)) {
+    return { isExecutive: true, label: d || "Enterprise Governance", allowedCategories: null };
+  }
+  if (/physio|doctor|physician|surgeon|clinical|nurse|nursing|medical|pharmac|lab|patholog|radiolog|therap/.test(low)) {
+    return {
+      isExecutive: false,
+      label: d,
+      allowedCategories: ["Clinical Governance & Quality", "Licensing & Permits", "EHS & Safety", "IT & Cybersecurity"],
+    };
+  }
+  if (/ehs|safety|environment|fire|facility|biomedical/.test(low)) {
+    return { isExecutive: false, label: d, allowedCategories: ["EHS & Safety", "Licensing & Permits", "Operations & Production"] };
+  }
+  if (/hr|human resource|labour|labor|payroll|people/.test(low)) {
+    return { isExecutive: false, label: d, allowedCategories: ["Labour & HR"] };
+  }
+  if (/finance|tax|account|gst|cfo|audit/.test(low)) {
+    return { isExecutive: false, label: d, allowedCategories: ["Finance & Tax", "Corporate & Secretarial"] };
+  }
+  if (/it|cyber|security|software|data|dpo|mrd|tech/.test(low)) {
+    return { isExecutive: false, label: d, allowedCategories: ["IT & Cybersecurity"] };
+  }
+  return { isExecutive: true, label: d, allowedCategories: null };
+}
+
 export default function ComplianceWorkflowsPage() {
   const { user, company } = useAuth();
+  const industryMode = detectIndustryMode(company, user);
+  const jurisdiction = useMemo(() => resolveJurisdictionProfile(company), [company]);
+  const userRoleScope = useMemo(() => inferUserDepartmentFocus(user?.designation), [user?.designation]);
 
   // Existing Compliance Workflow live state (preserved)
   const [checklistItems, setChecklistItems] = useState<any[]>([]);
@@ -219,16 +301,32 @@ export default function ComplianceWorkflowsPage() {
     loadWorkflows();
   }, [loadWorkflows]);
 
-  // Role-scoped base list (Role-Based Access / Context Switching)
+  // Strictly scope work items to the logged-in user's Industry, Location/Jurisdiction, Role & Department
   const roleScopedItems = useMemo(() => {
-    if (roleContext === "All Authorized Roles") return workItems;
-    return workItems.filter(
+    const orgAndLocationFiltered = workItems.filter((it) =>
+      isRelevantToOrgAndLocation(it, industryMode, jurisdiction.stateKey, jurisdiction.countryKey)
+    );
+
+    // Apply logged-in specialist Role/Department scope when on default role context
+    const deptRoleFiltered =
+      roleContext === "All Authorized Roles" && userRoleScope.allowedCategories
+        ? orgAndLocationFiltered.filter((it) =>
+            userRoleScope.allowedCategories!.includes(normalizeCategoryLabel(it.department))
+          )
+        : orgAndLocationFiltered;
+
+    if (roleContext === "All Authorized Roles") {
+      return deptRoleFiltered.length > 0 ? deptRoleFiltered : orgAndLocationFiltered;
+    }
+
+    return orgAndLocationFiltered.filter(
       (it) =>
         it.responsibleRole.toLowerCase().includes(roleContext.toLowerCase()) ||
         it.accountableOwner.toLowerCase().includes(roleContext.toLowerCase()) ||
-        it.reviewerApprover.toLowerCase().includes(roleContext.toLowerCase())
+        it.reviewerApprover.toLowerCase().includes(roleContext.toLowerCase()) ||
+        normalizeCategoryLabel(it.department).toLowerCase().includes(roleContext.toLowerCase())
     );
-  }, [workItems, roleContext]);
+  }, [workItems, roleContext, industryMode, jurisdiction.stateKey, jurisdiction.countryKey, userRoleScope]);
 
   // KPI Metrics (derived from the single canonical list)
   const kpis = useMemo(() => {
@@ -636,7 +734,7 @@ export default function ComplianceWorkflowsPage() {
                 Compliance Workflows &amp; Worklists
               </h1>
               <p className="text-xs text-blue-100 mt-0.5 max-w-2xl">
-                Central enterprise interface for managing compliance execution, assignments, multi-department worklists, dependencies, approvals, and exceptions.
+                Scoped to <strong>{industryMode === "healthcare" ? "Healthcare" : industryMode === "factory" ? "Manufacturing" : "Enterprise"}</strong> · <strong>{jurisdiction.displayLabel}</strong> · Role: <strong>{userRoleScope.label}</strong>. Unrelated industries, states, and departments are automatically excluded.
               </p>
             </div>
 
