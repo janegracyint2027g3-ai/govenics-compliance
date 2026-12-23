@@ -68,14 +68,20 @@ const PRIORITY_STYLE: Record<string, string> = {
 
 function normalizeCategoryLabel(raw?: string): string {
   const s = String(raw || "").toLowerCase();
+  if (/infection|ipc|hai|cssd/.test(s)) return "Infection Prevention & Control";
+  if (/pharmacy|drug|ndps|cold-chain/.test(s)) return "Pharmacy & Controlled Drugs";
+  if (/equipment|radiation|aerb|mgps|calibrat|biomedical eng/.test(s)) return "Medical Equipment & Radiation Safety";
+  if (/blood|transfusion|hvpi/.test(s)) return "Blood Bank & Transfusion Safety";
+  if (/biomedical waste|bmw/.test(s)) return "Biomedical Waste & Environmental";
+  if (/fire|infrastructure|ceig|lift|disaster/.test(s)) return "Fire & Infrastructure Safety";
+  if (/hospital licen|licensing|permit|registration|cea|kpme|pcpndt|mtp/.test(s)) return "Hospital Licensing & Regulatory";
+  if (/clinical|nursing|medical|patient|quality|nabh|physio/.test(s)) return "Clinical Governance & Patient Safety";
+  if (/medical record|dpdp|privacy|abdm|it|cyber|data|mrd/.test(s)) return "Medical Records & Data Privacy";
+  if (/ehs|environment|pollution|safety|waste/.test(s)) return "EHS & Safety";
   if (/labour|labor|hr|employment|staff|workforce/.test(s)) return "Labour & HR";
-  if (/ehs|environment|safety|fire|waste|bmw|pollution/.test(s)) return "EHS & Safety";
   if (/finance|tax|gst|account|tds|pt/.test(s)) return "Finance & Tax";
-  if (/clinical|nursing|pharmacy|medical|hospital|patient|quality|lab|ipc|physio/.test(s)) return "Clinical Governance & Quality";
-  if (/licen|permit|registration|cea|kpme/.test(s)) return "Licensing & Permits";
   if (/corporate|secretarial|governance|mca|board/.test(s)) return "Corporate & Secretarial";
-  if (/it|cyber|privacy|dpdp|data|mrd/.test(s)) return "IT & Cybersecurity";
-  if (/operation|factory|production/.test(s)) return "Operations & Production";
+  if (/operation|factory|production|boiler/.test(s)) return "Factory & Industrial Safety";
   return raw ? String(raw).trim() : "Statutory Compliance";
 }
 
@@ -138,11 +144,33 @@ function inferUserDepartmentFocus(designation?: string): {
     return {
       isExecutive: false,
       label: d,
-      allowedCategories: ["Clinical Governance & Quality", "Licensing & Permits", "EHS & Safety", "IT & Cybersecurity"],
+      allowedCategories: [
+        "Hospital Licensing & Regulatory",
+        "Clinical Governance & Patient Safety",
+        "Infection Prevention & Control",
+        "Biomedical Waste & Environmental",
+        "Pharmacy & Controlled Drugs",
+        "Medical Equipment & Radiation Safety",
+        "Medical Records & Data Privacy",
+        "Fire & Infrastructure Safety",
+        "Blood Bank & Transfusion Safety",
+        "EHS & Safety",
+      ],
     };
   }
   if (/ehs|safety|environment|fire|facility|biomedical/.test(low)) {
-    return { isExecutive: false, label: d, allowedCategories: ["EHS & Safety", "Licensing & Permits", "Operations & Production"] };
+    return {
+      isExecutive: false,
+      label: d,
+      allowedCategories: [
+        "Biomedical Waste & Environmental",
+        "Fire & Infrastructure Safety",
+        "Medical Equipment & Radiation Safety",
+        "Infection Prevention & Control",
+        "EHS & Safety",
+        "Factory & Industrial Safety",
+      ],
+    };
   }
   if (/hr|human resource|labour|labor|payroll|people/.test(low)) {
     return { isExecutive: false, label: d, allowedCategories: ["Labour & HR"] };
@@ -151,7 +179,7 @@ function inferUserDepartmentFocus(designation?: string): {
     return { isExecutive: false, label: d, allowedCategories: ["Finance & Tax", "Corporate & Secretarial"] };
   }
   if (/it|cyber|security|software|data|dpo|mrd|tech/.test(low)) {
-    return { isExecutive: false, label: d, allowedCategories: ["IT & Cybersecurity"] };
+    return { isExecutive: false, label: d, allowedCategories: ["Medical Records & Data Privacy"] };
   }
   return { isExecutive: true, label: d, allowedCategories: null };
 }
