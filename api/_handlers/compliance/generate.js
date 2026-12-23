@@ -277,48 +277,76 @@ export default async function handler(req, res) {
       jiraSyncSummary.mappedCount = applicableForJira.length;
 
       if (supabaseUrl && supabaseServiceKey && applicableForJira.length > 0) {
-        const jiraPayload = {
-          action: "sync_checklist_obligations",
-          companyId: effectiveCompanyId,
-          companyName: effectiveProfile.companyName || "",
-          actor: user.email || user.userId,
-          preventDuplicate: true,
-          obligations: applicableForJira.slice(0, 40).map((it) => ({
-            obligationId: it.ruleId,
-            complianceName: it.title,
-            category: it.category,
-            functionKey: it.functionKey,
-            department: it.department,
-            legislation: it.legislation,
-            priority: it.priority,
-            status: it.status,
-            dueDate: it.internalDeadline || it.deadline || null,
-            assigneeName: it.jiraMapping?.assigneeName || it.owner,
-            assigneeEmail: it.jiraMapping?.assigneeEmail || it.ownerEmail || user.email,
-            jiraAccountId: it.jiraMapping?.jiraAccountId || null,
-            reporterName: it.jiraMapping?.reporterName || user.fullName,
-            reporterEmail: it.jiraMapping?.reporterEmail || user.email,
-            responsibleRole: it.jiraMapping?.responsibleRole || it.responsibleRole,
-            accountableRole: it.jiraMapping?.accountableRole || it.accountableRole,
-            consultedRole: it.jiraMapping?.consultedRole,
-            informedRole: it.jiraMapping?.informedRole,
-            approvalRequired: it.jiraMapping?.approvalRequired,
-            labels: it.jiraMapping?.labels || [],
-            raciSummary: it.jiraMapping?.raciSummary || "",
-          })),
-        };
+        // Group by function/department and invoke live `activate_category` so Jira List View
+        // displays `[Function · R: <Role> | A: <Role>]` right in the Work column immediately
+        const byFn = new Map();
+        for (const it of applicableForJira.slice(0, 30)) {
+          const fnName = String(it.department || it.category || "Compliance").trim();
+          if (!byFn.has(fnName)) byFn.set(fnName, []);
+          byFn.get(fnName).push(it);
+        }
 
-        const jiraRes = await fetch(`${supabaseUrl}/functions/v1/jira-compliance-engine`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${supabaseServiceKey}`,
-            apikey: supabaseServiceKey,
-          },
-          body: JSON.stringify(jiraPayload),
-          signal: AbortSignal.timeout(8000),
-        });
-        jiraSyncSummary.triggered = jiraRes.ok;
+        const period = new Date().toISOString().slice(0, 7);
+        const results = await Promise.allSettled(
+          Array.from(byFn.entries())
+            .slice(0, 6)
+            .map(([fnName, items]) => {
+              const first = items[0];
+              const fnR = first.jiraMapping?.responsibleRole || first.responsibleRole || "FO";
+              const fnA = first.jiraMapping?.accountableRole || first.accountableRole || "CCO";
+              const roleAnnotatedCategory = `${fnName} | R: ${fnR} · A: ${fnA}`;
+              return fetch(`${supabaseUrl}/functions/v1/jira-compliance-engine`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${supabaseServiceKey}`,
+                  apikey: supabaseServiceKey,
+                },
+                body: JSON.stringify({
+                  action: "activate_category",
+                  companyId: effectiveCompanyId,
+                  companyName: effectiveProfile.companyName || "",
+                  category: roleAnnotatedCategory,
+                  assigneeEmail: first.jiraMapping?.assigneeEmail || first.ownerEmail || user.email,
+                  assigneeUserId: user.userId,
+                  jiraAccountId: first.jiraMapping?.jiraAccountId || undefined,
+                  responsibleRole: fnR,
+                  accountableRole: fnA,
+                  consultedRole: first.jiraMapping?.consultedRole,
+                  informedRole: first.jiraMapping?.informedRole,
+                  raciSummary: first.jiraMapping?.raciSummary || "",
+                  labels: first.jiraMapping?.labels || [],
+                  actor: user.email || user.userId,
+                  obligations: items.map((it) => {
+                    const obR = it.jiraMapping?.responsibleRole || fnR;
+                    const obA = it.jiraMapping?.accountableRole || fnA;
+                    const baseTitle = String(it.title || "").replace(/^\[R:[^\]]+\]\s*/i, "");
+                    return {
+                      obligationId: it.ruleId,
+                      complianceName: `[R: ${obR} · A: ${obA}] ${baseTitle}`,
+                      statutoryReference: it.legislation,
+                      compliancePeriod: period,
+                      periodicity: it.frequency || "Monthly",
+                      dueDate: it.internalDeadline || it.deadline || null,
+                      jurisdiction: it.jurisdiction || effectiveProfile.state || effectiveProfile.country || "India",
+                      authority: it.authority || "",
+                      requiredDocuments: it.evidenceRequired || "",
+                      priority: it.priority || "Medium",
+                      riskLevel: it.priority || "Medium",
+                      responsibleRole: obR,
+                      accountableRole: obA,
+                      assigneeName: it.jiraMapping?.assigneeName || it.owner,
+                      assigneeEmail: it.jiraMapping?.assigneeEmail || it.ownerEmail || user.email,
+                      jiraAccountId: it.jiraMapping?.jiraAccountId || undefined,
+                      raciSummary: it.jiraMapping?.raciSummary || "",
+                    };
+                  }),
+                }),
+                signal: AbortSignal.timeout(8000),
+              });
+            })
+        );
+        jiraSyncSummary.triggered = results.some((r) => r.status === "fulfilled" && r.value.ok);
       }
     } catch {
       // Best-effort non-blocking background Jira sync

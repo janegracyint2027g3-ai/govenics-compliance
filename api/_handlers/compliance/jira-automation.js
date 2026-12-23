@@ -53,17 +53,31 @@ export default async function handler(req, res) {
       const setupState = await loadOrganizationSetupState(effectiveCompanyId);
       const roleMap = resolveRoleJiraMappingForObligation(setupState, body, auth);
 
+      const formatRoleCategory = (cat, r, a) => {
+        const clean = String(cat || "Compliance").trim();
+        if (!r || /R:\s*/i.test(clean)) return clean;
+        return `${clean} | R: ${r}${a ? ` · A: ${a}` : ""}`;
+      };
+      const formatRoleName = (name, r, a) => {
+        const clean = String(name || "").trim();
+        if (!clean || !r || /\[R:/i.test(clean)) return clean;
+        return `[R: ${r}${a ? ` · A: ${a}` : ""}] ${clean}`;
+      };
+
       const enrichItem = (item) => {
         const m = resolveRoleJiraMappingForObligation(setupState, item, auth);
+        const r = item.responsibleRole || m.jiraMapping.responsibleRole;
+        const a = item.accountableRole || m.jiraMapping.accountableRole;
         return {
           ...item,
+          complianceName: formatRoleName(item.complianceName || item.title, r, a) || item.complianceName,
           assigneeName: item.assigneeName || m.jiraMapping.assigneeName,
           assigneeEmail: item.assigneeEmail || m.jiraMapping.assigneeEmail || auth?.email,
           jiraAccountId: item.jiraAccountId || m.jiraMapping.jiraAccountId,
           reporterName: item.reporterName || m.jiraMapping.reporterName,
           reporterEmail: item.reporterEmail || m.jiraMapping.reporterEmail || auth?.email,
-          responsibleRole: item.responsibleRole || m.jiraMapping.responsibleRole,
-          accountableRole: item.accountableRole || m.jiraMapping.accountableRole,
+          responsibleRole: r,
+          accountableRole: a,
           consultedRole: item.consultedRole || m.jiraMapping.consultedRole,
           informedRole: item.informedRole || m.jiraMapping.informedRole,
           approvalRequired: item.approvalRequired ?? m.jiraMapping.approvalRequired,
@@ -72,16 +86,21 @@ export default async function handler(req, res) {
         };
       };
 
+      const topR = body.responsibleRole || roleMap.jiraMapping.responsibleRole;
+      const topA = body.accountableRole || roleMap.jiraMapping.accountableRole;
+
       payload = {
         ...body,
         companyId: effectiveCompanyId,
+        ...(body.category ? { category: formatRoleCategory(body.category, topR, topA) } : {}),
+        ...(body.complianceName ? { complianceName: formatRoleName(body.complianceName, topR, topA) } : {}),
         assigneeName: body.assigneeName || roleMap.jiraMapping.assigneeName,
         assigneeEmail: body.assigneeEmail || roleMap.jiraMapping.assigneeEmail || auth?.email,
         jiraAccountId: body.jiraAccountId || roleMap.jiraMapping.jiraAccountId,
         reporterName: body.reporterName || roleMap.jiraMapping.reporterName,
         reporterEmail: body.reporterEmail || roleMap.jiraMapping.reporterEmail || auth?.email,
-        responsibleRole: body.responsibleRole || roleMap.jiraMapping.responsibleRole,
-        accountableRole: body.accountableRole || roleMap.jiraMapping.accountableRole,
+        responsibleRole: topR,
+        accountableRole: topA,
         consultedRole: body.consultedRole || roleMap.jiraMapping.consultedRole,
         informedRole: body.informedRole || roleMap.jiraMapping.informedRole,
         approvalRequired: body.approvalRequired ?? roleMap.jiraMapping.approvalRequired,
