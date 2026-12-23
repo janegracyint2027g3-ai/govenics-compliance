@@ -142,7 +142,7 @@ const ALL_NAV_ITEMS = [
 ];
 
 export function Layout({ children, hideHeaderFooter = false, noPadding = false }: LayoutProps) {
-  const { user, company, remainingMinutes, logout } = useAuth();
+  const { user, company, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -366,30 +366,9 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
           )}
         </div>
 
-        {/* Compact Active Session Pill + Filter */}
+        {/* Compact Menu Filter */}
         {!isCollapsed && (
-          <div className="px-3 pt-3 space-y-2.5">
-            {user && (
-              <div className="px-3 py-2.5 rounded-xl bg-white/[0.06] border border-white/10">
-                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-blue-300">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Active Session
-                  </span>
-                  {remainingMinutes !== null && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-100 border border-blue-400/25 tabular-nums">
-                      <Clock className="w-2.5 h-2.5" />
-                      {remainingMinutes}m
-                    </span>
-                  )}
-                </div>
-                <div className="mt-1 text-xs font-bold text-white truncate">{user.fullName}</div>
-                <div className="text-[11px] text-slate-300 truncate">
-                  {company?.companyName || user.companyName || "Enterprise Workspace"}
-                </div>
-              </div>
-            )}
-
+          <div className="px-3 pt-3">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
               <input
