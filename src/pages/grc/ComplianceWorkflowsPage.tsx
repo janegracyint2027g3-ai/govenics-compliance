@@ -68,16 +68,16 @@ const PRIORITY_STYLE: Record<string, string> = {
 
 function normalizeCategoryLabel(raw?: string): string {
   const s = String(raw || "").toLowerCase();
+  if (/medical record|dpdp|privacy|abdm|it & cyber|cyber|data privacy|mrd/.test(s)) return "Medical Records & Data Privacy";
+  if (/biomedical waste|bmw/.test(s)) return "Biomedical Waste & Environmental";
   if (/infection|ipc|hai|cssd/.test(s)) return "Infection Prevention & Control";
   if (/pharmacy|drug|ndps|cold-chain/.test(s)) return "Pharmacy & Controlled Drugs";
   if (/equipment|radiation|aerb|mgps|calibrat|biomedical eng/.test(s)) return "Medical Equipment & Radiation Safety";
   if (/blood|transfusion|hvpi/.test(s)) return "Blood Bank & Transfusion Safety";
-  if (/biomedical waste|bmw/.test(s)) return "Biomedical Waste & Environmental";
   if (/fire|infrastructure|ceig|lift|disaster/.test(s)) return "Fire & Infrastructure Safety";
-  if (/hospital licen|licensing|permit|registration|cea|kpme|pcpndt|mtp/.test(s)) return "Hospital Licensing & Regulatory";
-  if (/clinical|nursing|medical|patient|quality|nabh|physio/.test(s)) return "Clinical Governance & Patient Safety";
-  if (/medical record|dpdp|privacy|abdm|it|cyber|data|mrd/.test(s)) return "Medical Records & Data Privacy";
   if (/ehs|environment|pollution|safety|waste/.test(s)) return "EHS & Safety";
+  if (/hospital licen|licensing|permit|registration|cea|kpme|pcpndt|mtp/.test(s)) return "Hospital Licensing & Regulatory";
+  if (/clinical|nursing|patient|quality|nabh|physio/.test(s)) return "Clinical Governance & Patient Safety";
   if (/labour|labor|hr|employment|staff|workforce/.test(s)) return "Labour & HR";
   if (/finance|tax|gst|account|tds|pt/.test(s)) return "Finance & Tax";
   if (/corporate|secretarial|governance|mca|board/.test(s)) return "Corporate & Secretarial";
