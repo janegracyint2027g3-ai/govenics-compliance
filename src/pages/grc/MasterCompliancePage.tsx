@@ -48,6 +48,8 @@ import {
   Users,
   Eye,
   Award,
+  GitBranch,
+  Link2,
 } from "lucide-react";
 
 interface MasterComplianceRow {
@@ -89,16 +91,82 @@ interface MasterComplianceRow {
   requiredPoliciesAndSops: string[];
   capaGuidance: string;
   sourceDocument?: string;
+  workflowLinkage?: "Connected" | "Individual";
+  executionMode?: "Sequential" | "Parallel";
+  dependency?: string;
 }
 
 const PAGE_SIZE = 15;
 
 const RISK_BADGE: Record<string, string> = {
-  Critical: "bg-[#0C1B3A] text-white border-[#0C1B3A]",
+  Critical: "bg-red-600 text-white border-red-600",
   High: "bg-[#102D78] text-white border-[#102D78]",
   Medium: "bg-[#EAF1FF] text-[#102D78] border-blue-200",
   Low: "bg-slate-100 text-slate-700 border-slate-200",
 };
+
+function resolveWorkflowMetadata(row: {
+  complianceName: string;
+  actAndRule: string;
+  functionKey: string;
+  department: string;
+  responsibleRole: string;
+  accountableRole: string;
+  reviewerRole: string;
+  riskClassification: "Critical" | "High" | "Medium" | "Low";
+  implementationSteps: string[];
+}): {
+  workflowLinkage: "Connected" | "Individual";
+  executionMode: "Sequential" | "Parallel";
+  dependency: string;
+} {
+  const text = `${row.complianceName} ${row.actAndRule} ${row.functionKey} ${row.department}`.toLowerCase();
+  const multiRole =
+    Boolean(row.reviewerRole && row.reviewerRole !== row.responsibleRole) ||
+    Boolean(row.accountableRole && row.accountableRole !== row.responsibleRole) ||
+    row.implementationSteps.length >= 4;
+
+  const isConnected =
+    multiRole ||
+    row.riskClassification === "Critical" ||
+    /biomedical|bmw|audit|renewal|license|consent|fire|aerb|pcpndt|blood bank|gst|tds|epf|esic|nabh|nabl|factory|iso|capa|incident/.test(
+      text
+    );
+
+  const isParallel =
+    /monitoring|inspection|training|awareness|screening|surveillance|checklist|log|register|calibration|inventory/.test(
+      text
+    ) && !/renewal|filing|return|audit|approval|license|noc|consent/.test(text);
+
+  let dependency = "None (Standalone)";
+  if (/biomedical|bmw/.test(text)) {
+    dependency = "Depends on Ward Segregation → Housekeeping Collection → EHS Storage Sign-off";
+  } else if (/fire|noc|tnfrs/.test(text)) {
+    dependency = "Depends on Fire Equipment Inspection & Mock Drill Verification";
+  } else if (/aerb|radiation|x-ray|ct|mri/.test(text)) {
+    dependency = "Depends on QA Equipment Calibration & RSO Dosimetry Audit";
+  } else if (/blood bank|transfusion/.test(text)) {
+    dependency = "Depends on Donor Screening, Cold-Chain Logs & State Drug Controller Inspection";
+  } else if (/gst|tds|tax|income tax/.test(text)) {
+    dependency = "Depends on Finance Ledger Closure & Invoice/Payroll Reconciliation";
+  } else if (/epf|esic|wage|bonus|gratuity|labour|payroll/.test(text)) {
+    dependency = "Depends on Monthly HR Attendance & Payroll Finalization";
+  } else if (/nabh|nabl|clinical|infection|hai|pharmacy|ndps/.test(text)) {
+    dependency = "Depends on Departmental Clinical Audit & Medical Superintendent Review";
+  } else if (/spcb|cto|cte|effluent|stp|etp|hazardous|pollution/.test(text)) {
+    dependency = "Depends on Environmental Lab Sampling & EHS Parameter Verification";
+  } else if (/dpdp|cyber|cert-in|privacy|ehr|abdm/.test(text)) {
+    dependency = "Depends on IT Security Access Audit & DPO Risk Assessment";
+  } else if (isConnected) {
+    dependency = `Depends on ${row.responsibleRole} Submission → ${row.reviewerRole || "Compliance"} Verification`;
+  }
+
+  return {
+    workflowLinkage: isConnected ? "Connected" : "Individual",
+    executionMode: isParallel ? "Parallel" : "Sequential",
+    dependency,
+  };
+}
 
 function resolveIsoMapping(
   functionKey: string,
@@ -158,6 +226,7 @@ export default function MasterCompliancePage() {
   const [riskFilter, setRiskFilter] = useState<string>("all");
   const [periodicityFilter, setPeriodicityFilter] = useState<string>("all");
   const [isoFilter, setIsoFilter] = useState<string>("all");
+  const [workflowFilter, setWorkflowFilter] = useState<string>("all");
   const [applicabilityFilter, setApplicabilityFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(1);
@@ -395,15 +464,20 @@ export default function MasterCompliancePage() {
       if (riskFilter !== "all" && r.riskClassification !== riskFilter) return false;
       if (periodicityFilter !== "all" && r.periodicity !== periodicityFilter) return false;
       if (isoFilter !== "all" && r.isoStandard !== isoFilter) return false;
+      const wf = resolveWorkflowMetadata(r);
+      if (workflowFilter === "Connected" && wf.workflowLinkage !== "Connected") return false;
+      if (workflowFilter === "Individual" && wf.workflowLinkage !== "Individual") return false;
+      if (workflowFilter === "Sequential" && wf.executionMode !== "Sequential") return false;
+      if (workflowFilter === "Parallel" && wf.executionMode !== "Parallel") return false;
       if (applicabilityFilter === "applicable" && !r.applicableToOrg) return false;
       if (applicabilityFilter === "conditional" && r.applicableToOrg) return false;
       if (q) {
-        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.jurisdictionLabel} ${r.formRef} ${r.functionName} ${r.department} ${r.isoStandard} ${r.isoClause} ${r.periodicity} ${r.riskClassification} ${r.description}`.toLowerCase();
+        const hay = `${r.id} ${r.complianceName} ${r.actAndRule} ${r.sectionRef} ${r.authority} ${r.jurisdictionLabel} ${r.formRef} ${r.functionName} ${r.department} ${r.isoStandard} ${r.isoClause} ${r.periodicity} ${r.riskClassification} ${r.description} ${wf.workflowLinkage} ${wf.executionMode} ${wf.dependency}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [masterRows, jurisdictionScopeFilter, functionFilter, riskFilter, periodicityFilter, isoFilter, applicabilityFilter, searchQuery]);
+  }, [masterRows, jurisdictionScopeFilter, functionFilter, riskFilter, periodicityFilter, isoFilter, workflowFilter, applicabilityFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -457,6 +531,7 @@ export default function MasterCompliancePage() {
     riskFilter !== "all" ||
     periodicityFilter !== "all" ||
     isoFilter !== "all" ||
+    workflowFilter !== "all" ||
     applicabilityFilter !== "all" ||
     searchQuery.trim() !== "";
 
@@ -466,6 +541,7 @@ export default function MasterCompliancePage() {
     setRiskFilter("all");
     setPeriodicityFilter("all");
     setIsoFilter("all");
+    setWorkflowFilter("all");
     setApplicabilityFilter("all");
     setSearchQuery("");
     setPage(1);
@@ -483,6 +559,11 @@ export default function MasterCompliancePage() {
       "Frequency",
       "Due Date Rule",
       "Criticality",
+      "Priority",
+      "Workflow Type",
+      "Execution Mode",
+      "Steps",
+      "Dependency",
       "ISO Standard",
       "ISO Clause",
       "Responsible Role",
@@ -505,6 +586,11 @@ export default function MasterCompliancePage() {
           r.periodicity,
           r.dueRule,
           r.riskClassification,
+          r.priorityTier,
+          resolveWorkflowMetadata(r).workflowLinkage,
+          resolveWorkflowMetadata(r).executionMode,
+          `${r.implementationSteps.length} steps`,
+          resolveWorkflowMetadata(r).dependency,
           r.isoStandard,
           r.isoClause,
           r.responsibleRole,
@@ -918,7 +1004,7 @@ export default function MasterCompliancePage() {
           </div>
 
           {/* Compact Search & Filter Row */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2 border-t border-slate-100 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2 border-t border-slate-100 text-xs">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
@@ -984,6 +1070,22 @@ export default function MasterCompliancePage() {
             </select>
 
             <select
+              value={workflowFilter}
+              onChange={(e) => {
+                setWorkflowFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Workflow Filter"
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white font-semibold text-slate-700 focus:outline-none focus:border-[#2457D6]"
+            >
+              <option value="all">Workflow: All Modes</option>
+              <option value="Connected">Connected Workflow</option>
+              <option value="Individual">Individual Workflow</option>
+              <option value="Sequential">Sequential Execution</option>
+              <option value="Parallel">Parallel Execution</option>
+            </select>
+
+            <select
               value={applicabilityFilter}
               onChange={(e) => {
                 setApplicabilityFilter(e.target.value);
@@ -1023,7 +1125,8 @@ export default function MasterCompliancePage() {
                   <th className="py-3 px-3">Function / Dept</th>
                   <th className="py-3 px-3">Applicable Act &amp; Section</th>
                   <th className="py-3 px-3">Frequency</th>
-                  <th className="py-3 px-3">Criticality</th>
+                  <th className="py-3 px-3">Priority &amp; Risk</th>
+                  <th className="py-3 px-3">Workflow (Type · Mode · Steps · Dep)</th>
                   <th className="py-3 px-3">ISO Standard</th>
                   <th className="py-3 px-3">Ownership</th>
                   <th className="py-3 px-4 text-right">Details</th>
@@ -1032,7 +1135,7 @@ export default function MasterCompliancePage() {
               <tbody className="divide-y divide-slate-100">
                 {paginatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-slate-500 font-semibold">
+                    <td colSpan={9} className="py-12 text-center text-slate-500 font-semibold">
                       No compliances match the current search or filter criteria.
                     </td>
                   </tr>
@@ -1090,7 +1193,45 @@ export default function MasterCompliancePage() {
                         >
                           {row.riskClassification}
                         </span>
-                        <div className="text-[10px] text-slate-400 font-semibold mt-1">{row.priorityTier}</div>
+                        <div className="text-[10px] text-slate-500 font-bold mt-1">{row.priorityTier}</div>
+                      </td>
+
+                      <td className="py-3 px-3 max-w-[230px]">
+                        {(() => {
+                          const wf = resolveWorkflowMetadata(row);
+                          return (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${
+                                    wf.workflowLinkage === "Connected"
+                                      ? "bg-blue-50 text-[#0C2D9C] border-blue-200"
+                                      : "bg-slate-100 text-slate-700 border-slate-200"
+                                  }`}
+                                >
+                                  <Link2 className="w-2.5 h-2.5" />
+                                  {wf.workflowLinkage}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-extrabold border ${
+                                    wf.executionMode === "Sequential"
+                                      ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                                      : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                  }`}
+                                >
+                                  <GitBranch className="w-2.5 h-2.5" />
+                                  {wf.executionMode}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
+                                  {row.implementationSteps.length} Steps
+                                </span>
+                              </div>
+                              <div className="text-[10px] text-slate-500 line-clamp-1" title={wf.dependency}>
+                                Dep: {wf.dependency}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-3 px-3 whitespace-nowrap">
@@ -1203,6 +1344,41 @@ export default function MasterCompliancePage() {
 
               {/* Modal Body */}
               <div className="p-6 overflow-y-auto space-y-5 text-xs">
+                {/* Workflow Execution Blueprint */}
+                {(() => {
+                  const wf = resolveWorkflowMetadata(selectedRow);
+                  return (
+                    <div className="p-4 rounded-xl bg-blue-50/60 border border-blue-200 space-y-2.5">
+                      <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0C2D9C]">
+                        <GitBranch className="w-3.5 h-3.5" /> Workflow Execution Blueprint
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                          <div className="text-[10px] font-bold uppercase text-slate-400">Workflow Type</div>
+                          <div className="font-extrabold text-[#0C1B3A] mt-0.5">{wf.workflowLinkage}</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                          <div className="text-[10px] font-bold uppercase text-slate-400">Execution Mode</div>
+                          <div className="font-extrabold text-[#0C2D9C] mt-0.5">{wf.executionMode}</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                          <div className="text-[10px] font-bold uppercase text-slate-400">Total Steps</div>
+                          <div className="font-extrabold text-[#0C1B3A] mt-0.5">{selectedRow.implementationSteps.length} Steps</div>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                          <div className="text-[10px] font-bold uppercase text-slate-400">Priority</div>
+                          <div className={`font-extrabold mt-0.5 ${selectedRow.riskClassification === "Critical" ? "text-red-700" : "text-[#0C1B3A]"}`}>
+                            {selectedRow.priorityTier} ({selectedRow.riskClassification})
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-[11px] text-slate-700 bg-white/90 px-3 py-2 rounded-lg border border-blue-100">
+                        <strong className="text-[#0C1B3A]">Dependency Chain:</strong> {wf.dependency}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Statutory Reference Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1">
