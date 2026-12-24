@@ -127,7 +127,7 @@ function isRelevantToOrgAndLocation(
   return true;
 }
 
-function inferUserDepartmentFocus(designation?: string): {
+export function inferUserDepartmentFocus(designation?: string): {
   isExecutive: boolean;
   label: string;
   allowedCategories: string[] | null;
@@ -185,7 +185,6 @@ export default function ComplianceWorkflowsPage() {
   const { user, company } = useAuth();
   const industryMode = detectIndustryMode(company, user);
   const jurisdiction = useMemo(() => resolveJurisdictionProfile(company), [company]);
-  const userRoleScope = useMemo(() => inferUserDepartmentFocus(user?.designation), [user?.designation]);
 
   // Existing Compliance Workflow live state (preserved)
   const [checklistItems, setChecklistItems] = useState<any[]>([]);
@@ -794,11 +793,14 @@ export default function ComplianceWorkflowsPage() {
           <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] text-white rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
             <div>
               <h1 className="text-xl sm:text-2xl font-black font-heading">
-                Compliance Workflows &amp; Worklists
+                {industryMode === "healthcare"
+                  ? "Healthcare Compliance Workflow"
+                  : industryMode === "factory"
+                  ? "Factory Compliance Workflow"
+                  : company?.industrySector
+                  ? `${company.industrySector} Compliance Workflow`
+                  : "Enterprise Compliance Workflow"}
               </h1>
-              <p className="text-xs text-blue-100 mt-0.5 max-w-2xl">
-                Scoped to <strong>{industryMode === "healthcare" ? "Healthcare" : industryMode === "factory" ? "Manufacturing" : "Enterprise"}</strong> · <strong>{jurisdiction.displayLabel}</strong> · Role: <strong>{userRoleScope.label}</strong>. Unrelated industries, states, and departments are automatically excluded.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
