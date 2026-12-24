@@ -27,7 +27,6 @@ import {
   resolveJurisdictionProfile,
 } from "@/data/locationComplianceEngine";
 import {
-  BookMarked,
   Search,
   Download,
   ShieldAlert,
@@ -493,6 +492,15 @@ export default function MasterCompliancePage() {
     URL.revokeObjectURL(url);
   };
 
+  const dynamicMasterTitle =
+    industryMode === "healthcare"
+      ? "Healthcare Master Compliance"
+      : industryMode === "factory"
+      ? "Factory Master Compliance"
+      : company?.industrySector
+      ? `${company.industrySector} Master Compliance`
+      : "Enterprise Master Compliance";
+
   return (
     <Layout>
       <div className="space-y-6 text-left">
@@ -500,19 +508,9 @@ export default function MasterCompliancePage() {
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0C1B3A] via-[#102D78] to-[#2457D6] text-white p-6 shadow-md">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-extrabold tracking-wide uppercase">
-                <BookMarked className="w-3.5 h-3.5" />
-                <span>Master Compliance Register</span>
-                <span>·</span>
-                <span>{industryMode === "healthcare" ? "Healthcare Sector" : "Manufacturing & Enterprise"}</span>
-              </div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-                Master Compliance Directory
+                {dynamicMasterTitle}
               </h1>
-              <p className="text-xs sm:text-sm text-blue-100 max-w-2xl">
-                Centralized statutory repository containing verified Indian regulatory acts, section references,
-                periodicity, due date rules, evidence mandates, penalties, and step-by-step implementation details.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -586,9 +584,6 @@ export default function MasterCompliancePage() {
               <span className="px-2 py-0.5 rounded-full bg-white/15 font-extrabold text-white">
                 Active Jurisdiction: {activeJurisdiction.displayLabel}
               </span>
-              <span>SPCB/Env: <strong className="text-white">{activeJurisdiction.spcbAuthority}</strong></span>
-              <span>·</span>
-              <span>Labour: <strong className="text-white">{activeJurisdiction.labourAuthority}</strong></span>
             </div>
             <div className="flex items-center gap-1.5">
               {(
