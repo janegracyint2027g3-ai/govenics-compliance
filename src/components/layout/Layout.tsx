@@ -1,7 +1,6 @@
 import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { detectIndustryMode } from "@/data/healthcareComplianceCatalogue";
 import { navigateToSetupCentre } from "@/utils/setupPortalHandoff";
 import {
   OFFICER_AND_DOMAIN_TABS,
@@ -144,13 +143,6 @@ const ALL_NAV_ITEMS = [
 
 export function Layout({ children, hideHeaderFooter = false, noPadding = false }: LayoutProps) {
   const { user, company, logout } = useAuth();
-  const masterComplianceLabel = useMemo(() => {
-    const mode = detectIndustryMode(company, user);
-    if (mode === "healthcare") return "Healthcare Master Compliance";
-    if (mode === "factory") return "Factory Master Compliance";
-    if (company?.industrySector) return `${company.industrySector} Master Compliance`;
-    return "Enterprise Master Compliance";
-  }, [company, user]);
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -261,7 +253,6 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
 
   const renderNavLink = (item: { to: string; label: string; icon: any; external?: boolean; externalApp?: boolean }, compact = false) => {
     const Icon = item.icon;
-    const displayLabel = item.to === "/grc/master-compliance" ? masterComplianceLabel : item.label;
     const active = !item.external && location.pathname === item.to;
     const className = `group relative flex items-center ${
       compact ? "justify-center px-2 py-2.5" : "gap-2.5 px-3 py-1.5"
@@ -310,7 +301,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
       <Link
         key={item.to}
         to={item.to}
-        title={compact ? displayLabel : undefined}
+        title={compact ? item.label : undefined}
         onClick={() => setSidebarOpen(false)}
         className={className}
       >
@@ -319,7 +310,7 @@ export function Layout({ children, hideHeaderFooter = false, noPadding = false }
             active ? "text-white" : "text-blue-300/85 group-hover:text-blue-200"
           }`}
         />
-        {!compact && <span className="truncate">{displayLabel}</span>}
+        {!compact && <span className="truncate">{item.label}</span>}
         {!compact && active && (
           <span className="ml-auto w-1.5 h-1.5 rounded-full bg-white/90 shrink-0" />
         )}
