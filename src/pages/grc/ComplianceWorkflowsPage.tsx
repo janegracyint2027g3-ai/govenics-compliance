@@ -19,7 +19,6 @@ import {
   Building2,
   ShieldAlert,
   ShieldCheck,
-  Info,
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
@@ -822,32 +821,6 @@ export default function ComplianceWorkflowsPage() {
               </div>
             </div>
           </div>
-
-          {/* Live vs Demo Status Banner */}
-          {hasLiveWorklist ? (
-            <div className="px-4 py-2.5 rounded-xl bg-[#EAF1FF]/80 border border-blue-200 text-xs flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[#0C1B3A]">
-                <ShieldCheck className="w-4 h-4 text-[#0C2D9C] shrink-0" />
-                <span>
-                  <strong className="text-[#0C2D9C]">Live Categorized Compliance Worklist Active:</strong>{" "}
-                  Generated for <strong>{company?.companyName || user?.companyName || "your organization"}</strong> across <strong>{deptBreakdown.length} categories</strong>. Status &amp; comment updates automatically sync to <strong>Jira Project GV</strong>.
-                </span>
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#0C2D9C] text-white text-[10px] font-extrabold">
-                LIVE · JIRA SYNCED
-              </span>
-            </div>
-          ) : (
-            <div className="px-4 py-2.5 rounded-xl bg-[#EAF1FF]/70 border border-blue-200 text-xs flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[#0C1B3A]">
-                <Info className="w-4 h-4 text-[#0C2D9C] shrink-0" />
-                <span>
-                  <strong className="text-[#0C2D9C]">Illustrative Demo Scenario Active:</strong>{" "}
-                  <em>ABC Multispeciality Hospital</em>. Once your Admin generates a compliance worklist, your live categorized obligations will appear here automatically.
-                </span>
-              </div>
-            </div>
-          )}
 
           {/* Compact 8-Tab Internal Navigation Bar */}
           <div className="bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs flex items-center gap-1 overflow-x-auto scrollbar-hide">
