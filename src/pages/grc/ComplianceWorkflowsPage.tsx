@@ -208,6 +208,7 @@ export default function ComplianceWorkflowsPage() {
   const [riskFilter, setRiskFilter] = useState("all");
   const [freqFilter, setFreqFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
+  const [taskModeFilter, setTaskModeFilter] = useState<"all" | "connected" | "independent" | "sequential" | "parallel" | "priority">("all");
 
   // Canonical Work Items (single source across all 8 views — zero duplication)
   const [workItems, setWorkItems] = useState<ComplianceWorkItem[]>(() =>
@@ -497,6 +498,47 @@ export default function ComplianceWorkflowsPage() {
     [roleScopedItems]
   );
 
+  const classifyWorkflowTask = (it: ComplianceWorkItem) => {
+    const text = `${it.taskTitle} ${it.complianceName} ${it.department}`.toLowerCase();
+    const isConnected =
+      it.dependencies.length > 0 ||
+      Boolean(it.jiraIssueKey) ||
+      Boolean(it.reviewerApprover && it.reviewerApprover !== it.assignedEmployee) ||
+      it.complianceId === "HC-PH-05";
+    const isSequential =
+      it.dependencies.length > 0 ||
+      it.executionStatus === "Blocked" ||
+      /audit|renewal|filing|return|approval|license|noc|consent|segregation|collection|verification/.test(text);
+    const isPriority =
+      it.priority === "Critical" ||
+      it.priority === "High" ||
+      it.riskClassification === "Critical";
+    return {
+      isConnected,
+      isIndependent: !isConnected,
+      isSequential,
+      isParallel: !isSequential,
+      isPriority,
+    };
+  };
+
+  const taskTypeStats = useMemo(() => {
+    let connected = 0;
+    let independent = 0;
+    let sequential = 0;
+    let parallel = 0;
+    let priority = 0;
+    roleScopedItems.forEach((it) => {
+      const c = classifyWorkflowTask(it);
+      if (c.isConnected) connected += 1;
+      else independent += 1;
+      if (c.isSequential) sequential += 1;
+      else parallel += 1;
+      if (c.isPriority) priority += 1;
+    });
+    return { connected, independent, sequential, parallel, priority };
+  }, [roleScopedItems]);
+
   const allWorkFiltered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return roleScopedItems.filter((it) => {
@@ -505,13 +547,21 @@ export default function ComplianceWorkflowsPage() {
       if (riskFilter !== "all" && it.riskClassification !== riskFilter) return false;
       if (freqFilter !== "all" && it.recurrenceFrequency !== freqFilter) return false;
       if (locationFilter !== "all" && it.facilityLocation !== locationFilter) return false;
+      if (taskModeFilter !== "all") {
+        const c = classifyWorkflowTask(it);
+        if (taskModeFilter === "connected" && !c.isConnected) return false;
+        if (taskModeFilter === "independent" && !c.isIndependent) return false;
+        if (taskModeFilter === "sequential" && !c.isSequential) return false;
+        if (taskModeFilter === "parallel" && !c.isParallel) return false;
+        if (taskModeFilter === "priority" && !c.isPriority) return false;
+      }
       if (q) {
         const hay = `${it.workItemId} ${it.complianceId} ${it.complianceName} ${it.taskTitle} ${it.department} ${it.assignedEmployee} ${it.regulatoryAuthority} ${it.jiraIssueKey || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [roleScopedItems, deptFilter, statusFilter, riskFilter, freqFilter, locationFilter, searchQuery]);
+  }, [roleScopedItems, deptFilter, statusFilter, riskFilter, freqFilter, locationFilter, taskModeFilter, searchQuery]);
 
   // Handlers for live status progression, approval decisions & comments (propagates across dependent tasks AND pushes to Jira GV!)
   const handleUpdateStatus = (workItemId: string, nextStatus: WorkItemExecutionStatus) => {
@@ -843,27 +893,69 @@ export default function ComplianceWorkflowsPage() {
              ════════════════════════════════════════════════════════════════ */}
           {activeTab === "overview" && (
             <div className="space-y-5">
-              {/* Operational KPI Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {/* Operational Workflow Classification KPI Strip (Non-Duplicated with Top Tabs) */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {[
-                  { label: "Total Work Items", val: kpis.total, sub: "Canonical tasks", tab: "all-work" as WorkflowTabKey },
-                  { label: "My Work", val: kpis.myCount, sub: "Assigned / Reviewer", tab: "my-work" as WorkflowTabKey },
-                  { label: "Overdue", val: kpis.overdue, sub: "Escalation active", tab: "time-based" as WorkflowTabKey },
-                  { label: "Pending Approvals", val: kpis.pendingApprovals, sub: "Review queue", tab: "approvals" as WorkflowTabKey },
-                  { label: "Dependencies", val: kpis.blockedOrDeps, sub: "Chained / Blocked", tab: "dependencies" as WorkflowTabKey },
-                  { label: "Completed", val: kpis.completed, sub: "Verified done", tab: "all-work" as WorkflowTabKey },
+                  {
+                    label: "Connected Tasks",
+                    val: taskTypeStats.connected,
+                    sub: "Linked / Multi-role chain",
+                    mode: "connected" as const,
+                    cardCls: "bg-white border-slate-200/90 hover:border-[#0C2D9C]",
+                    valCls: "text-[#0C1B3A]",
+                    subCls: "text-[#0C2D9C]",
+                  },
+                  {
+                    label: "Independent Tasks",
+                    val: taskTypeStats.independent,
+                    sub: "Standalone single-owner",
+                    mode: "independent" as const,
+                    cardCls: "bg-white border-slate-200/90 hover:border-[#0C2D9C]",
+                    valCls: "text-[#0C1B3A]",
+                    subCls: "text-[#0C2D9C]",
+                  },
+                  {
+                    label: "Sequential Tasks",
+                    val: taskTypeStats.sequential,
+                    sub: "Ordered step-by-step flow",
+                    mode: "sequential" as const,
+                    cardCls: "bg-white border-slate-200/90 hover:border-indigo-500",
+                    valCls: "text-indigo-900",
+                    subCls: "text-indigo-700",
+                  },
+                  {
+                    label: "Parallel Tasks",
+                    val: taskTypeStats.parallel,
+                    sub: "Concurrent execution ready",
+                    mode: "parallel" as const,
+                    cardCls: "bg-white border-slate-200/90 hover:border-emerald-500",
+                    valCls: "text-emerald-800",
+                    subCls: "text-emerald-700",
+                  },
+                  {
+                    label: "Priority Tasks",
+                    val: taskTypeStats.priority,
+                    sub: "Critical & High priority",
+                    mode: "priority" as const,
+                    cardCls: "bg-red-50/70 border-red-200 hover:border-red-500",
+                    valCls: "text-red-700",
+                    subCls: "text-red-600",
+                  },
                 ].map((k) => (
                   <button
                     key={k.label}
                     type="button"
-                    onClick={() => setActiveTab(k.tab)}
-                    className="text-left bg-white border border-slate-200/90 hover:border-[#0C2D9C] rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-all"
+                    onClick={() => {
+                      setTaskModeFilter(k.mode);
+                      setActiveTab("all-work");
+                    }}
+                    className={`text-left border rounded-2xl p-4 shadow-2xs hover:shadow-sm transition-all ${k.cardCls}`}
                   >
                     <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
                       {k.label}
                     </div>
-                    <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{k.val}</div>
-                    <div className="text-[10px] font-bold text-[#0C2D9C] mt-0.5">{k.sub} →</div>
+                    <div className={`text-2xl font-black mt-1 tabular-nums ${k.valCls}`}>{k.val}</div>
+                    <div className={`text-[10px] font-bold mt-0.5 ${k.subCls}`}>{k.sub} →</div>
                   </button>
                 ))}
               </div>
@@ -1170,7 +1262,7 @@ export default function ComplianceWorkflowsPage() {
                   <h2 className="text-sm font-black text-[#0C1B3A]">
                     All Compliance Work Items ({allWorkFiltered.length} of {roleScopedItems.length})
                   </h2>
-                  {(deptFilter !== "all" || statusFilter !== "all" || riskFilter !== "all" || freqFilter !== "all" || locationFilter !== "all" || searchQuery) && (
+                  {(deptFilter !== "all" || statusFilter !== "all" || riskFilter !== "all" || freqFilter !== "all" || locationFilter !== "all" || taskModeFilter !== "all" || searchQuery) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1179,6 +1271,7 @@ export default function ComplianceWorkflowsPage() {
                         setRiskFilter("all");
                         setFreqFilter("all");
                         setLocationFilter("all");
+                        setTaskModeFilter("all");
                         setSearchQuery("");
                       }}
                       className="inline-flex items-center gap-1 text-xs font-bold text-[#0C2D9C] hover:underline"
@@ -1187,6 +1280,21 @@ export default function ComplianceWorkflowsPage() {
                     </button>
                   )}
                 </div>
+
+                {taskModeFilter !== "all" && (
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#0C2D9C] font-extrabold capitalize">
+                      Workflow Filter: {taskModeFilter} Tasks
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setTaskModeFilter("all")}
+                      className="text-[11px] font-bold text-slate-500 hover:text-[#0C2D9C]"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2 text-xs">
                   <div className="relative">
