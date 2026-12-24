@@ -297,6 +297,20 @@ export default async function handler(req, res) {
         console.warn("[register] Dual storage sync warning (non-fatal):", err?.message);
       });
 
+    // ─── Auto-Provision Compliance Checklist, Workflows & Jira Tasks ──────
+    import("../../_lib/autoComplianceProvisioner.js")
+      .then(({ autoProvisionComplianceAndWorkflows }) =>
+        autoProvisionComplianceAndWorkflows({
+          companyId,
+          user: userRecord,
+          company: companyRecord,
+          triggerSource: "registration",
+        })
+      )
+      .catch((err) => {
+        console.warn("[register] Auto compliance provision warning (non-fatal):", err?.message);
+      });
+
     // ─── Return Safe Response ─────────────────────────────────────────────
     return successResponse(res, {
       message: "Account created successfully.",

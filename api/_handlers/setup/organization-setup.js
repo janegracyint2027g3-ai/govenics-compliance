@@ -81,10 +81,37 @@ export default async function handler(req, res) {
         },
       });
 
+      // Auto-provision Compliance Checklist, Categorized Workflows & Jira Tasks with Setup Centre Roles
+      let autoProvisionResult = null;
+      try {
+        const companyRaw = await redis.get(KEYS.company(effectiveCompanyId));
+        const companyRec = companyRaw ? (typeof companyRaw === "string" ? JSON.parse(companyRaw) : companyRaw) : {};
+        const { autoProvisionComplianceAndWorkflows } = await import("../../_lib/autoComplianceProvisioner.js");
+        autoProvisionResult = await autoProvisionComplianceAndWorkflows({
+          companyId: effectiveCompanyId,
+          user,
+          company: {
+            ...companyRec,
+            companyName: updated?.orgConfig?.companyName || companyRec.companyName || user.companyName,
+            industrySector: updated?.orgConfig?.industrySector || companyRec.industrySector,
+            subIndustry: updated?.orgConfig?.subIndustry || companyRec.subIndustry,
+            country: updated?.orgConfig?.country || companyRec.country || "India",
+            state: updated?.orgConfig?.state || companyRec.state || "",
+            city: updated?.orgConfig?.city || companyRec.city || "",
+            employeeCount: updated?.orgConfig?.employeeCount ?? companyRec.employeeCount,
+          },
+          triggerSource: "setup_completion",
+          discoveredObligations: obligations,
+        });
+      } catch (provErr) {
+        console.warn("[organization-setup] Auto provision warning (non-fatal):", provErr?.message);
+      }
+
       return successResponse(res, {
         activated: true,
         activatedAt: nowIso,
         setupState: updated,
+        autoProvision: autoProvisionResult,
       });
     }
 
