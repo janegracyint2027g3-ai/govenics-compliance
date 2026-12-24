@@ -5,7 +5,6 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Layers,
   LayoutGrid,
   UserCheck,
   Users,
@@ -24,7 +23,6 @@ import {
 } from "lucide-react";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
-import { OrganizationProfileBanner } from "@/components/compliance/OrganizationProfileBanner";
 import { FunctionWorkspaceGrid } from "@/components/dashboard/FunctionWorkspaceGrid";
 import {
   getWorkItemIndicators,
@@ -793,15 +791,10 @@ export default function ComplianceWorkflowsPage() {
     <Layout>
       <div className="min-h-screen bg-slate-50/70 py-6 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto space-y-5 text-left">
-          <OrganizationProfileBanner onProfileUpdated={loadWorkflows} />
-
           {/* Executive Header with Role-Context Switcher */}
           <div className="bg-gradient-to-r from-[#0C1B3A] via-[#0C2D9C] to-[#2563EB] text-white rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-blue-200">
-                <Layers className="w-3.5 h-3.5" /> Command &amp; Overview · Compliance Execution &amp; Worklist Hub
-              </div>
-              <h1 className="text-xl sm:text-2xl font-black font-heading mt-1">
+              <h1 className="text-xl sm:text-2xl font-black font-heading">
                 Compliance Workflows &amp; Worklists
               </h1>
               <p className="text-xs text-blue-100 mt-0.5 max-w-2xl">
