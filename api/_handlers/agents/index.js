@@ -4,6 +4,9 @@
 
 import { ContentExtractionService } from "../../_lib/agents/contentExtractionService.js";
 import { ContentNurturingService } from "../../_lib/agents/contentNurturingService.js";
+import { GOVENICS_32_AGENTS, executeGovenicsAgent } from "../../_lib/agents/agentRegistry.js";
+import { listPromptTemplates } from "../../_lib/agents/promptLibrary.js";
+import { resolveAvailableProvider } from "../../_lib/agents/llmFactory.js";
 import { setCorsHeaders, handleOptions } from "../../_lib/cors.js";
 
 const extractor = new ContentExtractionService();
@@ -102,6 +105,47 @@ export default async function handler(req, res) {
         extracted,
         nurtured: asset
       });
+    }
+
+    // ── 5. GET /api/agents/catalogue (32-Agent Split Architecture) ────────────
+    if (pathname === "/api/agents/catalogue") {
+      if (method !== "GET") return sendJson(res, 405, { error: "Method Not Allowed" });
+      const vercelAgents = GOVENICS_32_AGENTS.filter((a) => a.runtime === "vercel");
+      const supabaseAgents = GOVENICS_32_AGENTS.filter((a) => a.runtime === "supabase");
+      return sendJson(res, 200, {
+        success: true,
+        totalAgents: GOVENICS_32_AGENTS.length,
+        architecture: {
+          vercelNonLlmCount: vercelAgents.length,
+          supabaseLlmCount: supabaseAgents.length,
+          activeLlmProvider: resolveAvailableProvider(),
+        },
+        vercelNonLlmAgents: vercelAgents,
+        supabaseLlmAgents: supabaseAgents,
+        allAgents: GOVENICS_32_AGENTS,
+      });
+    }
+
+    // ── 6. GET /api/agents/prompts (Versioned Prompt Library) ─────────────────
+    if (pathname === "/api/agents/prompts") {
+      if (method !== "GET") return sendJson(res, 405, { error: "Method Not Allowed" });
+      const prompts = listPromptTemplates();
+      return sendJson(res, 200, {
+        success: true,
+        totalPrompts: prompts.length,
+        prompts,
+      });
+    }
+
+    // ── 7. POST /api/agents/execute (Unified 32-Agent Router) ─────────────────
+    if (pathname === "/api/agents/execute") {
+      if (method !== "POST") return sendJson(res, 405, { error: "Method Not Allowed" });
+      const { agentId, input = {}, companyId, userId, provider, model, dryRun } = req.body || {};
+      if (!agentId) {
+        return sendJson(res, 400, { success: false, error: "agentId is required (e.g., GOV_REG_02 or GOV_CMP_02)." });
+      }
+      const result = await executeGovenicsAgent(agentId, input, { companyId, userId, provider, model, dryRun });
+      return sendJson(res, 200, result);
     }
 
     return sendJson(res, 404, { error: `Endpoint not found: ${pathname}` });

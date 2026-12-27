@@ -8,7 +8,7 @@
 
 import { redis, KEYS } from "./redis.js";
 import { evaluateIcpObligations, COMPLIANCE_DOMAINS } from "./icpComplianceEngine.js";
-import { buildRoleMappingLookup, resolveRoleMappingForCategory } from "./setupRoleJiraMapper.js";
+import { resolveRoleJiraMappingForObligation } from "./setupRoleJiraMapper.js";
 
 const FN_WORKLIST_KEY = (companyId) => `gov:compliance:fn-worklist:${companyId}`;
 const SETUP_KEY = (companyId) => `govenics:setup:${companyId}`;
@@ -55,8 +55,6 @@ export async function autoProvisionComplianceAndWorkflows({
   } catch {
     // non-fatal
   }
-
-  const roleLookup = buildRoleMappingLookup(setupState || {});
 
   // 2. Evaluate Industry + State/Country + Threshold Statutory Obligations
   const icpResult = evaluateIcpObligations({
@@ -120,7 +118,7 @@ export async function autoProvisionComplianceAndWorkflows({
 
   const checklistItems = mergedObligations.map((o, idx) => {
     const cat = o.category || o.domain || "Regulatory Compliance";
-    const roleMap = resolveRoleMappingForCategory(roleLookup, cat, o.title);
+    const roleMap = resolveRoleJiraMappingForObligation(setupState || {}, { category: cat, title: o.title }, user);
     return {
       ...o,
       status: existingStatusById.get(o.ruleId) || o.status || "Pending",
@@ -163,7 +161,7 @@ export async function autoProvisionComplianceAndWorkflows({
     const tplId = item.ruleId || `AUTO-${idx + 1}`;
     const prev = existingWorklist[tplId] || {};
     const cat = item.category || "Regulatory Compliance";
-    const roleMap = resolveRoleMappingForCategory(roleLookup, cat, item.title);
+    const roleMap = resolveRoleJiraMappingForObligation(setupState || {}, { category: cat, title: item.title }, user);
     const dueDate = prev.dueDate || (String(item.deadline || "").match(/^\d{4}-\d{2}-\d{2}$/) ? item.deadline : computeDueDate(10 + (idx % 28)));
 
     existingWorklist[tplId] = {
