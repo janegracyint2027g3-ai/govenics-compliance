@@ -4,10 +4,13 @@
 // Used by Node.js orchestration & mirrored identically in Supabase Edge Functions (_shared/llmFactory.ts).
 
 const DEFAULT_MODELS = {
+  vaaya: process.env.VAAYA_MODEL || "vaaya/free",
   gemini: "gemini-2.5-flash",
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-haiku-latest",
 };
+
+const VAAYA_BASE_URL = (process.env.VAAYA_BASE_URL || "https://vaaya.ai/api/llm/v1").replace(/\/$/, "");
 
 function stripCodeFences(raw = "") {
   const text = String(raw || "").trim();
@@ -35,18 +38,63 @@ function safeParseJson(raw) {
 
 export function resolveAvailableProvider(preferred) {
   const pref = (preferred || process.env.LLM_PROVIDER || "").toLowerCase().trim();
+  const hasVaaya = Boolean(process.env.VAAYA_API_KEY);
   const hasGemini = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
   const hasOpenAI = Boolean(process.env.OPENAI_API_KEY);
   const hasAnthropic = Boolean(process.env.ANTHROPIC_API_KEY);
 
+  if (pref === "vaaya" && hasVaaya) return "vaaya";
   if (pref === "gemini" && hasGemini) return "gemini";
   if (pref === "openai" && hasOpenAI) return "openai";
   if (pref === "anthropic" && hasAnthropic) return "anthropic";
 
+  if (hasVaaya) return "vaaya";
   if (hasGemini) return "gemini";
   if (hasOpenAI) return "openai";
   if (hasAnthropic) return "anthropic";
   return "fallback";
+}
+
+class VaayaProvider {
+  constructor(apiKey, model) {
+    this.provider = "vaaya";
+    this.apiKey = apiKey;
+    this.model = model || DEFAULT_MODELS.vaaya;
+  }
+
+  async generate({ systemPrompt, userPrompt, temperature = 0.1, maxTokens = 2048 }) {
+    const res = await fetch(`${VAAYA_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.model,
+        temperature,
+        max_tokens: maxTokens,
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Vaaya AI API HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    }
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content || "";
+    const usage = data?.usage || {};
+    return {
+      text,
+      usage: {
+        promptTokens: usage.prompt_tokens || 0,
+        completionTokens: usage.completion_tokens || 0,
+        totalTokens: usage.total_tokens || 0,
+      },
+    };
+  }
 }
 
 class GeminiProvider {
@@ -197,6 +245,9 @@ class DeterministicFallbackProvider {
 export class LLMFactory {
   static create({ provider, model } = {}) {
     const resolved = resolveAvailableProvider(provider);
+    if (resolved === "vaaya") {
+      return new VaayaProvider(process.env.VAAYA_API_KEY, model);
+    }
     if (resolved === "gemini") {
       return new GeminiProvider(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY, model);
     }

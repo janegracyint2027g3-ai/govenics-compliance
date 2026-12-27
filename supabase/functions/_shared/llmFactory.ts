@@ -24,6 +24,7 @@ export interface LlmInvokeResult {
 }
 
 const DEFAULT_MODELS: Record<string, string> = {
+  vaaya: "vaaya/free",
   gemini: "gemini-2.5-flash",
   openai: "gpt-4o-mini",
   anthropic: "claude-3-5-haiku-latest",
@@ -55,14 +56,17 @@ function safeParseJson(raw: string): { parsed: Record<string, unknown>; validJso
 
 export function resolveProvider(preferred?: string): string {
   const pref = (preferred || Deno.env.get("LLM_PROVIDER") || "").toLowerCase().trim();
+  const hasVaaya = Boolean(Deno.env.get("VAAYA_API_KEY"));
   const hasGemini = Boolean(Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_AI_API_KEY"));
   const hasOpenAI = Boolean(Deno.env.get("OPENAI_API_KEY"));
   const hasAnthropic = Boolean(Deno.env.get("ANTHROPIC_API_KEY"));
 
+  if (pref === "vaaya" && hasVaaya) return "vaaya";
   if (pref === "gemini" && hasGemini) return "gemini";
   if (pref === "openai" && hasOpenAI) return "openai";
   if (pref === "anthropic" && hasAnthropic) return "anthropic";
 
+  if (hasVaaya) return "vaaya";
   if (hasGemini) return "gemini";
   if (hasOpenAI) return "openai";
   if (hasAnthropic) return "anthropic";
@@ -74,6 +78,38 @@ export async function invokeSupabaseLlm(params: LlmInvokeParams): Promise<LlmInv
   const provider = resolveProvider(params.provider);
   const temperature = params.temperature ?? 0.1;
   const maxTokens = params.maxTokens ?? 2048;
+
+  if (provider === "vaaya") {
+    const apiKey = Deno.env.get("VAAYA_API_KEY") || "";
+    const baseUrl = (Deno.env.get("VAAYA_BASE_URL") || "https://vaaya.ai/api/llm/v1").replace(/\/$/, "");
+    const model = params.model || Deno.env.get("VAAYA_MODEL") || DEFAULT_MODELS.vaaya;
+    const res = await fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        temperature,
+        max_tokens: maxTokens,
+        messages: [
+          { role: "system", content: params.systemPrompt },
+          { role: "user", content: params.userPrompt },
+        ],
+      }),
+    });
+    if (!res.ok) throw new Error(`Vaaya AI HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const json = await res.json();
+    const text = json?.choices?.[0]?.message?.content || "";
+    const u = json?.usage || {};
+    const { parsed, validJson } = safeParseJson(text);
+    return {
+      provider,
+      model,
+      latencyMs: Date.now() - startedAt,
+      usage: { promptTokens: u.prompt_tokens || 0, completionTokens: u.completion_tokens || 0, totalTokens: u.total_tokens || 0 },
+      validJson,
+      data: parsed,
+    };
+  }
 
   if (provider === "gemini") {
     const apiKey = Deno.env.get("GEMINI_API_KEY") || Deno.env.get("GOOGLE_AI_API_KEY") || "";
