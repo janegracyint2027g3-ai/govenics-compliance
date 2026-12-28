@@ -58,6 +58,15 @@ const TOOLTIP_PROPS = {
 };
 
 type PenaltyTab = "all" | "with-penalty" | "without-penalty" | "overdue" | "mitigated";
+type DrilldownCardId =
+  | "total"
+  | "with-penalty"
+  | "without-penalty"
+  | "overdue"
+  | "accrued"
+  | "daily-burn"
+  | "projected-30d"
+  | "prosecution";
 
 export default function PenaltyMonitorPage() {
   const [searchParams] = useSearchParams();
@@ -68,6 +77,7 @@ export default function PenaltyMonitorPage() {
   const [categoryFilter, setCategoryFilter] = useState<PenaltyCategory | "all">("all");
   const [simulatedExtraDays, setSimulatedExtraDays] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState(focusObligationId);
+  const [activeDrilldown, setActiveDrilldown] = useState<DrilldownCardId | null>(null);
 
   // Live GOV_CMP_06 AI Penalty Agent state
   const [checkingAgentId, setCheckingAgentId] = useState<string | null>(null);
@@ -165,6 +175,90 @@ export default function PenaltyMonitorPage() {
       .sort((a, b) => b.accruedRunningPenaltyInr - a.accruedRunningPenaltyInr || b.projected30dPenaltyInr - a.projected30dPenaltyInr);
   }, [calculatedAll, tab, categoryFilter, searchQuery, simulatedExtraDays]);
 
+  // Drill-down dataset for the currently clicked stat card
+  const drilldownConfig = useMemo(() => {
+    if (!activeDrilldown) return null;
+    switch (activeDrilldown) {
+      case "total":
+        return {
+          title: `All Evaluated Compliances (${calculatedAll.length})`,
+          subtitle: `${stats.withPenaltyCount} statutory penalty-bearing · ${stats.withoutPenaltyCount} without statutory penalty`,
+          rows: calculatedAll,
+          targetTab: "all" as PenaltyTab,
+        };
+      case "with-penalty":
+        return {
+          title: `Compliances With Statutory Penalty (${stats.withPenaltyCount})`,
+          subtitle: "Obligations carrying monetary fines, per-day late fees, interest/damages, or legal sanctions",
+          rows: calculatedAll.filter((c) => c.hasStatutoryPenalty),
+          targetTab: "with-penalty" as PenaltyTab,
+        };
+      case "without-penalty":
+        return {
+          title: `Compliances Without Statutory Penalty (${stats.withoutPenaltyCount})`,
+          subtitle: "Governance standards, ISO controls, and internal SOPs with zero statutory monetary penalty",
+          rows: calculatedAll.filter((c) => !c.hasStatutoryPenalty),
+          targetTab: "without-penalty" as PenaltyTab,
+        };
+      case "overdue":
+        return {
+          title: `Accruing Now — Delayed / Overdue (${stats.overdueAccruingCount})`,
+          subtitle: simulatedExtraDays > 0 ? `Including +${simulatedExtraDays}d delay simulation` : "Currently past statutory due date",
+          rows: calculatedAll.filter(
+            (c) => c.hasStatutoryPenalty && c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0)
+          ),
+          targetTab: "overdue" as PenaltyTab,
+        };
+      case "accrued":
+        return {
+          title: `Accrued Running Penalty Breakdown (${formatInrCompact(stats.totalAccruedInr)})`,
+          subtitle: "Itemized running calculation (Effective Delay Days × Daily Statutory Rate)",
+          rows: calculatedAll
+            .filter((c) => c.accruedRunningPenaltyInr > 0)
+            .sort((a, b) => b.accruedRunningPenaltyInr - a.accruedRunningPenaltyInr),
+          targetTab: "overdue" as PenaltyTab,
+        };
+      case "daily-burn":
+        return {
+          title: `Daily Penalty Burn Rate Breakdown (${formatInrCompact(stats.dailyBurnInr)}/day)`,
+          subtitle: "Active delayed obligations accruing per-day statutory late fees right now",
+          rows: calculatedAll
+            .filter((c) => c.hasStatutoryPenalty && c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0) && c.dailyRateInr > 0)
+            .sort((a, b) => b.dailyRateInr - a.dailyRateInr),
+          targetTab: "overdue" as PenaltyTab,
+        };
+      case "projected-30d":
+        return {
+          title: `30-Day Projected Financial Exposure (${formatInrCompact(stats.projected30dInr)})`,
+          subtitle: "Open statutory penalty obligations ranked by 30-day projected financial impact",
+          rows: calculatedAll
+            .filter((c) => c.hasStatutoryPenalty && c.obligation.status !== "Completed" && c.projected30dPenaltyInr > 0)
+            .sort((a, b) => b.projected30dPenaltyInr - a.projected30dPenaltyInr),
+          targetTab: "with-penalty" as PenaltyTab,
+        };
+      case "prosecution":
+        return {
+          title: `Prosecution & License Closure Risk (${stats.prosecutionRiskCount})`,
+          subtitle: "Open statutory obligations carrying imprisonment, machine sealing, or closure/suspension risk",
+          rows: calculatedAll.filter(
+            (c) => c.hasStatutoryPenalty && c.obligation.status !== "Completed" && (c.hasProsecutionRisk || c.hasLicenseSuspensionRisk)
+          ),
+          targetTab: "with-penalty" as PenaltyTab,
+        };
+    }
+  }, [activeDrilldown, calculatedAll, stats, simulatedExtraDays]);
+
+  const handleCardDrilldown = (cardId: DrilldownCardId, targetTab: PenaltyTab, cat: PenaltyCategory | "all" = "all") => {
+    setActiveDrilldown((prev) => (prev === cardId ? null : cardId));
+    setTab(targetTab);
+    setCategoryFilter(cat);
+  };
+
+  const scrollToRegister = (targetTab: PenaltyTab) => {
+    setTab(targetTab);
+    document.getElementById("penalty-register-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   const runAiPenaltyCheck = async (c: PenaltyCalculation) => {
     setCheckingAgentId(c.obligation.id);
     try {
@@ -200,13 +294,13 @@ export default function PenaltyMonitorPage() {
           summary={summary}
         />
 
-        {/* ── 8 Executive Penalty Stat Cards (Click to Filter) ── */}
+        {/* ── 8 Executive Penalty Stat Cards (All Click-to-Drill-Down) ── */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <button
             type="button"
-            onClick={() => { setTab("all"); setCategoryFilter("all"); }}
-            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "all" ? "border-[#102D78] ring-2 ring-[#102D78]/15" : "border-slate-200 hover:border-[#2457D6]"
+            onClick={() => handleCardDrilldown("total", "all")}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "total" ? "border-[#102D78] ring-2 ring-[#102D78]/20 shadow-md" : "border-slate-200 hover:border-[#2457D6]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -214,16 +308,17 @@ export default function PenaltyMonitorPage() {
               <Scale className="w-4 h-4 text-[#102D78]" />
             </div>
             <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{stats.total}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {stats.withPenaltyCount} with penalty · {stats.withoutPenaltyCount} without
+            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span>{stats.withPenaltyCount} with penalty · {stats.withoutPenaltyCount} without</span>
+              <span className="text-[10px] font-bold text-[#2457D6]">Drill down</span>
             </div>
           </button>
 
           <button
             type="button"
-            onClick={() => { setTab("with-penalty"); setCategoryFilter("all"); }}
-            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "with-penalty" ? "border-[#2457D6] ring-2 ring-[#2457D6]/15" : "border-slate-200 hover:border-[#2457D6]"
+            onClick={() => handleCardDrilldown("with-penalty", "with-penalty")}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "with-penalty" ? "border-[#2457D6] ring-2 ring-[#2457D6]/20 shadow-md" : "border-slate-200 hover:border-[#2457D6]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -233,14 +328,17 @@ export default function PenaltyMonitorPage() {
             <div className="text-2xl font-black text-[#102D78] mt-1 tabular-nums">
               {stats.withPenaltyCount} <span className="text-xs font-bold text-[#2457D6]">({stats.withPenaltyPct}%)</span>
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Monetary fine, per-day fee, or legal sanction</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span className="truncate">Monetary fine, per-day fee, sanction</span>
+              <span className="text-[10px] font-bold text-[#2457D6] shrink-0 ml-1">Drill down</span>
+            </div>
           </button>
 
           <button
             type="button"
-            onClick={() => { setTab("without-penalty"); setCategoryFilter("all"); }}
-            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "without-penalty" ? "border-[#0EA5E9] ring-2 ring-[#0EA5E9]/20" : "border-slate-200 hover:border-[#0EA5E9]"
+            onClick={() => handleCardDrilldown("without-penalty", "without-penalty")}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "without-penalty" ? "border-[#0EA5E9] ring-2 ring-[#0EA5E9]/25 shadow-md" : "border-slate-200 hover:border-[#0EA5E9]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -250,14 +348,17 @@ export default function PenaltyMonitorPage() {
             <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">
               {stats.withoutPenaltyCount} <span className="text-xs font-bold text-slate-400">({stats.withoutPenaltyPct}%)</span>
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Internal SOPs, ISO controls &amp; best practices</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span className="truncate">Internal SOPs, ISO controls</span>
+              <span className="text-[10px] font-bold text-[#0EA5E9] shrink-0 ml-1">Drill down</span>
+            </div>
           </button>
 
           <button
             type="button"
-            onClick={() => { setTab("overdue"); setCategoryFilter("all"); }}
-            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "overdue" ? "border-[#0C1B3A] ring-2 ring-[#0C1B3A]/20" : "border-slate-200 hover:border-[#2457D6]"
+            onClick={() => handleCardDrilldown("overdue", "overdue")}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "overdue" ? "border-[#0C1B3A] ring-2 ring-[#0C1B3A]/20 shadow-md" : "border-slate-200 hover:border-[#2457D6]"
             }`}
           >
             <div className="flex items-center justify-between">
@@ -265,24 +366,38 @@ export default function PenaltyMonitorPage() {
               <Clock className="w-4 h-4 text-[#2457D6]" />
             </div>
             <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{stats.overdueAccruingCount}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              {simulatedExtraDays > 0 ? `With +${simulatedExtraDays}d delay simulation` : "Currently past statutory due date"}
+            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span className="truncate">{simulatedExtraDays > 0 ? `+${simulatedExtraDays}d simulated` : "Past statutory due date"}</span>
+              <span className="text-[10px] font-bold text-[#2457D6] shrink-0 ml-1">Drill down</span>
             </div>
           </button>
 
-          {/* Row 2: Financial Running-Basis Stat Cards */}
-          <div className="p-4 rounded-2xl border border-blue-200 bg-gradient-to-br from-[#0C1B3A] to-[#102D78] text-white shadow-sm">
+          {/* Row 2: Financial Running-Basis Drill-Down Stat Cards */}
+          <button
+            type="button"
+            onClick={() => handleCardDrilldown("accrued", "overdue")}
+            className={`text-left p-4 rounded-2xl border bg-gradient-to-br from-[#0C1B3A] to-[#102D78] text-white shadow-sm transition-all cursor-pointer ${
+              activeDrilldown === "accrued" ? "border-sky-300 ring-2 ring-sky-400/50 shadow-lg" : "border-blue-800 hover:border-sky-400"
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-extrabold uppercase text-blue-200">Accrued Running Penalty</span>
               <IndianRupee className="w-4 h-4 text-sky-300" />
             </div>
             <div className="text-2xl font-black mt-1 tabular-nums">{formatInrCompact(stats.totalAccruedInr)}</div>
-            <div className="text-[11px] text-blue-200 mt-0.5">
-              {simulatedExtraDays > 0 ? `Simulated at +${simulatedExtraDays}d delay` : "Live running statutory accrual"}
+            <div className="text-[11px] text-blue-200 mt-0.5 flex items-center justify-between">
+              <span className="truncate">{simulatedExtraDays > 0 ? `At +${simulatedExtraDays}d delay` : "Live running accrual"}</span>
+              <span className="text-[10px] font-bold text-sky-300 shrink-0 ml-1">Inspect →</span>
             </div>
-          </div>
+          </button>
 
-          <div className="p-4 rounded-2xl border border-blue-200 bg-[#EAF1FF]/70 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => handleCardDrilldown("daily-burn", "overdue")}
+            className={`text-left p-4 rounded-2xl border bg-[#EAF1FF]/75 shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "daily-burn" ? "border-[#102D78] ring-2 ring-[#2457D6]/25 shadow-md" : "border-blue-200 hover:border-[#2457D6]"
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-extrabold uppercase text-[#102D78]">Daily Penalty Burn Rate</span>
               <TrendingUp className="w-4 h-4 text-[#2457D6]" />
@@ -290,10 +405,19 @@ export default function PenaltyMonitorPage() {
             <div className="text-2xl font-black text-[#102D78] mt-1 tabular-nums">
               {formatInrCompact(stats.dailyBurnInr)}<span className="text-xs font-bold text-[#2457D6]">/day</span>
             </div>
-            <div className="text-[11px] text-slate-600 mt-0.5">Running per-day statutory fee accrual</div>
-          </div>
+            <div className="text-[11px] text-slate-600 mt-0.5 flex items-center justify-between">
+              <span className="truncate">Per-day statutory fee accrual</span>
+              <span className="text-[10px] font-bold text-[#2457D6] shrink-0 ml-1">Inspect →</span>
+            </div>
+          </button>
 
-          <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-2xs">
+          <button
+            type="button"
+            onClick={() => handleCardDrilldown("projected-30d", "with-penalty")}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "projected-30d" ? "border-[#2457D6] ring-2 ring-[#2457D6]/20 shadow-md" : "border-slate-200 hover:border-[#2457D6]"
+            }`}
+          >
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-extrabold uppercase text-[#102D78]">30-Day Projected Exposure</span>
               <Calculator className="w-4 h-4 text-[#2457D6]" />
@@ -301,22 +425,115 @@ export default function PenaltyMonitorPage() {
             <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">
               {formatInrCompact(stats.projected30dInr)}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">If open penalty obligations slip +30 days</div>
-          </div>
+            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span className="truncate">If open items slip +30 days</span>
+              <span className="text-[10px] font-bold text-[#2457D6] shrink-0 ml-1">Inspect →</span>
+            </div>
+          </button>
 
           <button
             type="button"
-            onClick={() => { setTab("with-penalty"); setCategoryFilter("Prosecution / License Closure"); }}
-            className="text-left p-4 rounded-2xl border border-slate-200 bg-white hover:border-[#2457D6] shadow-2xs transition-all"
+            onClick={() => handleCardDrilldown("prosecution", "with-penalty", "Prosecution / License Closure")}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all cursor-pointer ${
+              activeDrilldown === "prosecution" ? "border-[#0C1B3A] ring-2 ring-[#0C1B3A]/20 shadow-md" : "border-slate-200 hover:border-[#2457D6]"
+            }`}
           >
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-extrabold uppercase text-[#102D78]">Prosecution / Closure Risk</span>
               <ShieldAlert className="w-4 h-4 text-[#102D78]" />
             </div>
             <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{stats.prosecutionRiskCount}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Imprisonment, sealing, or license revocation</div>
+            <div className="text-[11px] text-slate-500 mt-0.5 flex items-center justify-between">
+              <span className="truncate">Imprisonment, sealing, closure</span>
+              <span className="text-[10px] font-bold text-[#2457D6] shrink-0 ml-1">Drill down</span>
+            </div>
           </button>
         </div>
+
+        {/* ── Interactive Stat-Card Drill-Down Drawer ── */}
+        {drilldownConfig && (
+          <div className="bg-[#EAF1FF]/70 border border-blue-300 rounded-2xl p-4 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-black text-[#0C1B3A]">{drilldownConfig.title}</h3>
+                <p className="text-[11px] text-slate-600">{drilldownConfig.subtitle}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => scrollToRegister(drilldownConfig.targetTab)}
+                  className="px-3 py-1.5 rounded-lg bg-[#102D78] hover:bg-[#2457D6] text-white text-[11px] font-bold transition-colors"
+                >
+                  Open in Full Register ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveDrilldown(null)}
+                  className="p-1.5 rounded-lg bg-white border border-blue-200 text-slate-600 hover:text-[#0C1B3A]"
+                  aria-label="Close drill-down"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl border border-blue-200/80 overflow-hidden">
+              <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[10px] font-extrabold uppercase text-slate-500">
+                    <tr>
+                      <th className="py-2.5 px-3">Compliance</th>
+                      <th className="py-2.5 px-3">Category</th>
+                      <th className="py-2.5 px-3">Delay</th>
+                      <th className="py-2.5 px-3">Daily Rate</th>
+                      <th className="py-2.5 px-3">Accrued Now</th>
+                      <th className="py-2.5 px-3">30d Projected</th>
+                      <th className="py-2.5 px-3">Calculation Basis</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {drilldownConfig.rows.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-6 text-center text-slate-500 font-semibold">
+                          No obligations currently in this drill-down bucket.
+                        </td>
+                      </tr>
+                    ) : (
+                      drilldownConfig.rows.map((c) => (
+                        <tr key={c.obligation.id} className="hover:bg-blue-50/40">
+                          <td className="py-2 px-3 max-w-[220px]">
+                            <span className="font-mono text-[10px] font-bold text-[#2457D6] mr-1">{c.obligation.id}</span>
+                            <div className="font-bold text-[#0C1B3A] truncate" title={c.obligation.complianceName}>
+                              {c.obligation.complianceName}
+                            </div>
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap text-[11px] font-semibold text-[#102D78]">
+                            {c.penaltyCategory}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap tabular-nums font-bold text-slate-700">
+                            {c.effectiveDelayDays > 0 ? `${c.effectiveDelayDays}d` : "On Track"}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap tabular-nums font-bold text-[#2457D6]">
+                            {c.dailyRateInr > 0 ? `${formatInrCompact(c.dailyRateInr)}/d` : "—"}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap tabular-nums font-black text-[#0C1B3A]">
+                            {formatInrCompact(c.accruedRunningPenaltyInr)}
+                          </td>
+                          <td className="py-2 px-3 whitespace-nowrap tabular-nums font-bold text-[#102D78]">
+                            {formatInrCompact(c.projected30dPenaltyInr)}
+                          </td>
+                          <td className="py-2 px-3 max-w-[240px] text-[11px] text-slate-600 truncate" title={c.calculationBasis}>
+                            {c.calculationBasis}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ── Live Running-Basis Penalty Simulator ── */}
         <div className="bg-white border border-blue-200 rounded-2xl p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -491,7 +708,7 @@ export default function PenaltyMonitorPage() {
         )}
 
         {/* ── Filter Tabs, Search & Running Penalty Register Table ── */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+        <div id="penalty-register-table" className="scroll-mt-24 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
