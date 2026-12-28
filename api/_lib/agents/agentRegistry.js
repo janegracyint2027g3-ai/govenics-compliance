@@ -7,7 +7,7 @@
 import { executeNonLlmAgent } from "./nonLlmAgents.js";
 import { LLMFactory } from "./llmFactory.js";
 import { getPromptTemplate } from "./promptLibrary.js";
-import { getSupabaseAdmin } from "../supabase.js";
+import { getSupabaseAdmin, getSupabaseConfig } from "../supabase.js";
 
 export const GOVENICS_32_AGENTS = [
   // ── GROUP 1: REGULATORY INTELLIGENCE (4) ──────────────────────────────────
@@ -115,15 +115,23 @@ export async function executeGovenicsAgent(agentId, input = {}, context = {}) {
   }
 
   // 2. SUPABASE EDGE FUNCTION LLM EXECUTION PATH
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+  const sbCfg = getSupabaseConfig();
+  const supabaseUrl = sbCfg.url || process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || process.env.Project_URL;
+  const supabaseKey =
+    sbCfg.secretKey ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.Secret_key ||
+    sbCfg.publishableKey ||
+    process.env.SUPABASE_ANON_KEY;
 
   if (supabaseUrl && supabaseKey && !context.forceLocalLlm) {
     try {
-      const fnRes = await fetch(`${supabaseUrl}/functions/v1/govenics-llm-agents`, {
+      const fnRes = await fetch(`${supabaseUrl.replace(/\/$/, "")}/functions/v1/govenics-llm-agents`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          apikey: supabaseKey,
           Authorization: `Bearer ${supabaseKey}`,
         },
         body: JSON.stringify({
