@@ -354,43 +354,98 @@ export default function PenaltyMonitorPage() {
 
         {/* ── 2 Blue-Family Penalty Analytics Charts ── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
-            <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-1">With Penalty vs Without Penalty Mix</h3>
-            <p className="text-[11px] text-slate-500 mb-3">Click any slice to filter the Penalty Register below</p>
-            <div className="h-56">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={categoryChartData}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={42}
-                    outerRadius={74}
-                    paddingAngle={3}
-                    label
-                    onClick={(entry: any) => {
-                      if (entry?.name) {
-                        const next = categoryFilter === entry.name ? "all" : (entry.name as PenaltyCategory);
-                        setCategoryFilter(next);
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs flex flex-col justify-between">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-0.5">With Penalty vs Without Penalty Mix</h3>
+              <p className="text-[11px] text-slate-500">Click any slice or category to filter the Penalty Register below</p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-4 mt-3">
+              {/* Clean Centered Donut with Center Total (zero clipping, zero label overlap) */}
+              <div className="sm:col-span-6 h-48 relative">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={categoryChartData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={48}
+                      outerRadius={72}
+                      paddingAngle={3}
+                      stroke="#FFFFFF"
+                      strokeWidth={2}
+                      onClick={(entry: any) => {
+                        if (entry?.name) {
+                          const next = categoryFilter === entry.name ? "all" : (entry.name as PenaltyCategory);
+                          setCategoryFilter(next);
+                          setTab("all");
+                        }
+                      }}
+                    >
+                      {categoryChartData.map((entry, idx) => (
+                        <Cell
+                          key={entry.name}
+                          fill={BLUE_PALETTE[idx % BLUE_PALETTE.length]}
+                          opacity={categoryFilter !== "all" && categoryFilter !== entry.name ? 0.3 : 1}
+                          className="cursor-pointer outline-none"
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      {...TOOLTIP_PROPS}
+                      formatter={(val: any, name: any) => {
+                        const pct = stats.total > 0 ? Math.round((Number(val) / stats.total) * 100) : 0;
+                        return [`${val} (${pct}%)`, name];
+                      }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-2xl font-black text-[#0C1B3A] tabular-nums leading-none">
+                    {stats.total}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mt-1">
+                    Total
+                  </span>
+                </div>
+              </div>
+
+              {/* Clean Interactive Legend List on the Right */}
+              <div className="sm:col-span-6 space-y-1.5">
+                {categoryChartData.map((entry, idx) => {
+                  const pct = stats.total > 0 ? Math.round((entry.value / stats.total) * 100) : 0;
+                  const active = categoryFilter === entry.name;
+                  return (
+                    <button
+                      key={entry.name}
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter(active ? "all" : (entry.name as PenaltyCategory));
                         setTab("all");
-                      }
-                    }}
-                  >
-                    {categoryChartData.map((entry, idx) => (
-                      <Cell
-                        key={entry.name}
-                        fill={BLUE_PALETTE[idx % BLUE_PALETTE.length]}
-                        opacity={categoryFilter !== "all" && categoryFilter !== entry.name ? 0.35 : 1}
-                        className="cursor-pointer"
-                      />
-                    ))}
-                  </Pie>
-                  <Tooltip {...TOOLTIP_PROPS} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-all ${
+                        active
+                          ? "bg-[#EAF1FF] border-[#2457D6] shadow-2xs"
+                          : "bg-slate-50/70 border-slate-200/70 hover:border-blue-300 hover:bg-blue-50/40"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: BLUE_PALETTE[idx % BLUE_PALETTE.length] }}
+                        />
+                        <span className="text-[11px] font-bold text-[#0C1B3A] truncate" title={entry.name}>
+                          {entry.name}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-extrabold text-[#102D78] tabular-nums shrink-0">
+                        {entry.value} <span className="text-[10px] font-semibold text-slate-400">({pct}%)</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
