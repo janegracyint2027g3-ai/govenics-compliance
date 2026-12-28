@@ -4,6 +4,7 @@
 import { setCorsHeaders, handleOptions, errorResponse, successResponse } from "../../_lib/cors.js";
 import { mapCentralStateApplicability, getRegulatoryAmendments } from "../../_lib/regulatory/applicabilityAndAmendmentService.js";
 import { checkRateLimit } from "../../_lib/auth.js";
+import { runApplicabilityWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 
 export default async function handler(req, res) {
   setCorsHeaders(res, req.headers.origin);
@@ -25,7 +26,8 @@ export default async function handler(req, res) {
     if (req.method === "POST") {
       const profile = req.body || {};
       const mapping = mapCentralStateApplicability(profile);
-      return successResponse(res, { mapping });
+      const agentIntelligence = await runApplicabilityWorkflow(profile).catch(() => null);
+      return successResponse(res, { mapping, agentIntelligence });
     }
 
     return errorResponse(res, 405, "Method Not Allowed");

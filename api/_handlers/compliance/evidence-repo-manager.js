@@ -2,6 +2,7 @@
 // Evidence & Statutory Certification Repository with metadata, Govt Code, and Redis persistence
 import { redis } from "../../_lib/redis.js";
 import { getAuthenticatedUser } from "../../_lib/auth.js";
+import { runEvidenceValidationWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import { v4 as uuid } from "uuid";
 
 export async function handleEvidenceRepoManager(req, res) {
@@ -55,9 +56,17 @@ export async function handleEvidenceRepoManager(req, res) {
         uploadedBy: user.fullName || user.email,
         uploadedAt: now,
       };
+      // Automatically invoke Evidence Metadata, Matching & Validation Agents
+      const agentValidation = await runEvidenceValidationWorkflow(item, {
+        companyId,
+        userId: user.userId,
+      }).catch(() => null);
+      if (agentValidation) {
+        item.agentValidation = agentValidation;
+      }
       await redis.set(`grc:evidence:${companyId}:${evidenceId}`, JSON.stringify(item));
       await redis.sadd(`grc:evidence:list:${companyId}`, evidenceId);
-      return res.status(201).json({ success: true, evidence: item });
+      return res.status(201).json({ success: true, evidence: item, agentValidation });
     } catch (e) {
       return res.status(500).json({ success: false, error: e.message });
     }

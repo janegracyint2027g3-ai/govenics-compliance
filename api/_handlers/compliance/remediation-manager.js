@@ -1,6 +1,7 @@
 // api/_handlers/compliance/remediation-manager.js
 // CAPA / Remediation management with company-level isolation
 import { redis } from "../../_lib/redis.js";
+import { runCapaValidationWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import { v4 as uuid } from "uuid";
 
 async function getUser(req) {
@@ -74,9 +75,17 @@ export async function handleRemediationManager(req, res) {
       createdAt: now, updatedAt: now,
       auditTrail: [{ action: "capa_created", by: user.fullName || user.email, at: now, stage: "Gap Identified" }]
     };
+    // Automatically invoke CAPA Root-Cause, Corrective Action Validation & Effectiveness Agents
+    const agentCapaReview = await runCapaValidationWorkflow(capa, {
+      companyId,
+      userId: user.userId,
+    }).catch(() => null);
+    if (agentCapaReview) {
+      capa.agentCapaReview = agentCapaReview;
+    }
     await redis.set(`grc:capa:${companyId}:${capaId}`, JSON.stringify(capa));
     await redis.sadd(`grc:capa:list:${companyId}`, capaId);
-    return res.status(201).json({ success: true, capa });
+    return res.status(201).json({ success: true, capa, agentCapaReview });
   }
 
   const idMatch = url.match(/remediation\/([^/?]+)/);

@@ -5,6 +5,7 @@
 import { ContentExtractionService } from "../../_lib/agents/contentExtractionService.js";
 import { ContentNurturingService } from "../../_lib/agents/contentNurturingService.js";
 import { GOVENICS_32_AGENTS, executeGovenicsAgent } from "../../_lib/agents/agentRegistry.js";
+import { dispatchAutoWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import { listPromptTemplates } from "../../_lib/agents/promptLibrary.js";
 import { resolveAvailableProvider } from "../../_lib/agents/llmFactory.js";
 import { setCorsHeaders, handleOptions } from "../../_lib/cors.js";
@@ -146,6 +147,20 @@ export default async function handler(req, res) {
       }
       const result = await executeGovenicsAgent(agentId, input, { companyId, userId, provider, model, dryRun });
       return sendJson(res, 200, result);
+    }
+
+    // ── 8. POST /api/agents/auto-workflow (Multi-Agent GRC Orchestrator) ─────
+    if (pathname === "/api/agents/auto-workflow") {
+      if (method !== "POST") return sendJson(res, 405, { error: "Method Not Allowed" });
+      const { workflow, payload = {}, companyId, userId, provider, model } = req.body || {};
+      if (!workflow) {
+        return sendJson(res, 400, {
+          success: false,
+          error: "workflow is required (regulatory-intelligence, due-date-penalty-check, applicability, evidence-validation, risk-penalty, capa-validation).",
+        });
+      }
+      const result = await dispatchAutoWorkflow(workflow, payload, { companyId, userId, provider, model });
+      return sendJson(res, 200, { success: true, ...result });
     }
 
     return sendJson(res, 404, { error: `Endpoint not found: ${pathname}` });

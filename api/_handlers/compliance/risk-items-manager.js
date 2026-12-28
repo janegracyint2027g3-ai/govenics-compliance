@@ -1,6 +1,7 @@
 // api/_handlers/compliance/risk-items-manager.js
 // Persistent Risk Register with 5×5 matrix scoring
 import { redis } from "../../_lib/redis.js";
+import { runRiskPenaltyWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import { v4 as uuid } from "uuid";
 
 async function getUser(req) {
@@ -82,9 +83,17 @@ export async function handleRiskItemsManager(req, res) {
       createdAt: now, updatedAt: now,
       auditTrail: [{ action: "created", by: user.fullName || user.email, at: now }]
     };
+    // Automatically invoke Risk Identification, Likelihood & Statutory Penalty Agents
+    const agentRiskAnalysis = await runRiskPenaltyWorkflow(risk, {
+      companyId,
+      userId: user.userId,
+    }).catch(() => null);
+    if (agentRiskAnalysis) {
+      risk.agentRiskAnalysis = agentRiskAnalysis;
+    }
     await redis.set(`grc:risk:${companyId}:${riskId}`, JSON.stringify(risk));
     await redis.sadd(`grc:risk:list:${companyId}`, riskId);
-    return res.status(201).json({ success: true, risk });
+    return res.status(201).json({ success: true, risk, agentRiskAnalysis });
   }
 
   const idMatch = url.match(/risk-items\/([^/?]+)/);

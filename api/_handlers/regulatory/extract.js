@@ -4,6 +4,7 @@
 
 import { verifyAndApproveProvision, VERIFICATION_STATES } from "../../_lib/regulatory/verificationService.js";
 import { getAllProvisions } from "../../_lib/regulatory/sectionExtractionService.js";
+import { runRegulatoryIntelligenceWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 
 export default async function handler(req, res) {
   // CORS & Security headers
@@ -98,11 +99,18 @@ export default async function handler(req, res) {
         version: "v1.0-draft"
       };
 
+      // Automatically invoke Regulatory Intelligence, Penalty Checking & Due-Date Agents
+      const agentIntelligence = await runRegulatoryIntelligenceWorkflow(newProvision).catch(() => null);
+      if (agentIntelligence) {
+        newProvision.agentIntelligence = agentIntelligence;
+      }
+
       return res.status(201).json({
         success: true,
-        message: "Provision extracted and queued in Legal Staging for certified counsel verification.",
+        message: "Provision extracted, analyzed by GOVENICS Regulatory & Penalty Agents, and queued for verification.",
         provisionId: newProvision.provisionId,
         trustGateStatus: newProvision.trustGateStatus,
+        agentIntelligence,
         data: newProvision
       });
     } catch (err) {
