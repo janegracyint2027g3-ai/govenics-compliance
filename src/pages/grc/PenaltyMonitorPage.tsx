@@ -1,12 +1,18 @@
 // src/pages/grc/PenaltyMonitorPage.tsx
-// Interrelated Statutory Penalty Monitor — tracks overdue & critical penalty-bearing obligations
-// directly linked to Compliance Calendar, Notices, Risk Register & CAPA.
+// Interrelated Statutory Penalty Monitor — classifies With-Penalty vs Without-Penalty compliances,
+// calculates running-basis daily & projected statutory penalty accrual, and integrates GOV_CMP_06 AI checks.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Layout } from "@/components/layout/Layout";
 import { InterrelatedGrcHeader } from "@/components/grc/InterrelatedGrcHeader";
 import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
+import {
+  evaluateObligationPenalty,
+  formatInrCompact,
+  type PenaltyCalculation,
+  type PenaltyCategory,
+} from "@/utils/penaltyCalculator";
 import {
   AlertOctagon,
   Clock,
@@ -16,110 +22,455 @@ import {
   Award,
   CheckCircle2,
   BellRing,
+  IndianRupee,
+  TrendingUp,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+  Calculator,
+  X,
 } from "lucide-react";
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Legend,
+} from "recharts";
+
+const BLUE_PALETTE = ["#08142E", "#102D78", "#2457D6", "#0EA5E9", "#93C5FD"];
+const TOOLTIP_PROPS = {
+  contentStyle: {
+    backgroundColor: "#0C1B3A",
+    borderColor: "#1E3A8A",
+    borderRadius: "10px",
+    color: "#FFFFFF",
+    fontSize: "12px",
+  },
+  labelStyle: { color: "#FFFFFF", fontWeight: 700 },
+  itemStyle: { color: "#BAE6FD", fontWeight: 600 },
+};
+
+type PenaltyTab = "all" | "with-penalty" | "without-penalty" | "overdue" | "mitigated";
 
 export default function PenaltyMonitorPage() {
   const [searchParams] = useSearchParams();
   const focusObligationId = searchParams.get("obligation") || "";
   const { obligations, summary, industryMode } = useInterrelatedCompliance();
 
-  const [tab, setTab] = useState<"overdue" | "exposure" | "mitigated">("overdue");
+  const [tab, setTab] = useState<PenaltyTab>("with-penalty");
+  const [categoryFilter, setCategoryFilter] = useState<PenaltyCategory | "all">("all");
+  const [simulatedExtraDays, setSimulatedExtraDays] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState(focusObligationId);
 
+  // Live GOV_CMP_06 AI Penalty Agent state
+  const [checkingAgentId, setCheckingAgentId] = useState<string | null>(null);
+  const [agentModal, setAgentModal] = useState<{ title: string; data: any } | null>(null);
+
   useEffect(() => {
-    document.title = "Penalty Monitor | GOVENICS GRC";
+    document.title = "Statutory Penalty Monitor & Running Calculator | GOVENICS GRC";
   }, []);
 
-  const { overdueList, exposureList, mitigatedList } = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    const match = (o: (typeof obligations)[number]) =>
-      !q ||
-      `${o.id} ${o.complianceName} ${o.actAndRule} ${o.authority} ${o.penaltyForDelay} ${o.isoStandard}`
-        .toLowerCase()
-        .includes(q);
+  // Compute running-basis penalty calculations for EVERY compliance obligation
+  const calculatedAll: PenaltyCalculation[] = useMemo(
+    () => obligations.map((o) => evaluateObligationPenalty(o, simulatedExtraDays)),
+    [obligations, simulatedExtraDays]
+  );
+
+  // Aggregate live KPIs across all obligations
+  const stats = useMemo(() => {
+    const total = calculatedAll.length;
+    const withPenalty = calculatedAll.filter((c) => c.hasStatutoryPenalty);
+    const withoutPenalty = calculatedAll.filter((c) => !c.hasStatutoryPenalty);
+    const overdueAccruing = withPenalty.filter(
+      (c) => c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0)
+    );
+    const prosecutionRisk = withPenalty.filter(
+      (c) => (c.hasProsecutionRisk || c.hasLicenseSuspensionRisk) && c.obligation.status !== "Completed"
+    );
+    const mitigated = calculatedAll.filter((c) => c.obligation.status === "Completed");
+
+    const totalAccruedInr = calculatedAll.reduce((sum, c) => sum + c.accruedRunningPenaltyInr, 0);
+    const dailyBurnInr = overdueAccruing.reduce((sum, c) => sum + c.dailyRateInr, 0);
+    const projected30dInr = withPenalty
+      .filter((c) => c.obligation.status !== "Completed")
+      .reduce((sum, c) => sum + c.projected30dPenaltyInr, 0);
 
     return {
-      overdueList: obligations.filter((o) => o.overdue && match(o)),
-      exposureList: obligations.filter(
-        (o) => !o.overdue && o.status !== "Completed" && (o.criticality === "Critical" || o.criticality === "High") && match(o)
-      ),
-      mitigatedList: obligations.filter((o) => o.status === "Completed" && match(o)),
+      total,
+      withPenaltyCount: withPenalty.length,
+      withoutPenaltyCount: withoutPenalty.length,
+      withPenaltyPct: total > 0 ? Math.round((withPenalty.length / total) * 100) : 0,
+      withoutPenaltyPct: total > 0 ? Math.round((withoutPenalty.length / total) * 100) : 0,
+      overdueAccruingCount: overdueAccruing.length,
+      prosecutionRiskCount: prosecutionRisk.length,
+      mitigatedCount: mitigated.length,
+      totalAccruedInr,
+      dailyBurnInr,
+      projected30dInr,
     };
-  }, [obligations, searchQuery]);
+  }, [calculatedAll, simulatedExtraDays]);
 
-  const activeList = tab === "overdue" ? overdueList : tab === "exposure" ? exposureList : mitigatedList;
+  // Chart 1: Penalty vs Without-Penalty Category Breakdown
+  const categoryChartData = useMemo(() => {
+    const map = new Map<PenaltyCategory, number>();
+    calculatedAll.forEach((c) => {
+      map.set(c.penaltyCategory, (map.get(c.penaltyCategory) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [calculatedAll]);
+
+  // Chart 2: Running Financial Exposure by Department / Function (₹)
+  const deptExposureChartData = useMemo(() => {
+    const map = new Map<string, { name: string; accrued: number; projected30d: number; count: number }>();
+    calculatedAll
+      .filter((c) => c.hasStatutoryPenalty && c.obligation.status !== "Completed")
+      .forEach((c) => {
+        const key = (c.obligation.functionShortName || c.obligation.department || "General").slice(0, 22);
+        const cur = map.get(key) || { name: key, accrued: 0, projected30d: 0, count: 0 };
+        cur.accrued += c.accruedRunningPenaltyInr;
+        cur.projected30d += c.projected30dPenaltyInr;
+        cur.count += 1;
+        map.set(key, cur);
+      });
+    return Array.from(map.values())
+      .sort((a, b) => b.projected30d - a.projected30d)
+      .slice(0, 8);
+  }, [calculatedAll]);
+
+  // Filtered table rows
+  const filteredRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return calculatedAll
+      .filter((c) => {
+        if (tab === "with-penalty" && !c.hasStatutoryPenalty) return false;
+        if (tab === "without-penalty" && c.hasStatutoryPenalty) return false;
+        if (tab === "overdue" && !(c.hasStatutoryPenalty && c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0))) return false;
+        if (tab === "mitigated" && c.obligation.status !== "Completed") return false;
+        if (categoryFilter !== "all" && c.penaltyCategory !== categoryFilter) return false;
+        if (q) {
+          const hay = `${c.obligation.id} ${c.obligation.complianceName} ${c.obligation.actAndRule} ${c.obligation.authority} ${c.obligation.penaltyForDelay} ${c.penaltyCategory} ${c.calculationBasis}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.accruedRunningPenaltyInr - a.accruedRunningPenaltyInr || b.projected30dPenaltyInr - a.projected30dPenaltyInr);
+  }, [calculatedAll, tab, categoryFilter, searchQuery, simulatedExtraDays]);
+
+  const runAiPenaltyCheck = async (c: PenaltyCalculation) => {
+    setCheckingAgentId(c.obligation.id);
+    try {
+      const res = await fetch("/api/agents/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          agentId: "GOV_CMP_06",
+          input: {
+            clauseRef: `${c.obligation.actAndRule} (${c.obligation.sectionRef || "Statutory Clause"})`,
+            text: `${c.obligation.complianceName}. Penalty clause: ${c.obligation.penaltyForDelay}. Current delay: ${c.effectiveDelayDays} days. Estimated daily rate: Rs. ${c.dailyRateInr}/day.`,
+          },
+        }),
+      });
+      const json = await res.json();
+      setAgentModal({
+        title: `${c.obligation.id} — ${c.obligation.complianceName}`,
+        data: json,
+      });
+    } finally {
+      setCheckingAgentId(null);
+    }
+  };
 
   return (
     <Layout>
       <div className="space-y-6 text-left">
         <InterrelatedGrcHeader
           group="monitoring"
-          title="Statutory Penalty & Non-Compliance Monitor"
-          subtitle="Real-time statutory penalty clauses, interest/prosecution exposure, and overdue escalations synchronized with Compliance Calendar and CAPA."
-          badgeText={industryMode === "healthcare" ? "Healthcare Penalty Watch" : "Industrial Penalty Watch"}
+          title="Statutory Penalty Monitor & Running-Basis Calculator"
+          subtitle="Live separation of Penalty-Bearing vs Without-Penalty compliances, daily running penalty accrual (₹/day), 30-day exposure projection, and GOV_CMP_06 AI penalty verification."
+          badgeText={industryMode === "healthcare" ? "Healthcare Penalty Engine" : "Enterprise Penalty Engine"}
           summary={summary}
         />
 
-        {/* Exposure Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {/* ── 8 Executive Penalty Stat Cards (Click to Filter) ── */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <button
             type="button"
-            onClick={() => setTab("overdue")}
+            onClick={() => { setTab("all"); setCategoryFilter("all"); }}
             className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "overdue" ? "border-rose-500 ring-2 ring-rose-500/15" : "border-slate-200 hover:border-rose-300"
+              tab === "all" ? "border-[#102D78] ring-2 ring-[#102D78]/15" : "border-slate-200 hover:border-[#2457D6]"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase text-rose-600">Immediate Penalty Exposure</span>
-              <AlertOctagon className="w-4 h-4 text-rose-600" />
+              <span className="text-[10px] font-extrabold uppercase text-slate-500">Total Compliances</span>
+              <Scale className="w-4 h-4 text-[#102D78]" />
             </div>
-            <div className="text-3xl font-black text-[#0C1B3A] mt-1 tabular-nums">{overdueList.length}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Overdue obligations past statutory due date</div>
+            <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{stats.total}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {stats.withPenaltyCount} with penalty · {stats.withoutPenaltyCount} without
+            </div>
           </button>
 
           <button
             type="button"
-            onClick={() => setTab("exposure")}
+            onClick={() => { setTab("with-penalty"); setCategoryFilter("all"); }}
             className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "exposure" ? "border-[#2457D6] ring-2 ring-[#2457D6]/15" : "border-slate-200 hover:border-[#2457D6]"
+              tab === "with-penalty" ? "border-[#2457D6] ring-2 ring-[#2457D6]/15" : "border-slate-200 hover:border-[#2457D6]"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase text-[#102D78]">High / Critical Watchlist</span>
-              <ShieldAlert className="w-4 h-4 text-[#2457D6]" />
+              <span className="text-[10px] font-extrabold uppercase text-[#102D78]">With Statutory Penalty</span>
+              <AlertOctagon className="w-4 h-4 text-[#2457D6]" />
             </div>
-            <div className="text-3xl font-black text-[#0C1B3A] mt-1 tabular-nums">{exposureList.length}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Open high-penalty obligations approaching deadline</div>
+            <div className="text-2xl font-black text-[#102D78] mt-1 tabular-nums">
+              {stats.withPenaltyCount} <span className="text-xs font-bold text-[#2457D6]">({stats.withPenaltyPct}%)</span>
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Monetary fine, per-day fee, or legal sanction</div>
           </button>
 
           <button
             type="button"
-            onClick={() => setTab("mitigated")}
+            onClick={() => { setTab("without-penalty"); setCategoryFilter("all"); }}
             className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
-              tab === "mitigated" ? "border-[#102D78] ring-2 ring-[#102D78]/15" : "border-slate-200 hover:border-[#2457D6]"
+              tab === "without-penalty" ? "border-[#0EA5E9] ring-2 ring-[#0EA5E9]/20" : "border-slate-200 hover:border-[#0EA5E9]"
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-extrabold uppercase text-[#2457D6]">Penalty Risk Mitigated</span>
-              <CheckCircle2 className="w-4 h-4 text-[#102D78]" />
+              <span className="text-[10px] font-extrabold uppercase text-[#0EA5E9]">Without Penalty (Governance)</span>
+              <ShieldCheck className="w-4 h-4 text-[#0EA5E9]" />
             </div>
-            <div className="text-3xl font-black text-[#0C1B3A] mt-1 tabular-nums">{mitigatedList.length}</div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Completed filings with verified compliance status</div>
+            <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">
+              {stats.withoutPenaltyCount} <span className="text-xs font-bold text-slate-400">({stats.withoutPenaltyPct}%)</span>
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Internal SOPs, ISO controls &amp; best practices</div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setTab("overdue"); setCategoryFilter("all"); }}
+            className={`text-left p-4 rounded-2xl border bg-white shadow-2xs transition-all ${
+              tab === "overdue" ? "border-[#0C1B3A] ring-2 ring-[#0C1B3A]/20" : "border-slate-200 hover:border-[#2457D6]"
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase text-[#102D78]">Accruing Now (Delayed)</span>
+              <Clock className="w-4 h-4 text-[#2457D6]" />
+            </div>
+            <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{stats.overdueAccruingCount}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">
+              {simulatedExtraDays > 0 ? `With +${simulatedExtraDays}d delay simulation` : "Currently past statutory due date"}
+            </div>
+          </button>
+
+          {/* Row 2: Financial Running-Basis Stat Cards */}
+          <div className="p-4 rounded-2xl border border-blue-200 bg-gradient-to-br from-[#0C1B3A] to-[#102D78] text-white shadow-sm">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase text-blue-200">Accrued Running Penalty</span>
+              <IndianRupee className="w-4 h-4 text-sky-300" />
+            </div>
+            <div className="text-2xl font-black mt-1 tabular-nums">{formatInrCompact(stats.totalAccruedInr)}</div>
+            <div className="text-[11px] text-blue-200 mt-0.5">
+              {simulatedExtraDays > 0 ? `Simulated at +${simulatedExtraDays}d delay` : "Live running statutory accrual"}
+            </div>
+          </div>
+
+          <div className="p-4 rounded-2xl border border-blue-200 bg-[#EAF1FF]/70 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase text-[#102D78]">Daily Penalty Burn Rate</span>
+              <TrendingUp className="w-4 h-4 text-[#2457D6]" />
+            </div>
+            <div className="text-2xl font-black text-[#102D78] mt-1 tabular-nums">
+              {formatInrCompact(stats.dailyBurnInr)}<span className="text-xs font-bold text-[#2457D6]">/day</span>
+            </div>
+            <div className="text-[11px] text-slate-600 mt-0.5">Running per-day statutory fee accrual</div>
+          </div>
+
+          <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-2xs">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase text-[#102D78]">30-Day Projected Exposure</span>
+              <Calculator className="w-4 h-4 text-[#2457D6]" />
+            </div>
+            <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">
+              {formatInrCompact(stats.projected30dInr)}
+            </div>
+            <div className="text-[11px] text-slate-500 mt-0.5">If open penalty obligations slip +30 days</div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => { setTab("with-penalty"); setCategoryFilter("Prosecution / License Closure"); }}
+            className="text-left p-4 rounded-2xl border border-slate-200 bg-white hover:border-[#2457D6] shadow-2xs transition-all"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-extrabold uppercase text-[#102D78]">Prosecution / Closure Risk</span>
+              <ShieldAlert className="w-4 h-4 text-[#102D78]" />
+            </div>
+            <div className="text-2xl font-black text-[#0C1B3A] mt-1 tabular-nums">{stats.prosecutionRiskCount}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Imprisonment, sealing, or license revocation</div>
           </button>
         </div>
 
-        {/* Search & Penalty Table */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* ── Live Running-Basis Penalty Simulator ── */}
+        <div className="bg-white border border-blue-200 rounded-2xl p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#EAF1FF] text-[#102D78] flex items-center justify-center shrink-0">
+              <Calculator className="w-4 h-4" />
+            </div>
             <div>
-              <h2 className="text-sm font-extrabold text-[#0C1B3A]">
-                Statutory Penalty Register ({activeList.length})
+              <h2 className="text-xs sm:text-sm font-extrabold text-[#0C1B3A]">
+                Running-Basis Penalty Accrual Calculator
               </h2>
               <p className="text-[11px] text-slate-500">
-                Verified statutory penalty/prosecution provisions mapped to each obligation
+                Simulate additional delay days to forecast cumulative statutory late fees across all open penalty-bearing compliances in real time.
               </p>
             </div>
-            <div className="relative w-full sm:w-72">
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {[0, 7, 15, 30, 60, 90].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setSimulatedExtraDays(d)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  simulatedExtraDays === d
+                    ? "bg-[#102D78] text-white shadow-xs"
+                    : "bg-slate-100 text-slate-700 hover:bg-[#EAF1FF] hover:text-[#102D78]"
+                }`}
+              >
+                {d === 0 ? "Live Today" : `+${d} Days`}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* ── 2 Blue-Family Penalty Analytics Charts ── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-1">With Penalty vs Without Penalty Mix</h3>
+            <p className="text-[11px] text-slate-500 mb-3">Click any slice to filter the Penalty Register below</p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={categoryChartData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={42}
+                    outerRadius={74}
+                    paddingAngle={3}
+                    label
+                    onClick={(entry: any) => {
+                      if (entry?.name) {
+                        const next = categoryFilter === entry.name ? "all" : (entry.name as PenaltyCategory);
+                        setCategoryFilter(next);
+                        setTab("all");
+                      }
+                    }}
+                  >
+                    {categoryChartData.map((entry, idx) => (
+                      <Cell
+                        key={entry.name}
+                        fill={BLUE_PALETTE[idx % BLUE_PALETTE.length]}
+                        opacity={categoryFilter !== "all" && categoryFilter !== entry.name ? 0.35 : 1}
+                        className="cursor-pointer"
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip {...TOOLTIP_PROPS} />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs">
+            <h3 className="text-sm font-extrabold text-[#0C1B3A] mb-1">
+              Running Financial Exposure by Function (₹)
+            </h3>
+            <p className="text-[11px] text-slate-500 mb-3">
+              Accrued running penalty vs 30-day projected exposure across open statutory functions
+            </p>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={deptExposureChartData} layout="vertical" margin={{ left: 10, right: 16 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                  <XAxis type="number" tick={{ fontSize: 10 }} tickFormatter={(v) => formatInrCompact(Number(v))} />
+                  <YAxis dataKey="name" type="category" width={125} tick={{ fontSize: 10 }} />
+                  <Tooltip {...TOOLTIP_PROPS} formatter={(v: any) => [formatInrCompact(Number(v)), ""]} />
+                  <Legend />
+                  <Bar dataKey="accrued" fill="#0C1B3A" radius={[0, 4, 4, 0]} name="Accrued Now (₹)" />
+                  <Bar dataKey="projected30d" fill="#2457D6" radius={[0, 4, 4, 0]} name="30-Day Projected (₹)" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* ── AI Penalty Agent Result Drawer (GOV_CMP_06) ── */}
+        {agentModal && (
+          <div className="bg-[#0C1B3A] text-white rounded-2xl border border-blue-900 p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-sky-300">
+                <Sparkles className="w-4 h-4" />
+                <span>GOV_CMP_06 AI Penalty Analysis: {agentModal.title}</span>
+              </div>
+              <button type="button" onClick={() => setAgentModal(null)} className="text-blue-200 hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <pre className="text-[11px] leading-relaxed text-blue-100 bg-black/30 rounded-xl p-4 overflow-x-auto max-h-72 overflow-y-auto">
+              {JSON.stringify(agentModal.data?.output || agentModal.data, null, 2)}
+            </pre>
+          </div>
+        )}
+
+        {/* ── Filter Tabs, Search & Running Penalty Register Table ── */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: "all" as const, label: `All (${stats.total})` },
+                { id: "with-penalty" as const, label: `With Penalty (${stats.withPenaltyCount})` },
+                { id: "without-penalty" as const, label: `Without Penalty (${stats.withoutPenaltyCount})` },
+                { id: "overdue" as const, label: `Overdue / Accruing (${stats.overdueAccruingCount})` },
+                { id: "mitigated" as const, label: `Mitigated (${stats.mitigatedCount})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    tab === t.id
+                      ? "bg-[#102D78] text-white shadow-xs"
+                      : "bg-white border border-slate-200 text-slate-700 hover:bg-[#EAF1FF] hover:text-[#102D78]"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+              {categoryFilter !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter("all")}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2457D6] text-white text-[11px] font-bold"
+                >
+                  {categoryFilter} <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="relative w-full xl:w-72">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -135,74 +486,137 @@ export default function PenaltyMonitorPage() {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase text-slate-500">
-                  <th className="py-3 px-4">Obligation &amp; Governing Act</th>
-                  <th className="py-3 px-3">Due Date &amp; Frequency</th>
-                  <th className="py-3 px-3">Criticality &amp; ISO</th>
-                  <th className="py-3 px-3">Statutory Penalty / Consequence</th>
-                  <th className="py-3 px-4 text-right">Interrelated Actions</th>
+                  <th className="py-3 px-4">Compliance &amp; Governing Act</th>
+                  <th className="py-3 px-3">Penalty Classification</th>
+                  <th className="py-3 px-3">Due Date &amp; Delay</th>
+                  <th className="py-3 px-3">Running Calculation (₹)</th>
+                  <th className="py-3 px-3">Statutory Penalty Provision</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {activeList.length === 0 ? (
+                {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-10 text-center text-slate-500 font-semibold">
-                      No obligations in this penalty view.
+                    <td colSpan={6} className="py-10 text-center text-slate-500 font-semibold">
+                      No compliances match this filter.
                     </td>
                   </tr>
                 ) : (
-                  activeList.map((o) => (
-                    <tr
-                      key={o.id}
-                      className={`hover:bg-blue-50/40 ${focusObligationId === o.id ? "bg-[#EAF1FF]/70" : ""}`}
-                    >
-                      <td className="py-3 px-4 max-w-[260px]">
-                        <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
-                          {o.id}
-                        </span>
-                        <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
-                        <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <div className={`font-mono font-extrabold ${o.overdue ? "text-rose-700" : "text-[#0C1B3A]"}`}>
-                          {o.dueDate}
-                        </div>
-                        <div className="text-[10px] text-slate-500">{o.frequency}</div>
-                      </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-full bg-[#0C1B3A] text-white text-[10px] font-extrabold mr-1">
-                          {o.criticality}
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
-                          <Award className="w-2.5 h-2.5" /> {o.isoStandard}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 max-w-[300px] text-slate-700 leading-relaxed">
-                        {o.penaltyForDelay}
-                      </td>
-                      <td className="py-3 px-4 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1.5">
-                          <Link
-                            to={`/grc/schedules?obligation=${o.id}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
-                          >
-                            <Clock className="w-3 h-3" /> Calendar
-                          </Link>
-                          <Link
-                            to={`/grc/notices?obligation=${o.id}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
-                          >
-                            <BellRing className="w-3 h-3" /> Notice
-                          </Link>
-                          <Link
-                            to={`/grc/remediation?obligation=${o.id}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
-                          >
-                            <Wrench className="w-3 h-3" /> CAPA
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  filteredRows.map((c) => {
+                    const o = c.obligation;
+                    return (
+                      <tr
+                        key={o.id}
+                        className={`hover:bg-blue-50/40 ${focusObligationId === o.id ? "bg-[#EAF1FF]/70" : ""}`}
+                      >
+                        <td className="py-3 px-4 max-w-[250px]">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
+                              {o.id}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-500">
+                              <Award className="w-2.5 h-2.5 text-[#2457D6]" /> {o.isoStandard}
+                            </span>
+                          </div>
+                          <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
+                          <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {c.hasStatutoryPenalty ? (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#102D78] text-white text-[10px] font-extrabold">
+                                With Penalty
+                              </span>
+                              <div className="text-[10px] font-bold text-[#2457D6]">{c.penaltyCategory}</div>
+                              {(c.hasProsecutionRisk || c.hasLicenseSuspensionRisk) && (
+                                <div className="text-[10px] font-bold text-[#0C1B3A]">
+                                  {c.hasProsecutionRisk ? "Prosecution Risk" : "Closure / Suspension Risk"}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] border border-blue-200 text-[10px] font-extrabold">
+                                <CheckCircle2 className="w-3 h-3" /> Without Penalty
+                              </span>
+                              <div className="text-[10px] text-slate-500">Governance / Internal SOP</div>
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="font-mono font-extrabold text-[#0C1B3A]">{o.dueDate}</div>
+                          <div className="text-[10px] text-slate-500">{o.frequency}</div>
+                          {c.effectiveDelayDays > 0 && o.status !== "Completed" && (
+                            <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-[#EAF1FF] text-[#102D78] text-[10px] font-extrabold tabular-nums">
+                              {c.effectiveDelayDays}d delay
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {c.hasStatutoryPenalty ? (
+                            <div className="space-y-0.5 tabular-nums">
+                              <div className="font-black text-[#0C1B3A]">
+                                {formatInrCompact(c.accruedRunningPenaltyInr)}
+                                <span className="text-[10px] font-semibold text-slate-400 ml-1">accrued</span>
+                              </div>
+                              {c.dailyRateInr > 0 && (
+                                <div className="text-[10px] font-bold text-[#2457D6]">
+                                  +{formatInrCompact(c.dailyRateInr)}/day running
+                                </div>
+                              )}
+                              <div className="text-[10px] text-slate-500">
+                                30d proj: <strong className="text-[#102D78]">{formatInrCompact(c.projected30dPenaltyInr)}</strong>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-slate-400">₹0 (Non-monetary)</span>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-3 max-w-[260px] text-slate-700 leading-relaxed">
+                          <div>{o.penaltyForDelay || "No statutory monetary penalty specified."}</div>
+                          <div className="text-[10px] text-[#2457D6] font-semibold mt-0.5">{c.calculationBasis}</div>
+                        </td>
+
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                            {c.hasStatutoryPenalty && (
+                              <button
+                                type="button"
+                                disabled={checkingAgentId === o.id}
+                                onClick={() => runAiPenaltyCheck(c)}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#102D78] hover:bg-[#2457D6] text-white text-[10px] font-bold disabled:opacity-50"
+                              >
+                                <Sparkles className="w-3 h-3" />
+                                {checkingAgentId === o.id ? "Checking..." : "AI Check"}
+                              </button>
+                            )}
+                            <Link
+                              to={`/grc/schedules?obligation=${o.id}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                            >
+                              <Clock className="w-3 h-3" /> Calendar
+                            </Link>
+                            <Link
+                              to={`/grc/notices?obligation=${o.id}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                            >
+                              <BellRing className="w-3 h-3" /> Notice
+                            </Link>
+                            <Link
+                              to={`/grc/remediation?obligation=${o.id}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                            >
+                              <Wrench className="w-3 h-3" /> CAPA
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
