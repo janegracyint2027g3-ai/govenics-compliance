@@ -5,7 +5,7 @@
 import { ContentExtractionService } from "../../_lib/agents/contentExtractionService.js";
 import { ContentNurturingService } from "../../_lib/agents/contentNurturingService.js";
 import { GOVENICS_32_AGENTS, executeGovenicsAgent } from "../../_lib/agents/agentRegistry.js";
-import { dispatchAutoWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
+import { dispatchAutoWorkflow, runRegulatoryIntelligenceWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import { listPromptTemplates } from "../../_lib/agents/promptLibrary.js";
 import { resolveAvailableProvider } from "../../_lib/agents/llmFactory.js";
 import { setCorsHeaders, handleOptions } from "../../_lib/cors.js";
@@ -61,10 +61,17 @@ export default async function handler(req, res) {
       }
 
       const extracted = await extractor.extractFromText(text, title || "", hints || {});
+      const agentIntelligence = await runRegulatoryIntelligenceWorkflow({
+        title: title || extracted.title,
+        text,
+        regulatoryAuthority: extracted.issuing_authority,
+        jurisdiction: extracted.jurisdiction,
+      }).catch(() => null);
       return sendJson(res, 200, {
         success: true,
-        message: "Content extracted successfully.",
-        data: extracted
+        message: "Content extracted and analyzed by GOVENICS 32-Agent Regulatory Intelligence.",
+        data: { ...extracted, agentIntelligence },
+        agentIntelligence,
       });
     }
 

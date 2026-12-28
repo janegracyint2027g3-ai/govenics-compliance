@@ -2,6 +2,7 @@
 // Phase 6.5 — Enterprise Audit Management API
 
 import { getAuditsByOrg, createAudit, generateAuditReport } from "../../_lib/compliance/enterpriseAuditService.js";
+import { runAuditWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -36,7 +37,16 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Missing required fields: auditTitle and auditType." });
       }
       const created = await createAudit({ ...auditData, orgId });
-      return res.status(201).json({ success: true, message: "Audit created.", data: created });
+      const agentAuditIntelligence = await runAuditWorkflow(
+        { ...auditData, ...created },
+        { companyId: orgId }
+      ).catch(() => null);
+      return res.status(201).json({
+        success: true,
+        message: "Audit created and enriched by GOVENICS Audit Agents (GOV_AUD_01/02/03).",
+        data: { ...created, agentAuditIntelligence },
+        agentAuditIntelligence,
+      });
     } catch (err) {
       return res.status(500).json({ error: "Failed to create audit", details: err.message });
     }

@@ -34,6 +34,7 @@ import ComplianceWorkflowsPage from "@/pages/grc/ComplianceWorkflowsPage";
 import MasterCompliancePage from "@/pages/grc/MasterCompliancePage";
 import CompliancePeriodicityPage from "@/pages/grc/CompliancePeriodicityPage";
 import DomainCompliancePage from "@/pages/grc/DomainCompliancePage";
+import AgentCommandHubPage from "@/pages/grc/AgentCommandHubPage";
 import { navigateToSetupCentre } from "@/utils/setupPortalHandoff";
 
 const PUBLIC_SITE_URL = (
@@ -193,6 +194,14 @@ function App() {
             element={
               <ProtectedRoute>
                 <AutomationMonitoringPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/grc/agents"
+            element={
+              <ProtectedRoute>
+                <AgentCommandHubPage />
               </ProtectedRoute>
             }
           />

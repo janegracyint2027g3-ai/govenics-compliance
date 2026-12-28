@@ -6,6 +6,7 @@ import { getAuthenticatedUser, auditLog } from "../../_lib/auth.js";
 import { redis, KEYS } from "../../_lib/redis.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 import { getSupabaseAdmin } from "../../_lib/supabase.js";
+import { runPeriodicityRuleWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import {
   PERIODICITY_CATEGORIES,
   DEFAULT_REMINDER_OFFSETS,
@@ -357,6 +358,14 @@ export default async function handler(req, res) {
           ...(store.history || []),
         ];
 
+        const agentRuleIntelligence = await runPeriodicityRuleWorkflow(ruleObj, {
+          companyId,
+          userId: user.userId,
+        }).catch(() => null);
+        if (agentRuleIntelligence) {
+          ruleObj.agentIntelligence = agentRuleIntelligence;
+        }
+
         await saveStore(companyId, store);
         await syncRuleToSupabase(companyId, ruleObj);
         await auditLog({
@@ -366,7 +375,7 @@ export default async function handler(req, res) {
           details: { ruleId: ruleObj.id, periodicityType: pType },
         });
 
-        return successResponse(res, { rule: ruleObj, generatedCycles: newCycles });
+        return successResponse(res, { rule: ruleObj, generatedCycles: newCycles, agentRuleIntelligence });
       }
 
       if (action === "trigger_event") {

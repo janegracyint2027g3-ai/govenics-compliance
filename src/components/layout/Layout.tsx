@@ -39,6 +39,7 @@ import {
   Layers,
   BookMarked,
   Settings2,
+  Bot,
 } from "lucide-react";
 
 interface LayoutProps {
@@ -98,6 +99,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Intelligence & Reports",
     items: [
       { to: "/grc/regulatory-monitoring", label: "Regulatory Intelligence", icon: Radar },
+      { to: "/grc/agents", label: "32-Agent AI Hub", icon: Bot },
       { to: "/grc/version-intelligence", label: "Version Intelligence", icon: History },
       { to: "/grc/company-scorecards", label: "Company Scorecards", icon: Briefcase },
       { to: "/grc/reports", label: "Compliance Reports", icon: BarChart3 },

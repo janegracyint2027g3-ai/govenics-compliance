@@ -3,6 +3,7 @@
 // Deterministic, rule-based, goal-based, and tool-using agents requiring zero LLM calls.
 
 import { resolveRoleJiraMappingForObligation } from "../setupRoleJiraMapper.js";
+import { getAllSourcesWithExtended } from "../regulatory/sourceRegistry.js";
 
 const GRC_TAXONOMY_RULES = [
   { id: "CAT-LABOUR", name: "Labour & Employment", pattern: /epf|esic|wage|bonus|gratuity|factory|factories|posh|maternity|contract labour|shops|employment/i },
@@ -51,15 +52,31 @@ export async function executeNonLlmAgent(agentId, input = {}, context = {}) {
   switch (agentId) {
     // ── GROUP 1: REGULATORY INTELLIGENCE ────────────────────────────────────
     case "GOV_REG_01": {
-      // Regulation Source Retrieval Agent (Tool-Based)
+      // Regulation Source Retrieval Agent (Tool-Based — backed by full Central/State/UT sourceRegistry)
       const regName = String(input.regulationName || input.name || "").trim();
       const jurisdiction = String(input.jurisdiction || "India").trim();
-      const approvedSources = Array.isArray(input.approvedSources) && input.approvedSources.length > 0
-        ? input.approvedSources
-        : VERIFIED_AUTHORITIES;
-      const matched = approvedSources.find((s) =>
-        regName.toLowerCase().includes(String(s.key || s.name || "").toLowerCase()) ||
-        String(s.name || "").toLowerCase().includes(regName.toLowerCase().split(" ")[0] || "")
+      const registrySources = (() => {
+        try {
+          return getAllSourcesWithExtended().map((s) => ({
+            key: s.sourceId || s.shortCode || s.authorityName || "",
+            name: s.authorityName || s.sourceName || "",
+            url: s.officialUrl || s.portalUrl || "https://www.indiacode.nic.in",
+            jurisdiction: s.jurisdiction || s.jurisdictionLevel || "India",
+          }));
+        } catch {
+          return [];
+        }
+      })();
+      const approvedSources =
+        Array.isArray(input.approvedSources) && input.approvedSources.length > 0
+          ? input.approvedSources
+          : [...VERIFIED_AUTHORITIES, ...registrySources];
+      const hay = `${regName} ${jurisdiction}`.toLowerCase();
+      const firstToken = regName.toLowerCase().split(/\s+/).find((w) => w.length > 2) || "";
+      const matched = approvedSources.find(
+        (s) =>
+          (s.key && hay.includes(String(s.key).toLowerCase())) ||
+          (firstToken && String(s.name || "").toLowerCase().includes(firstToken))
       );
       return {
         regulationName: regName,
@@ -67,9 +84,10 @@ export async function executeNonLlmAgent(agentId, input = {}, context = {}) {
         found: Boolean(matched),
         sourceDocument: matched ? `${matched.name} Official Gazette / Portal` : "India Code / Official Gazette Lookup Required",
         officialUrl: matched?.url || "https://www.indiacode.nic.in",
+        registryPoolSize: approvedSources.length,
         retrievalMetadata: {
           retrievedAt: new Date().toISOString(),
-          method: "approved-source-registry",
+          method: "unified-regulatory-source-registry",
           verifiedSource: Boolean(matched),
         },
       };
@@ -98,12 +116,27 @@ export async function executeNonLlmAgent(agentId, input = {}, context = {}) {
     }
 
     case "GOV_REG_03": {
-      // Regulatory Authority Verification Agent (Tool-Based + RAG)
+      // Regulatory Authority Verification Agent (Tool-Based + Full Indian Source Registry)
       const candidate = String(input.authorityCandidate || input.authority || "").trim();
       const regName = String(input.regulationName || "").trim();
       const hay = `${candidate} ${regName}`.toLowerCase();
-      const matched = VERIFIED_AUTHORITIES.find(
-        (a) => hay.includes(a.key.toLowerCase()) || hay.includes(a.name.toLowerCase().slice(0, 12))
+      const registrySources = (() => {
+        try {
+          return getAllSourcesWithExtended().map((s) => ({
+            key: s.sourceId || s.shortCode || "",
+            name: s.authorityName || s.sourceName || "",
+            url: s.officialUrl || s.portalUrl || "https://www.indiacode.nic.in",
+            jurisdiction: s.jurisdiction || s.jurisdictionLevel || "India",
+          }));
+        } catch {
+          return [];
+        }
+      })();
+      const combined = [...VERIFIED_AUTHORITIES, ...registrySources];
+      const matched = combined.find(
+        (a) =>
+          (a.key && hay.includes(String(a.key).toLowerCase())) ||
+          (a.name && a.name.length >= 6 && hay.includes(a.name.toLowerCase().slice(0, 12)))
       );
       return {
         verified: Boolean(matched),

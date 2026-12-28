@@ -6,6 +6,7 @@ import { redis, KEYS } from "../../_lib/redis.js";
 import { evaluateIcpObligations } from "../../_lib/icpComplianceEngine.js";
 import { loadOrganizationSetupState, resolveRoleJiraMappingForObligation } from "../../_lib/setupRoleJiraMapper.js";
 import { getBackendLocationObligations } from "../../_lib/locationObligations.js";
+import { runExecutiveWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
 import { setCorsHeaders, handleOptions, successResponse, errorResponse } from "../../_lib/cors.js";
 
 export function buildChecklistSummary(items = [], generatedAt = new Date().toISOString()) {
@@ -373,15 +374,26 @@ export default async function handler(req, res) {
       // Best-effort non-blocking background Jira sync
     }
 
+    // Automatically invoke Executive Prioritization, Synthesis & Notification Agents
+    const agentExecutiveIntelligence = await runExecutiveWorkflow(
+      {
+        companyName: company.companyName,
+        items: checklistItems,
+        summary: checklist.summary,
+      },
+      { companyId: effectiveCompanyId, userId: user.userId }
+    ).catch(() => null);
+
     await auditLog(user.userId, "ICP_CHECKLIST_GENERATED", {
       companyId: effectiveCompanyId,
       icpKey: icp.icpKey,
       totalItems: checklistItems.length,
       rolesMappedFromSetupCentre: Boolean(setupState?.rolesRaci?.length),
       jiraSyncTriggered: jiraSyncSummary.triggered,
+      agentsInvoked: agentExecutiveIntelligence?.agentsInvoked || [],
     });
 
-    return successResponse(res, { checklist, jiraSyncSummary });
+    return successResponse(res, { checklist, jiraSyncSummary, agentExecutiveIntelligence });
   } catch (err) {
     console.error("[compliance/generate] Error:", err);
     return errorResponse(res, 500, "Error generating compliance checklist.");
