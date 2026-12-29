@@ -6,6 +6,7 @@ import { ContentExtractionService } from "../../_lib/agents/contentExtractionSer
 import { ContentNurturingService } from "../../_lib/agents/contentNurturingService.js";
 import { GOVENICS_32_AGENTS, executeGovenicsAgent } from "../../_lib/agents/agentRegistry.js";
 import { dispatchAutoWorkflow, runRegulatoryIntelligenceWorkflow } from "../../_lib/agents/autoAgentOrchestrator.js";
+import { storeComplianceInCms } from "../../_lib/agents/cmsCompliancePublisher.js";
 import { listPromptTemplates } from "../../_lib/agents/promptLibrary.js";
 import { resolveAvailableProvider } from "../../_lib/agents/llmFactory.js";
 import { setCorsHeaders, handleOptions } from "../../_lib/cors.js";
@@ -78,7 +79,7 @@ export default async function handler(req, res) {
     // ── 3. POST /api/agents/nurture ───────────────────────────────────────────
     if (pathname === "/api/agents/nurture") {
       if (method !== "POST") return sendJson(res, 405, { error: "Method Not Allowed" });
-      const { extractedRecord, publishToCms = false } = req.body || {};
+      const { extractedRecord, publishToCms = true } = req.body || {};
 
       if (!extractedRecord || !extractedRecord.content_id) {
         return sendJson(res, 400, { error: "Missing required 'extractedRecord' object with valid content_id." });
@@ -87,7 +88,7 @@ export default async function handler(req, res) {
       const asset = await nurturer.nurture(extractedRecord, { publishToCms });
       return sendJson(res, 200, {
         success: true,
-        message: "Content nurtured successfully.",
+        message: "Content nurtured and stored in WordPress CMS.",
         data: asset
       });
     }
@@ -95,7 +96,7 @@ export default async function handler(req, res) {
     // ── 4. POST /api/agents/pipeline (Extract + Nurture in one flow) ──────────
     if (pathname === "/api/agents/pipeline") {
       if (method !== "POST") return sendJson(res, 405, { error: "Method Not Allowed" });
-      const { text, title, hints, publishToCms = false } = req.body || {};
+      const { text, title, hints, publishToCms = true } = req.body || {};
 
       if (!text || typeof text !== "string") {
         return sendJson(res, 400, { error: "Missing required 'text' string parameter." });
@@ -159,15 +160,26 @@ export default async function handler(req, res) {
     // ── 8. POST /api/agents/auto-workflow (Multi-Agent GRC Orchestrator) ─────
     if (pathname === "/api/agents/auto-workflow") {
       if (method !== "POST") return sendJson(res, 405, { error: "Method Not Allowed" });
-      const { workflow, payload = {}, companyId, userId, provider, model } = req.body || {};
+      const { workflow, payload = {}, companyId, userId, provider, model, skipCms = false, dryRun = false } = req.body || {};
       if (!workflow) {
         return sendJson(res, 400, {
           success: false,
-          error: "workflow is required (regulatory-intelligence, due-date-penalty-check, applicability, evidence-validation, risk-penalty, capa-validation).",
+          error: "workflow is required (regulatory-intelligence, due-date-penalty-check, applicability, evidence-validation, risk-penalty, audit-management, capa-validation, executive-intelligence).",
         });
       }
-      const result = await dispatchAutoWorkflow(workflow, payload, { companyId, userId, provider, model });
+      const result = await dispatchAutoWorkflow(workflow, payload, { companyId, userId, provider, model, skipCms, dryRun });
       return sendJson(res, 200, { success: true, ...result });
+    }
+
+    // ── 9. POST /api/agents/publish-cms (Direct Agent Compliance -> WP CMS) ──
+    if (pathname === "/api/agents/publish-cms") {
+      if (method !== "POST") return sendJson(res, 405, { error: "Method Not Allowed" });
+      const { title, slug, workflow = "compliance-record", agentsInvoked = [], metadata = {}, results = {}, status = "publish" } = req.body || {};
+      if (!title) {
+        return sendJson(res, 400, { success: false, error: "title is required to publish compliance record to WordPress CMS." });
+      }
+      const cmsRecord = await storeComplianceInCms({ title, slug, workflow, agentsInvoked, metadata, results, status });
+      return sendJson(res, cmsRecord.stored ? 200 : 502, { success: cmsRecord.stored, cmsRecord });
     }
 
     return sendJson(res, 404, { error: `Endpoint not found: ${pathname}` });

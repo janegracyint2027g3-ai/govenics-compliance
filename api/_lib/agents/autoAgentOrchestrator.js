@@ -11,6 +11,7 @@
 // 8. executive-intelligence (GOV_WKL_01, GOV_NOT_01, GOV_MGT_001, GOV_MGT_002)
 
 import { executeGovenicsAgent } from "./agentRegistry.js";
+import { storeComplianceInCms } from "./cmsCompliancePublisher.js";
 
 async function safeRunAgent(agentId, input, context = {}) {
   try {
@@ -81,7 +82,7 @@ export async function runRegulatoryIntelligenceWorkflow(provision = {}, context 
     context
   );
 
-  return {
+  const workflowResult = {
     workflow: "regulatory-intelligence",
     autoTriggered: true,
     executedAt: new Date().toISOString(),
@@ -108,6 +109,25 @@ export async function runRegulatoryIntelligenceWorkflow(provision = {}, context 
       roleAssignment: roleMap,
     },
   };
+
+  workflowResult.cmsRecord = await storeComplianceInCms(
+    {
+      title: `${title || "Regulatory Compliance"} — ${clauseRef}`,
+      workflow: workflowResult.workflow,
+      agentsInvoked: workflowResult.agentsInvoked,
+      metadata: {
+        "Governing Act / Title": title,
+        "Section / Clause": clauseRef,
+        Jurisdiction: jurisdiction,
+        Authority: authorityVerification?.output?.verifiedAuthority || provision.regulatoryAuthority || "Statutory Authority",
+        Category: classification?.output?.categoryName || provision.offeringCategory || "Regulatory Compliance",
+      },
+      results: workflowResult.results,
+    },
+    context
+  );
+
+  return workflowResult;
 }
 
 /**
@@ -163,7 +183,7 @@ export async function runPeriodicityRuleWorkflow(rule = {}, context = {}) {
     safeRunAgent("GOV_WKL_01", { complianceName: rule.complianceName, dueDate: rule.dueDate, department: rule.complianceCategory }, context),
   ]);
 
-  return {
+  const workflowResult = {
     workflow: "periodicity-rule-intelligence",
     autoTriggered: true,
     executedAt: new Date().toISOString(),
@@ -177,6 +197,25 @@ export async function runPeriodicityRuleWorkflow(rule = {}, context = {}) {
       jiraWorkItem,
     },
   };
+
+  workflowResult.cmsRecord = await storeComplianceInCms(
+    {
+      title: `Compliance Schedule: ${rule.complianceName || "Statutory Rule"}`,
+      workflow: workflowResult.workflow,
+      agentsInvoked: workflowResult.agentsInvoked,
+      metadata: {
+        "Compliance Name": rule.complianceName,
+        Category: rule.complianceCategory,
+        Periodicity: rule.periodicityType,
+        "Due Date": rule.dueDate,
+        Jurisdiction: rule.jurisdictionState || rule.jurisdictionCountry || "India",
+      },
+      results: workflowResult.results,
+    },
+    context
+  );
+
+  return workflowResult;
 }
 
 /**
@@ -254,7 +293,7 @@ export async function runRiskPenaltyWorkflow(risk = {}, context = {}) {
     safeRunAgent("GOV_CMP_06", { clauseRef: risk.regulation || risk.title, text: `${risk.title || ""} ${risk.description || ""}`.trim() }, context),
   ]);
 
-  return {
+  const workflowResult = {
     workflow: "risk-and-penalty",
     autoTriggered: true,
     executedAt: new Date().toISOString(),
@@ -267,6 +306,23 @@ export async function runRiskPenaltyWorkflow(risk = {}, context = {}) {
       penaltyExposure,
     },
   };
+
+  workflowResult.cmsRecord = await storeComplianceInCms(
+    {
+      title: `Compliance Risk & Penalty Advisory: ${risk.title || "Statutory Risk"}`,
+      workflow: workflowResult.workflow,
+      agentsInvoked: workflowResult.agentsInvoked,
+      metadata: {
+        Risk: risk.title,
+        Regulation: risk.regulation,
+        Department: risk.department,
+      },
+      results: workflowResult.results,
+    },
+    context
+  );
+
+  return workflowResult;
 }
 
 /**
@@ -285,7 +341,7 @@ export async function runAuditWorkflow(audit = {}, context = {}) {
     safeRunAgent("GOV_AUD_03", { auditTitle: audit.auditTitle, observations: audit.observations || audit.notes || "Initial audit review scheduled." }, context),
   ]);
 
-  return {
+  const workflowResult = {
     workflow: "audit-management",
     autoTriggered: true,
     executedAt: new Date().toISOString(),
@@ -297,6 +353,23 @@ export async function runAuditWorkflow(audit = {}, context = {}) {
       findingDraft,
     },
   };
+
+  workflowResult.cmsRecord = await storeComplianceInCms(
+    {
+      title: `Audit Intelligence Brief: ${audit.auditTitle || "Statutory Audit"}`,
+      workflow: workflowResult.workflow,
+      agentsInvoked: workflowResult.agentsInvoked,
+      metadata: {
+        "Audit Title": audit.auditTitle,
+        "Audit Type": audit.auditType,
+        Department: audit.department || "Compliance",
+      },
+      results: workflowResult.results,
+    },
+    context
+  );
+
+  return workflowResult;
 }
 
 /**
@@ -315,7 +388,7 @@ export async function runCapaValidationWorkflow(capa = {}, context = {}) {
     safeRunAgent("GOV_CAP_03", { title: capa.title, correctiveAction: primaryAction, regulation: capa.regulation }, context),
   ]);
 
-  return {
+  const workflowResult = {
     workflow: "capa-validation",
     autoTriggered: true,
     executedAt: new Date().toISOString(),
@@ -327,6 +400,24 @@ export async function runCapaValidationWorkflow(capa = {}, context = {}) {
       effectivenessCriteria,
     },
   };
+
+  workflowResult.cmsRecord = await storeComplianceInCms(
+    {
+      title: `CAPA Remediation Record: ${capa.title || "Corrective Action"}`,
+      workflow: workflowResult.workflow,
+      agentsInvoked: workflowResult.agentsInvoked,
+      metadata: {
+        "CAPA Title": capa.title,
+        Regulation: capa.regulation,
+        Owner: capa.owner || capa.assignedTo || "Compliance Officer",
+        "Target Date": capa.targetCompletionDate || "—",
+      },
+      results: workflowResult.results,
+    },
+    context
+  );
+
+  return workflowResult;
 }
 
 /**
