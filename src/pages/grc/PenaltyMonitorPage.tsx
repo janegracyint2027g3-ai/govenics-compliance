@@ -10,8 +10,10 @@ import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import {
   evaluateObligationPenalty,
   formatInrCompact,
+  PENALTY_TYPE_METADATA,
   type PenaltyCalculation,
   type PenaltyCategory,
+  type PenaltyType,
 } from "@/utils/penaltyCalculator";
 import {
   AlertOctagon,
@@ -29,6 +31,17 @@ import {
   Sparkles,
   Calculator,
   X,
+  Gavel,
+  Banknote,
+  FileWarning,
+  Building2,
+  Briefcase,
+  UserCheck,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Layers,
+  ListFilter,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -75,9 +88,15 @@ export default function PenaltyMonitorPage() {
 
   const [tab, setTab] = useState<PenaltyTab>("with-penalty");
   const [categoryFilter, setCategoryFilter] = useState<PenaltyCategory | "all">("all");
+  const [penaltyTypeFilter, setPenaltyTypeFilter] = useState<PenaltyType | "all">("all");
   const [simulatedExtraDays, setSimulatedExtraDays] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState(focusObligationId);
   const [activeDrilldown, setActiveDrilldown] = useState<DrilldownCardId | null>(null);
+  const [registerView, setRegisterView] = useState<"grouped" | "table">("grouped");
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
+    "Criminal Penalty": true,
+    "Financial Penalty": true,
+  });
 
   // Live GOV_CMP_06 AI Penalty Agent state
   const [checkingAgentId, setCheckingAgentId] = useState<string | null>(null);
@@ -127,6 +146,83 @@ export default function PenaltyMonitorPage() {
     };
   }, [calculatedAll, simulatedExtraDays]);
 
+  // Live counts & related compliances per Statutory Penalty Type (multi-label)
+  const penaltyTypeStats = useMemo(() => {
+    return PENALTY_TYPE_METADATA.map((meta) => {
+      const matching = calculatedAll
+        .filter((c) => c.penaltyTypes.includes(meta.type))
+        .sort((a, b) => b.accruedRunningPenaltyInr - a.accruedRunningPenaltyInr || b.projected30dPenaltyInr - a.projected30dPenaltyInr);
+      const openCount = matching.filter((c) => c.obligation.status !== "Completed").length;
+      const accruedInr = matching.reduce((s, c) => s + c.accruedRunningPenaltyInr, 0);
+      const projected30dInr = matching
+        .filter((c) => c.obligation.status !== "Completed")
+        .reduce((s, c) => s + c.projected30dPenaltyInr, 0);
+      const dailyBurnInr = matching
+        .filter((c) => c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0))
+        .reduce((s, c) => s + c.dailyRateInr, 0);
+      return {
+        ...meta,
+        items: matching,
+        count: matching.length,
+        openCount,
+        accruedInr,
+        projected30dInr,
+        dailyBurnInr,
+        pct: calculatedAll.length > 0 ? Math.round((matching.length / calculatedAll.length) * 100) : 0,
+      };
+    });
+  }, [calculatedAll, simulatedExtraDays]);
+
+  const toggleCategoryExpanded = (pType: PenaltyType) => {
+    setExpandedCategories((prev) => ({ ...prev, [pType]: !prev[pType] }));
+  };
+
+  const expandAllCategories = (expand: boolean) => {
+    const next: Record<string, boolean> = {};
+    PENALTY_TYPE_METADATA.forEach((m) => {
+      next[m.type] = expand;
+    });
+    setExpandedCategories(next);
+  };
+
+  const downloadPenaltySummary = () => {
+    const lines: string[] = [
+      `# GOVENICS Statutory Penalty Classification Summary`,
+      `Generated: ${new Date().toLocaleString("en-IN")}`,
+      `Mode: ${industryMode === "healthcare" ? "Healthcare" : "Enterprise"} | Delay Simulation: ${simulatedExtraDays === 0 ? "Live Today" : `+${simulatedExtraDays} Days`}`,
+      ``,
+      `## Executive KPIs`,
+      `- Total Evaluated Compliances: ${stats.total}`,
+      `- With Statutory Penalty: ${stats.withPenaltyCount} (${stats.withPenaltyPct}%)`,
+      `- Without Statutory Penalty (Governance/SOP): ${stats.withoutPenaltyCount} (${stats.withoutPenaltyPct}%)`,
+      `- Accrued Running Penalty: ${formatInrCompact(stats.totalAccruedInr)}`,
+      `- Daily Penalty Burn Rate: ${formatInrCompact(stats.dailyBurnInr)}/day`,
+      `- 30-Day Projected Exposure: ${formatInrCompact(stats.projected30dInr)}`,
+      ``,
+      `## Breakdown by Statutory Penalty Type`,
+    ];
+    penaltyTypeStats.forEach((pt) => {
+      lines.push(`\n### ${pt.type} (${pt.count} compliances · ${pt.openCount} open · Accrued: ${formatInrCompact(pt.accruedInr)} · 30d Projected: ${formatInrCompact(pt.projected30dInr)})`);
+      lines.push(`_${pt.description}_`);
+      if (pt.items.length === 0) {
+        lines.push(`- None currently applicable.`);
+      } else {
+        pt.items.forEach((c) => {
+          lines.push(
+            `- **${c.obligation.id} — ${c.obligation.complianceName}** (${c.obligation.actAndRule}) | Due: ${c.obligation.dueDate} | Accrued: ${formatInrCompact(c.accruedRunningPenaltyInr)} | Provision: ${c.obligation.penaltyForDelay || "Governance / Internal SOP"}`
+          );
+        });
+      }
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `GOVENICS_Penalty_Categories_Summary_${new Date().toISOString().slice(0, 10)}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   // Chart 1: Penalty vs Without-Penalty Category Breakdown
   const categoryChartData = useMemo(() => {
     const map = new Map<PenaltyCategory, number>();
@@ -166,14 +262,15 @@ export default function PenaltyMonitorPage() {
         if (tab === "overdue" && !(c.hasStatutoryPenalty && c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0))) return false;
         if (tab === "mitigated" && c.obligation.status !== "Completed") return false;
         if (categoryFilter !== "all" && c.penaltyCategory !== categoryFilter) return false;
+        if (penaltyTypeFilter !== "all" && !c.penaltyTypes.includes(penaltyTypeFilter)) return false;
         if (q) {
-          const hay = `${c.obligation.id} ${c.obligation.complianceName} ${c.obligation.actAndRule} ${c.obligation.authority} ${c.obligation.penaltyForDelay} ${c.penaltyCategory} ${c.calculationBasis}`.toLowerCase();
+          const hay = `${c.obligation.id} ${c.obligation.complianceName} ${c.obligation.actAndRule} ${c.obligation.authority} ${c.obligation.penaltyForDelay} ${c.penaltyCategory} ${c.penaltyTypes.join(" ")} ${c.calculationBasis}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
       .sort((a, b) => b.accruedRunningPenaltyInr - a.accruedRunningPenaltyInr || b.projected30dPenaltyInr - a.projected30dPenaltyInr);
-  }, [calculatedAll, tab, categoryFilter, searchQuery, simulatedExtraDays]);
+  }, [calculatedAll, tab, categoryFilter, penaltyTypeFilter, searchQuery, simulatedExtraDays]);
 
   // Drill-down dataset for the currently clicked stat card
   const drilldownConfig = useMemo(() => {
@@ -252,6 +349,38 @@ export default function PenaltyMonitorPage() {
     setActiveDrilldown((prev) => (prev === cardId ? null : cardId));
     setTab(targetTab);
     setCategoryFilter(cat);
+    setPenaltyTypeFilter("all");
+  };
+
+  const handlePenaltyTypeClick = (pType: PenaltyType) => {
+    const next = penaltyTypeFilter === pType ? "all" : pType;
+    setPenaltyTypeFilter(next);
+    setCategoryFilter("all");
+    setActiveDrilldown(null);
+    setTab(next === "Without Statutory Penalty" ? "without-penalty" : next === "all" ? "with-penalty" : "all");
+    if (next !== "all") {
+      setExpandedCategories((prev) => ({ ...prev, [next]: true }));
+      document.getElementById("penalty-register-table")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const getPenaltyTypeIcon = (pType: PenaltyType) => {
+    switch (pType) {
+      case "Criminal Penalty":
+        return <Gavel className="w-4 h-4" />;
+      case "Financial Penalty":
+        return <Banknote className="w-4 h-4" />;
+      case "Regulatory & Licensing Penalty":
+        return <FileWarning className="w-4 h-4" />;
+      case "Operational & Closure Penalty":
+        return <Building2 className="w-4 h-4" />;
+      case "Civil & Administrative Penalty":
+        return <Briefcase className="w-4 h-4" />;
+      case "Director & Officer Liability":
+        return <UserCheck className="w-4 h-4" />;
+      default:
+        return <ShieldCheck className="w-4 h-4" />;
+    }
   };
 
   const scrollToRegister = (targetTab: PenaltyTab) => {
@@ -535,6 +664,77 @@ export default function PenaltyMonitorPage() {
           </div>
         )}
 
+        {/* ── Statutory Penalty Types Classification (Criminal, Financial, Licensing, Closure, Civil, Officer Liability) ── */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-2xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-extrabold text-[#0C1B3A]">
+                Statutory Penalty Types Classification
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Multi-label legal classification across Indian statutes — a single obligation may carry both Financial and Criminal or Licensing sanctions. Click any type to filter the Penalty Register.
+              </p>
+            </div>
+            {penaltyTypeFilter !== "all" && (
+              <button
+                type="button"
+                onClick={() => setPenaltyTypeFilter("all")}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#102D78] text-white text-[11px] font-bold hover:bg-[#2457D6] transition-colors"
+              >
+                Showing: {penaltyTypeFilter} <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
+            {penaltyTypeStats.map((pt) => {
+              const isSelected = penaltyTypeFilter === pt.type;
+              return (
+                <button
+                  key={pt.type}
+                  type="button"
+                  onClick={() => handlePenaltyTypeClick(pt.type)}
+                  className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                    isSelected
+                      ? "bg-[#EAF1FF] border-[#2457D6] ring-2 ring-[#2457D6]/20 shadow-sm"
+                      : "bg-slate-50/70 border-slate-200/90 hover:border-[#2457D6] hover:bg-[#EAF1FF]/40"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0"
+                      style={{ backgroundColor: pt.accentHex }}
+                    >
+                      {getPenaltyTypeIcon(pt.type)}
+                    </span>
+                    <span className="text-[10px] font-extrabold text-[#2457D6] tabular-nums bg-white border border-blue-100 px-1.5 py-0.5 rounded-md">
+                      {pt.pct}%
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="text-xs font-extrabold text-[#0C1B3A] leading-snug">
+                      {pt.type}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-2 leading-relaxed">
+                      {pt.description}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200/80 flex items-baseline justify-between">
+                    <span className="text-xl font-black text-[#102D78] tabular-nums">
+                      {pt.count}
+                    </span>
+                    <span className="text-[10px] font-bold text-slate-500">
+                      {pt.openCount} open
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* ── Live Running-Basis Penalty Simulator ── */}
         <div className="bg-white border border-blue-200 rounded-2xl p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -707,54 +907,268 @@ export default function PenaltyMonitorPage() {
           </div>
         )}
 
-        {/* ── Filter Tabs, Search & Running Penalty Register Table ── */}
+        {/* ── Filter Tabs, View Switcher (Grouped by Penalty Category vs Flat Register) & Search ── */}
         <div id="penalty-register-table" className="scroll-mt-24 bg-white border border-slate-200/90 rounded-2xl shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: "all" as const, label: `All (${stats.total})` },
-                { id: "with-penalty" as const, label: `With Penalty (${stats.withPenaltyCount})` },
-                { id: "without-penalty" as const, label: `Without Penalty (${stats.withoutPenaltyCount})` },
-                { id: "overdue" as const, label: `Overdue / Accruing (${stats.overdueAccruingCount})` },
-                { id: "mitigated" as const, label: `Mitigated (${stats.mitigatedCount})` },
-              ].map((t) => (
+          <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
                 <button
-                  key={t.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    tab === t.id
-                      ? "bg-[#102D78] text-white shadow-xs"
+                  onClick={() => setRegisterView("grouped")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                    registerView === "grouped"
+                      ? "bg-[#0C1B3A] text-white shadow-xs"
                       : "bg-white border border-slate-200 text-slate-700 hover:bg-[#EAF1FF] hover:text-[#102D78]"
                   }`}
                 >
-                  {t.label}
+                  <Layers className="w-3.5 h-3.5" /> Grouped by Penalty Category
                 </button>
-              ))}
-              {categoryFilter !== "all" && (
                 <button
                   type="button"
-                  onClick={() => setCategoryFilter("all")}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2457D6] text-white text-[11px] font-bold"
+                  onClick={() => setRegisterView("table")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                    registerView === "table"
+                      ? "bg-[#0C1B3A] text-white shadow-xs"
+                      : "bg-white border border-slate-200 text-slate-700 hover:bg-[#EAF1FF] hover:text-[#102D78]"
+                  }`}
                 >
-                  {categoryFilter} <X className="w-3 h-3" />
+                  <ListFilter className="w-3.5 h-3.5" /> Full Penalty Register ({filteredRows.length})
                 </button>
-              )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {registerView === "grouped" && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => expandAllCategories(true)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-[#102D78] hover:bg-[#EAF1FF]"
+                    >
+                      Expand All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => expandAllCategories(false)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+                    >
+                      Collapse All
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={downloadPenaltySummary}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2457D6] hover:bg-[#102D78] text-white text-xs font-bold transition-colors shadow-2xs"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export Penalty Summary
+                </button>
+              </div>
             </div>
 
-            <div className="relative w-full xl:w-72">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search obligation, Act, penalty..."
-                className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-[#2457D6]"
-              />
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all" as const, label: `All (${stats.total})` },
+                  { id: "with-penalty" as const, label: `With Penalty (${stats.withPenaltyCount})` },
+                  { id: "without-penalty" as const, label: `Without Penalty (${stats.withoutPenaltyCount})` },
+                  { id: "overdue" as const, label: `Overdue / Accruing (${stats.overdueAccruingCount})` },
+                  { id: "mitigated" as const, label: `Mitigated (${stats.mitigatedCount})` },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                      tab === t.id
+                        ? "bg-[#102D78] text-white shadow-xs"
+                        : "bg-white border border-slate-200 text-slate-700 hover:bg-[#EAF1FF] hover:text-[#102D78]"
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                {categoryFilter !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setCategoryFilter("all")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2457D6] text-white text-[11px] font-bold"
+                  >
+                    {categoryFilter} <X className="w-3 h-3" />
+                  </button>
+                )}
+                {penaltyTypeFilter !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setPenaltyTypeFilter("all")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0C1B3A] text-white text-[11px] font-bold"
+                  >
+                    Type: {penaltyTypeFilter} <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="relative w-full xl:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search criminal, financial, Act..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-[#2457D6]"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {registerView === "grouped" ? (
+            <div className="p-4 space-y-3 bg-slate-50/40">
+              {penaltyTypeStats
+                .filter((pt) => penaltyTypeFilter === "all" || pt.type === penaltyTypeFilter)
+                .map((pt) => {
+                  const q = searchQuery.trim().toLowerCase();
+                  const visibleItems = pt.items.filter((c) => {
+                    if (tab === "with-penalty" && !c.hasStatutoryPenalty) return false;
+                    if (tab === "without-penalty" && c.hasStatutoryPenalty) return false;
+                    if (tab === "overdue" && !(c.hasStatutoryPenalty && c.obligation.status !== "Completed" && (c.overdueDays > 0 || simulatedExtraDays > 0))) return false;
+                    if (tab === "mitigated" && c.obligation.status !== "Completed") return false;
+                    if (categoryFilter !== "all" && c.penaltyCategory !== categoryFilter) return false;
+                    if (q) {
+                      const hay = `${c.obligation.id} ${c.obligation.complianceName} ${c.obligation.actAndRule} ${c.obligation.penaltyForDelay} ${pt.type}`.toLowerCase();
+                      if (!hay.includes(q)) return false;
+                    }
+                    return true;
+                  });
+                  const isOpen = !!expandedCategories[pt.type] || penaltyTypeFilter === pt.type;
+                  return (
+                    <div key={pt.type} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => toggleCategoryExpanded(pt.type)}
+                        className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-[#EAF1FF]/40 transition-colors text-left"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0"
+                            style={{ backgroundColor: pt.accentHex }}
+                          >
+                            {getPenaltyTypeIcon(pt.type)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-black text-[#0C1B3A]">{pt.type}</span>
+                              <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-extrabold tabular-nums">
+                                {visibleItems.length} compliances
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate">{pt.description} · e.g., {pt.examples}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-4 shrink-0">
+                          <div className="text-right hidden sm:block">
+                            <div className="text-[10px] font-bold uppercase text-slate-400">Accrued / 30d Proj.</div>
+                            <div className="text-xs font-black text-[#102D78] tabular-nums">
+                              {formatInrCompact(pt.accruedInr)} <span className="text-slate-400 font-semibold">/</span> {formatInrCompact(pt.projected30dInr)}
+                            </div>
+                          </div>
+                          {isOpen ? (
+                            <ChevronDown className="w-4 h-4 text-[#102D78]" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4 text-slate-400" />
+                          )}
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="border-t border-slate-100 overflow-x-auto">
+                          {visibleItems.length === 0 ? (
+                            <div className="py-5 px-4 text-center text-xs text-slate-500 font-medium">
+                              No compliances in {pt.type} match the current tab/search filter.
+                            </div>
+                          ) : (
+                            <table className="w-full text-left text-xs border-collapse">
+                              <thead>
+                                <tr className="bg-slate-50 border-b border-slate-100 text-[10px] font-extrabold uppercase text-slate-500">
+                                  <th className="py-2.5 px-4">Related Compliance &amp; Governing Act</th>
+                                  <th className="py-2.5 px-3">Due Date &amp; Status</th>
+                                  <th className="py-2.5 px-3">Running Calculation (₹)</th>
+                                  <th className="py-2.5 px-3">Statutory Sanction / Provision</th>
+                                  <th className="py-2.5 px-4 text-right">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {visibleItems.map((c) => {
+                                  const o = c.obligation;
+                                  return (
+                                    <tr key={`${pt.type}-${o.id}`} className="hover:bg-blue-50/40">
+                                      <td className="py-2.5 px-4 max-w-[260px]">
+                                        <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded mr-1.5">
+                                          {o.id}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-slate-400">{o.department}</span>
+                                        <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
+                                        <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>
+                                      </td>
+                                      <td className="py-2.5 px-3 whitespace-nowrap">
+                                        <div className="font-mono font-bold text-[#0C1B3A]">{o.dueDate}</div>
+                                        <div className="text-[10px] text-slate-500">{o.status} · {o.frequency}</div>
+                                      </td>
+                                      <td className="py-2.5 px-3 whitespace-nowrap tabular-nums">
+                                        {c.hasStatutoryPenalty ? (
+                                          <>
+                                            <div className="font-black text-[#0C1B3A]">{formatInrCompact(c.accruedRunningPenaltyInr)}</div>
+                                            <div className="text-[10px] text-[#2457D6] font-bold">
+                                              {c.dailyRateInr > 0 ? `+${formatInrCompact(c.dailyRateInr)}/day` : c.penaltyCategory}
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <span className="text-[11px] text-slate-400 font-semibold">₹0 (Governance)</span>
+                                        )}
+                                      </td>
+                                      <td className="py-2.5 px-3 max-w-[270px] text-slate-700 leading-relaxed">
+                                        <div>{o.penaltyForDelay || "No statutory monetary penalty specified."}</div>
+                                      </td>
+                                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                                        <div className="inline-flex items-center gap-1.5">
+                                          {c.hasStatutoryPenalty && (
+                                            <button
+                                              type="button"
+                                              disabled={checkingAgentId === o.id}
+                                              onClick={() => runAiPenaltyCheck(c)}
+                                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#102D78] hover:bg-[#2457D6] text-white text-[10px] font-bold disabled:opacity-50"
+                                            >
+                                              <Sparkles className="w-3 h-3" />
+                                              {checkingAgentId === o.id ? "..." : "AI Check"}
+                                            </button>
+                                          )}
+                                          <Link
+                                            to={`/grc/schedules?obligation=${o.id}`}
+                                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                                          >
+                                            Calendar
+                                          </Link>
+                                          <Link
+                                            to={`/grc/remediation?obligation=${o.id}`}
+                                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold"
+                                          >
+                                            CAPA
+                                          </Link>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-extrabold uppercase text-slate-500">
@@ -794,18 +1208,34 @@ export default function PenaltyMonitorPage() {
                           <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>
                         </td>
 
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-3 px-3">
                           {c.hasStatutoryPenalty ? (
-                            <div className="space-y-1">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#102D78] text-white text-[10px] font-extrabold">
-                                With Penalty
-                              </span>
-                              <div className="text-[10px] font-bold text-[#2457D6]">{c.penaltyCategory}</div>
-                              {(c.hasProsecutionRisk || c.hasLicenseSuspensionRisk) && (
-                                <div className="text-[10px] font-bold text-[#0C1B3A]">
-                                  {c.hasProsecutionRisk ? "Prosecution Risk" : "Closure / Suspension Risk"}
-                                </div>
-                              )}
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#102D78] text-white text-[10px] font-extrabold">
+                                  With Penalty
+                                </span>
+                                <span className="text-[10px] font-bold text-[#2457D6]">{c.penaltyCategory}</span>
+                              </div>
+                              <div className="flex flex-wrap gap-1 max-w-[230px]">
+                                {c.penaltyTypes.map((pType) => (
+                                  <button
+                                    key={pType}
+                                    type="button"
+                                    onClick={() => handlePenaltyTypeClick(pType)}
+                                    className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold border transition-colors ${
+                                      pType === "Criminal Penalty"
+                                        ? "bg-[#08142E] text-white border-[#08142E]"
+                                        : pType === "Operational & Closure Penalty" || pType === "Regulatory & Licensing Penalty"
+                                          ? "bg-[#102D78]/10 text-[#102D78] border-[#102D78]/30"
+                                          : "bg-[#EAF1FF] text-[#2457D6] border-blue-200"
+                                    }`}
+                                    title={`Filter by ${pType}`}
+                                  >
+                                    {pType}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           ) : (
                             <div className="space-y-1">
@@ -893,6 +1323,7 @@ export default function PenaltyMonitorPage() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       </div>
     </Layout>

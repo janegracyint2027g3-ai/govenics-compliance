@@ -12,10 +12,81 @@ export type PenaltyCategory =
   | "Prosecution / License Closure"
   | "Without Statutory Penalty";
 
+export type PenaltyType =
+  | "Criminal Penalty"
+  | "Financial Penalty"
+  | "Regulatory & Licensing Penalty"
+  | "Operational & Closure Penalty"
+  | "Civil & Administrative Penalty"
+  | "Director & Officer Liability"
+  | "Without Statutory Penalty";
+
+export interface PenaltyTypeMeta {
+  type: PenaltyType;
+  shortLabel: string;
+  description: string;
+  examples: string;
+  accentHex: string;
+}
+
+export const PENALTY_TYPE_METADATA: PenaltyTypeMeta[] = [
+  {
+    type: "Criminal Penalty",
+    shortLabel: "Criminal",
+    description: "Imprisonment, criminal prosecution & court cognizance",
+    examples: "Jail term, PC-PNDT / Factories / EPA / EPF prosecution",
+    accentHex: "#08142E",
+  },
+  {
+    type: "Financial Penalty",
+    shortLabel: "Financial",
+    description: "Statutory fines, per-day late fees & monetary penalties",
+    examples: "₹50–₹5,000/day late fees, fixed fines, crore-level caps",
+    accentHex: "#102D78",
+  },
+  {
+    type: "Regulatory & Licensing Penalty",
+    shortLabel: "Licensing",
+    description: "License revocation, suspension or accreditation withdrawal",
+    examples: "CEA / AERB / SPCB / FSSAI / NABH license suspension",
+    accentHex: "#1E40AF",
+  },
+  {
+    type: "Operational & Closure Penalty",
+    shortLabel: "Closure / Sealing",
+    description: "Premises closure, equipment sealing or stop-work orders",
+    examples: "USG machine sealing, unit closure, power disconnection",
+    accentHex: "#1D4ED8",
+  },
+  {
+    type: "Civil & Administrative Penalty",
+    shortLabel: "Civil / Admin",
+    description: "Interest, statutory damages, adjudication & ITC disallowance",
+    examples: "12%–18% p.a. interest, EPF damages, show-cause notices",
+    accentHex: "#2457D6",
+  },
+  {
+    type: "Director & Officer Liability",
+    shortLabel: "Officer Liability",
+    description: "Personal liability on Occupier, Director or Officer-in-Default",
+    examples: "MCA Sec 454, Factories Occupier, Hospital Medical Director",
+    accentHex: "#0284C7",
+  },
+  {
+    type: "Without Statutory Penalty",
+    shortLabel: "No Penalty (SOP)",
+    description: "Internal governance controls, ISO standards & best practices",
+    examples: "Zero statutory monetary fine or criminal prosecution",
+    accentHex: "#0EA5E9",
+  },
+];
+
 export interface PenaltyCalculation {
   obligation: InterrelatedObligation;
   hasStatutoryPenalty: boolean;
   penaltyCategory: PenaltyCategory;
+  primaryPenaltyType: PenaltyType;
+  penaltyTypes: PenaltyType[];
   hasPerDayAccrual: boolean;
   hasProsecutionRisk: boolean;
   hasLicenseSuspensionRisk: boolean;
@@ -95,18 +166,67 @@ export function evaluateObligationPenalty(
 
   const isGovernanceOnly =
     (!penaltyText || NON_PENALTY_PATTERNS.test(penaltyText)) &&
-    !/(?:rs\.?|₹|u\/s\s*\d+|sec\s*\d+|imprisonment|prosecution|closure|fine|late fee|damages)/i.test(penaltyText);
+    !/(?:rs\.?|₹|u\/s\s*\d+|sec\s*\d+|imprisonment|prosecution|criminal|closure|sealing|suspension|revocation|cancellation|fine|late fee|damages|interest)/i.test(penaltyText);
 
   const hasStatutoryPenalty = !isGovernanceOnly && STATUTORY_PENALTY_PATTERNS.test(penaltyText);
 
-  const hasProsecutionRisk = /imprisonment|prosecution|criminal|jail|sealing/i.test(penaltyText);
-  const hasLicenseSuspensionRisk = /closure|revocation|suspension|sealing|cancel/i.test(penaltyText);
+  const hasProsecutionRisk = /imprisonment|prosecution|criminal|jail|sealing|rigorous|convict/i.test(penaltyText);
+  const hasLicenseSuspensionRisk = /closure|revocation|suspension|sealing|cancel|deregistr/i.test(penaltyText);
 
   const { dailyRateInr, basis: perDayBasis } = hasStatutoryPenalty
     ? parsePerDayRateInr(penaltyText, actText)
     : { dailyRateInr: 0, basis: "" };
 
   const parsedFine = hasStatutoryPenalty ? parseIndianAmountToInr(penaltyText) : 0;
+
+  // Multi-label statutory penalty type detection
+  const penaltyTypes: PenaltyType[] = [];
+  if (!hasStatutoryPenalty) {
+    penaltyTypes.push("Without Statutory Penalty");
+  } else {
+    if (/imprisonment|prosecution|criminal|jail|rigorous|convict|cognizance/i.test(penaltyText)) {
+      penaltyTypes.push("Criminal Penalty");
+    }
+    if (
+      dailyRateInr > 0 ||
+      parsedFine > 0 ||
+      /(?:rs\.?|₹|inr|fine|penalty|late fee|crore|lakh|\/day|per day|compounding)/i.test(penaltyText)
+    ) {
+      penaltyTypes.push("Financial Penalty");
+    }
+    if (/revocation|suspension|cancel|deregistr|withdraw|licence|license|permit|registration/i.test(penaltyText)) {
+      penaltyTypes.push("Regulatory & Licensing Penalty");
+    }
+    if (/closure|sealing|seal|stop[- ]?work|disconnect|shutdown|prohibit/i.test(penaltyText)) {
+      penaltyTypes.push("Operational & Closure Penalty");
+    }
+    if (/interest|damages|adjudicat|show[- ]?cause|compensation|disallowance|notice|compounding|civil/i.test(penaltyText)) {
+      penaltyTypes.push("Civil & Administrative Penalty");
+    }
+    if (
+      /director|occupier|officer|manager|personal|in default|kmp|principal officer|trustee|partner/i.test(combined) ||
+      (/u\/s\s*454|companies act|factories act|pc-?pndt|epa\s*1986/i.test(combined) && hasProsecutionRisk)
+    ) {
+      penaltyTypes.push("Director & Officer Liability");
+    }
+    // Fallback if statutory penalty matched general legal wording
+    if (penaltyTypes.length === 0) {
+      penaltyTypes.push("Civil & Administrative Penalty");
+    }
+  }
+
+  // Primary penalty type by legal severity hierarchy
+  const severityOrder: PenaltyType[] = [
+    "Criminal Penalty",
+    "Operational & Closure Penalty",
+    "Regulatory & Licensing Penalty",
+    "Director & Officer Liability",
+    "Financial Penalty",
+    "Civil & Administrative Penalty",
+    "Without Statutory Penalty",
+  ];
+  const primaryPenaltyType: PenaltyType =
+    severityOrder.find((t) => penaltyTypes.includes(t)) || "Without Statutory Penalty";
 
   let penaltyCategory: PenaltyCategory = "Without Statutory Penalty";
   if (hasStatutoryPenalty) {
@@ -174,6 +294,8 @@ export function evaluateObligationPenalty(
     obligation: o,
     hasStatutoryPenalty,
     penaltyCategory,
+    primaryPenaltyType,
+    penaltyTypes,
     hasPerDayAccrual: dailyRateInr > 0,
     hasProsecutionRisk,
     hasLicenseSuspensionRisk,
