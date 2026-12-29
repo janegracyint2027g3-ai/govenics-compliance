@@ -36,6 +36,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { resolveOfficialStatutoryCode } from "@/utils/officialStatutoryCodes";
 import { Layout } from "@/components/layout/Layout";
 import { useAuth } from "@/context/AuthContext";
 import {
@@ -653,7 +654,14 @@ export default function HealthcareFacilityWorkspacePage() {
                     {filteredObligations.map((o) => (
                       <tr key={o.templateId} className="border-b border-slate-100 hover:bg-slate-50/70">
                         <td className="py-3 px-3">
-                          <div className="font-mono text-[10px] font-bold text-[#2457D6]">{o.templateId}</div>
+                          <div className="font-mono text-[10px] font-bold text-[#2457D6]">
+                            {resolveOfficialStatutoryCode({
+                              templateId: o.templateId,
+                              actAndRule: o.actAndRule,
+                              sectionRef: o.sectionRef,
+                              complianceName: o.complianceName,
+                            })}
+                          </div>
                           <div className="font-bold text-[#0C1B3A]">{o.complianceName}</div>
                           {o.legalVerificationStatus === "Needs Expert Review" && (
                             <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">
@@ -718,7 +726,14 @@ export default function HealthcareFacilityWorkspacePage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[11px] font-bold text-[#2457D6]">{o.templateId}</span>
+                        <span className="font-mono text-[11px] font-bold text-[#2457D6]">
+                          {resolveOfficialStatutoryCode({
+                            templateId: o.templateId,
+                            actAndRule: o.actAndRule,
+                            sectionRef: o.sectionRef,
+                            complianceName: o.complianceName,
+                          })}
+                        </span>
                         <span className="text-[11px] font-bold text-slate-500">{o.department}</span>
                         {o.isOverdue && (
                           <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
@@ -850,7 +865,14 @@ export default function HealthcareFacilityWorkspacePage() {
                           onClick={() => setSelectedObligation(item)}
                           className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-blue-300 cursor-pointer space-y-1.5 text-xs"
                         >
-                          <div className="font-mono text-[10px] font-bold text-[#2457D6]">{item.templateId}</div>
+                          <div className="font-mono text-[10px] font-bold text-[#2457D6]">
+                            {resolveOfficialStatutoryCode({
+                              templateId: item.templateId,
+                              actAndRule: item.actAndRule,
+                              sectionRef: item.sectionRef,
+                              complianceName: item.complianceName,
+                            })}
+                          </div>
                           <div className="font-bold text-[#0C1B3A]">{item.complianceName}</div>
                           <div className="text-[10px] text-slate-500">
                             Subtasks: {item.completedSubs}/{item.subtasks.length} {item.jiraKey ? `· ${item.jiraKey}` : ""}

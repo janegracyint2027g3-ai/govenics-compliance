@@ -52,6 +52,7 @@ import {
   Clock,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { resolveOfficialStatutoryCode } from "@/utils/officialStatutoryCodes";
 import {
   FUNCTION_CATEGORIES,
   FUNCTION_COMPLIANCE_CATALOGUE,
@@ -1348,7 +1349,14 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-[#2457D6] hover:bg-blue-50/40 transition-all space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] font-bold text-[#2457D6]">{o.id}</span>
+                    <span className="font-mono text-[10px] font-bold text-[#2457D6] truncate">
+                      {resolveOfficialStatutoryCode({
+                        templateId: o.id,
+                        actAndRule: o.regulation,
+                        sectionRef: o.sectionRef,
+                        complianceName: o.complianceName,
+                      })}
+                    </span>
                     <span className="px-2 py-0.5 rounded-full bg-[#EAF1FF] text-[#102D78] text-[10px] font-bold">
                       {o.overdue ? "Overdue" : o.riskSeverity}
                     </span>

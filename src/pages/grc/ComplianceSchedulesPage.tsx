@@ -561,7 +561,7 @@ export default function ComplianceSchedulesPage() {
                         className="p-3 rounded-xl border border-slate-200 hover:border-[#2457D6] hover:bg-blue-50/30 cursor-pointer transition-all space-y-1.5"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] font-extrabold text-[#2457D6]">{item.id}</span>
+                          <span className="font-mono text-[10px] font-extrabold text-[#2457D6]">{item.statutoryCode}</span>
                           <span
                             className={`px-2 py-0.5 rounded-full border text-[9px] font-extrabold ${
                               CRITICALITY_BADGE[item.criticality]

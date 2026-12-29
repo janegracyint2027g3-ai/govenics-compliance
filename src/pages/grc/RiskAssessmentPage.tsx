@@ -409,7 +409,7 @@ export default function RiskAssessmentPage() {
                   >
                     <td className="py-3 px-4 max-w-[280px]">
                       <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
-                        {o.id}
+                        {o.statutoryCode}
                       </span>
                       <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
                       <div className="text-[10px] text-slate-500 line-clamp-1">{o.actAndRule}</div>

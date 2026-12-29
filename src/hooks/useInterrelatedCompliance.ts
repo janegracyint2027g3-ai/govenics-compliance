@@ -23,9 +23,11 @@ import {
   resolveJurisdictionProfile,
   type LocationComplianceTemplate,
 } from "@/data/locationComplianceEngine";
+import { resolveOfficialStatutoryCode } from "@/utils/officialStatutoryCodes";
 
 export interface InterrelatedObligation {
   id: string;
+  statutoryCode: string;
   complianceName: string;
   functionKey: string;
   functionName: string;
@@ -318,6 +320,13 @@ export function useInterrelatedCompliance() {
 
       rows.push({
         id: tpl.templateId,
+        statutoryCode: resolveOfficialStatutoryCode({
+          templateId: tpl.templateId,
+          actAndRule: tpl.actAndRule,
+          sectionRef: tpl.sectionRef,
+          complianceName: tpl.complianceName,
+          isoStandard: iso.isoStandard,
+        }),
         complianceName: tpl.complianceName,
         functionKey: tpl.functionKey,
         functionName: fnMeta?.name || tpl.department || tpl.functionKey,

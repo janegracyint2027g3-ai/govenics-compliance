@@ -209,7 +209,7 @@ export default function PenaltyMonitorPage() {
       } else {
         pt.items.forEach((c) => {
           lines.push(
-            `- **${c.obligation.id} — ${c.obligation.complianceName}** (${c.obligation.actAndRule}) | Due: ${c.obligation.dueDate} | Accrued: ${formatInrCompact(c.accruedRunningPenaltyInr)} | Provision: ${c.obligation.penaltyForDelay || "Governance / Internal SOP"}`
+            `- **${c.obligation.statutoryCode} — ${c.obligation.complianceName}** (${c.obligation.actAndRule}) | Due: ${c.obligation.dueDate} | Accrued: ${formatInrCompact(c.accruedRunningPenaltyInr)} | Provision: ${c.obligation.penaltyForDelay || "Governance / Internal SOP"}`
           );
         });
       }
@@ -264,7 +264,7 @@ export default function PenaltyMonitorPage() {
         if (categoryFilter !== "all" && c.penaltyCategory !== categoryFilter) return false;
         if (penaltyTypeFilter !== "all" && !c.penaltyTypes.includes(penaltyTypeFilter)) return false;
         if (q) {
-          const hay = `${c.obligation.id} ${c.obligation.complianceName} ${c.obligation.actAndRule} ${c.obligation.authority} ${c.obligation.penaltyForDelay} ${c.penaltyCategory} ${c.penaltyTypes.join(" ")} ${c.calculationBasis}`.toLowerCase();
+          const hay = `${c.obligation.statutoryCode} ${c.obligation.id} ${c.obligation.complianceName} ${c.obligation.actAndRule} ${c.obligation.authority} ${c.obligation.penaltyForDelay} ${c.penaltyCategory} ${c.penaltyTypes.join(" ")} ${c.calculationBasis}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -404,7 +404,7 @@ export default function PenaltyMonitorPage() {
       });
       const json = await res.json();
       setAgentModal({
-        title: `${c.obligation.id} — ${c.obligation.complianceName}`,
+        title: `${c.obligation.statutoryCode} — ${c.obligation.complianceName}`,
         data: json,
       });
     } finally {
@@ -631,7 +631,7 @@ export default function PenaltyMonitorPage() {
                       drilldownConfig.rows.map((c) => (
                         <tr key={c.obligation.id} className="hover:bg-blue-50/40">
                           <td className="py-2 px-3 max-w-[220px]">
-                            <span className="font-mono text-[10px] font-bold text-[#2457D6] mr-1">{c.obligation.id}</span>
+                            <span className="font-mono text-[10px] font-bold text-[#2457D6] mr-1">{c.obligation.statutoryCode}</span>
                             <div className="font-bold text-[#0C1B3A] truncate" title={c.obligation.complianceName}>
                               {c.obligation.complianceName}
                             </div>
@@ -1103,7 +1103,7 @@ export default function PenaltyMonitorPage() {
                                     <tr key={`${pt.type}-${o.id}`} className="hover:bg-blue-50/40">
                                       <td className="py-2.5 px-4 max-w-[260px]">
                                         <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded mr-1.5">
-                                          {o.id}
+                                          {o.statutoryCode}
                                         </span>
                                         <span className="text-[10px] font-bold text-slate-400">{o.department}</span>
                                         <div className="font-extrabold text-[#0C1B3A] mt-0.5">{o.complianceName}</div>
@@ -1196,9 +1196,9 @@ export default function PenaltyMonitorPage() {
                         className={`hover:bg-blue-50/40 ${focusObligationId === o.id ? "bg-[#EAF1FF]/70" : ""}`}
                       >
                         <td className="py-3 px-4 max-w-[250px]">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
-                              {o.id}
+                              {o.statutoryCode}
                             </span>
                             <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-slate-500">
                               <Award className="w-2.5 h-2.5 text-[#2457D6]" /> {o.isoStandard}

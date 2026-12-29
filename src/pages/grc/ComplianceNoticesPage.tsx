@@ -156,9 +156,9 @@ export default function ComplianceNoticesPage() {
                     className={`hover:bg-blue-50/40 ${focusObligationId === o.id ? "bg-[#EAF1FF]/70" : ""}`}
                   >
                     <td className="py-3 px-4 max-w-[300px]">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-mono text-[10px] font-extrabold text-[#2457D6] bg-[#EAF1FF] px-1.5 py-0.5 rounded">
-                          {o.id}
+                          {o.statutoryCode}
                         </span>
                         <span className="text-[10px] font-bold text-slate-500">{o.authority}</span>
                       </div>

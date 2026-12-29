@@ -287,7 +287,7 @@ export default function EvidenceRepositoryPage() {
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] font-extrabold text-[#2457D6]">{o.id}</span>
+                  <span className="font-mono text-[10px] font-extrabold text-[#2457D6]">{o.statutoryCode}</span>
                   <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-[#102D78]">
                     {o.evidenceStatus}
                   </span>
