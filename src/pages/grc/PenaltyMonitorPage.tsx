@@ -398,7 +398,7 @@ export default function PenaltyMonitorPage() {
         <InterrelatedGrcHeader
           group="monitoring"
           title="Statutory Penalty Monitor & Running-Basis Calculator"
-          subtitle="Live separation of Penalty-Bearing vs Without-Penalty compliances, daily running penalty accrual (₹/day), 30-day exposure projection, and GOV_CMP_06 AI penalty verification."
+          subtitle=""
           badgeText={industryMode === "healthcare" ? "Healthcare Penalty Engine" : "Enterprise Penalty Engine"}
           summary={summary}
         />

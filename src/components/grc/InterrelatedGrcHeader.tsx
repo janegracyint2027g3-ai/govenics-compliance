@@ -40,7 +40,7 @@ interface InterrelatedSummary {
 interface InterrelatedGrcHeaderProps {
   group: GrcModuleGroup;
   title: string;
-  subtitle: string;
+  subtitle?: string;
   badgeText?: string;
   summary: InterrelatedSummary;
   actions?: ReactNode;
@@ -112,7 +112,7 @@ export function InterrelatedGrcHeader({
               )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{title}</h1>
-            <p className="text-xs sm:text-sm text-blue-100 max-w-2xl">{subtitle}</p>
+            {subtitle && <p className="text-xs sm:text-sm text-blue-100 max-w-2xl">{subtitle}</p>}
           </div>
 
           {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
