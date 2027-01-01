@@ -242,7 +242,6 @@ export default function MasterCompliancePage() {
   const [applicabilityFilter, setApplicabilityFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(1);
-  const [tableDensity, setTableDensity] = useState<"comfortable" | "compact">("comfortable");
   const [selectedRow, setSelectedRow] = useState<MasterComplianceRow | null>(null);
 
   const activeJurisdiction = useMemo(
@@ -1115,74 +1114,51 @@ export default function MasterCompliancePage() {
         </div>
 
         {/* Master Compliance Table */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-sm overflow-hidden">
-          {/* Table Top Bar */}
-          <div className="px-6 py-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-white via-[#FAFCFF] to-white">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2.5">
-                <h2 className="text-[15px] font-black tracking-tight text-[#0C1B3A]">
-                  Statutory Master Compliance Register
-                </h2>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#EAF1FF] text-[#102D78] border border-blue-200/80 tabular-nums">
-                  {filteredRows.length} Compliances
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Click any row to inspect legal citations, step-by-step implementation workflow, evidence requirements, and penalty exposure.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* Row Density Toggle */}
-              <div className="inline-flex items-center bg-slate-100/90 border border-slate-200/80 rounded-lg p-0.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setTableDensity("comfortable")}
-                  className={`px-2.5 py-1 rounded-md transition-all ${
-                    tableDensity === "comfortable"
-                      ? "bg-white text-[#0C1B3A] shadow-2xs"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  Comfortable
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTableDensity("compact")}
-                  className={`px-2.5 py-1 rounded-md transition-all ${
-                    tableDensity === "compact"
-                      ? "bg-white text-[#0C1B3A] shadow-2xs"
-                      : "text-slate-500 hover:text-slate-700"
-                  }`}
-                >
-                  Compact
-                </button>
-              </div>
-
-              <span className="text-[11px] font-bold text-slate-500 tabular-nums px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80">
-                Page {safePage} / {totalPages}
+        <div className="bg-white border border-slate-200/90 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] overflow-hidden">
+          {/* Table Header Bar */}
+          <div className="px-6 py-4 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 bg-white">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-[15px] font-bold tracking-tight text-[#0F172A]">
+                Statutory Master Compliance Register
+              </h2>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#1D4ED8] border border-blue-200/70 tabular-nums">
+                {filteredRows.length} items
               </span>
             </div>
+
+            <span className="text-xs font-medium text-slate-500 tabular-nums">
+              Page <strong className="font-semibold text-slate-800">{safePage}</strong> of{" "}
+              <strong className="font-semibold text-slate-800">{totalPages}</strong>
+            </span>
           </div>
 
+          {/* Precision Fixed-Column Table */}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] text-left border-collapse">
+            <table className="w-full min-w-[1040px] table-fixed text-left border-collapse">
+              <colgroup>
+                <col className="w-[29%]" />
+                <col className="w-[19%]" />
+                <col className="w-[12%]" />
+                <col className="w-[12%]" />
+                <col className="w-[13%]" />
+                <col className="w-[8%]" />
+                <col className="w-[7%]" />
+              </colgroup>
               <thead>
-                <tr className="border-b border-slate-200/90 bg-[#F8FAFC] text-[10.5px] font-extrabold uppercase tracking-[0.06em] text-slate-500">
-                  <th className="py-3.5 pl-6 pr-4 w-[24%]">ID &amp; Compliance Obligation</th>
-                  <th className="py-3.5 px-3.5 w-[11%]">Function</th>
-                  <th className="py-3.5 px-3.5 w-[18%]">Statutory Act &amp; Section</th>
-                  <th className="py-3.5 px-3.5 w-[12%]">Periodicity &amp; Due</th>
-                  <th className="py-3.5 px-3.5 w-[12%]">Risk &amp; ISO</th>
-                  <th className="py-3.5 px-3.5 w-[13%]">Workflow</th>
-                  <th className="py-3.5 px-3.5 w-[6%]">Owners</th>
-                  <th className="py-3.5 pl-3 pr-6 w-[4%] text-right">View</th>
+                <tr className="bg-[#F8FAFC] border-b border-slate-200/90 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+                  <th className="py-3.5 pl-6 pr-4 text-left whitespace-nowrap">Compliance Obligation</th>
+                  <th className="py-3.5 px-4 text-left whitespace-nowrap">Act &amp; Section</th>
+                  <th className="py-3.5 px-4 text-left whitespace-nowrap">Frequency</th>
+                  <th className="py-3.5 px-4 text-left whitespace-nowrap">Risk &amp; ISO</th>
+                  <th className="py-3.5 px-4 text-left whitespace-nowrap">Workflow</th>
+                  <th className="py-3.5 px-4 text-left whitespace-nowrap">Owner</th>
+                  <th className="py-3.5 pl-4 pr-6 text-right whitespace-nowrap">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100/90">
+              <tbody className="divide-y divide-slate-100 bg-white">
                 {paginatedRows.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-16 text-center text-sm text-slate-500 font-semibold">
+                    <td colSpan={7} className="py-16 text-center text-sm text-slate-500 font-medium">
                       No compliances match the current search or filter criteria.
                     </td>
                   </tr>
@@ -1190,27 +1166,29 @@ export default function MasterCompliancePage() {
                   paginatedRows.map((row) => {
                     const wf = resolveWorkflowMetadata(row);
                     const riskStyle = RISK_BADGE[row.riskClassification] || RISK_BADGE.Medium;
-                    const cellY = tableDensity === "comfortable" ? "py-4" : "py-2.5";
 
                     return (
                       <tr
                         key={`${row.facilityKey || "ent"}-${row.id}`}
                         onClick={() => setSelectedRow(row)}
-                        className="group even:bg-slate-50/35 hover:bg-[#F3F8FF] cursor-pointer transition-colors"
+                        className="group hover:bg-[#F8FAFF] cursor-pointer transition-colors duration-150"
                       >
-                        {/* 1. ID & Compliance Obligation */}
-                        <td className={`${cellY} pl-6 pr-4 align-top`}>
+                        {/* 1. Compliance Obligation + ID + Function */}
+                        <td className="py-4 pl-6 pr-4 align-top">
                           <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-                            <span className="font-mono text-[10.5px] font-bold tracking-tight text-[#1D4ED8] bg-[#EFF6FF] border border-blue-200/80 px-2 py-0.5 rounded-md leading-none">
+                            <span className="font-mono text-[10.5px] font-semibold tracking-tight text-[#1D4ED8] bg-blue-50/90 border border-blue-200/70 px-1.5 py-0.5 rounded leading-none">
                               {row.id}
                             </span>
+                            <span className="text-[11px] font-medium text-slate-500 truncate max-w-[160px]">
+                              {row.functionShortName}
+                            </span>
                             {row.facilityName && (
-                              <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200/80 px-2 py-0.5 rounded-md leading-none">
+                              <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded leading-none truncate max-w-[110px]">
                                 {row.facilityName}
                               </span>
                             )}
                           </div>
-                          <div className="text-[13px] font-bold text-[#0C1B3A] group-hover:text-[#0C2D9C] leading-snug transition-colors">
+                          <div className="text-[13px] font-semibold text-[#0F172A] group-hover:text-[#1D4ED8] leading-[1.35] transition-colors">
                             {row.complianceName}
                           </div>
                           <p className="text-[11.5px] text-slate-500 leading-relaxed line-clamp-1 mt-1">
@@ -1218,126 +1196,100 @@ export default function MasterCompliancePage() {
                           </p>
                         </td>
 
-                        {/* 2. Function & Department */}
-                        <td className={`${cellY} px-3.5 align-top`}>
-                          <div className="text-[12px] font-bold text-[#102D78] leading-snug">
-                            {row.functionShortName}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-1 leading-snug">
-                            {row.department}
-                          </div>
-                        </td>
-
-                        {/* 3. Statutory Act & Section */}
-                        <td className={`${cellY} px-3.5 align-top`}>
+                        {/* 2. Act & Section */}
+                        <td className="py-4 px-4 align-top">
                           <div
-                            className="text-[12px] font-semibold text-slate-800 leading-snug line-clamp-2"
+                            className="text-[12.5px] font-medium text-slate-800 leading-[1.4] line-clamp-2"
                             title={row.actAndRule}
                           >
                             {row.actAndRule}
                           </div>
                           <div
-                            className="text-[11px] text-slate-500 font-medium line-clamp-1 mt-1"
+                            className="text-[11px] text-slate-500 line-clamp-1 mt-1"
                             title={row.sectionRef}
                           >
                             {row.sectionRef}
                           </div>
                         </td>
 
-                        {/* 4. Periodicity & Due Rule */}
-                        <td className={`${cellY} px-3.5 align-top`}>
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50/90 border border-blue-200/70 text-[#102D78] text-[10.5px] font-bold leading-none whitespace-nowrap">
-                            <Clock className="w-3 h-3 text-[#2457D6] shrink-0" />
+                        {/* 3. Frequency & Due */}
+                        <td className="py-4 px-4 align-top">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100/90 text-slate-700 border border-slate-200/80 text-[11px] font-semibold leading-tight whitespace-nowrap">
+                            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                             <span>{row.periodicity}</span>
                           </span>
                           <div
-                            className="text-[11px] text-slate-500 line-clamp-2 mt-1.5 leading-snug"
+                            className="text-[11px] text-slate-500 line-clamp-2 mt-1.5 leading-[1.4]"
                             title={row.dueRule}
                           >
                             {row.dueRule}
                           </div>
                         </td>
 
-                        {/* 5. Risk Classification & ISO Standard */}
-                        <td className={`${cellY} px-3.5 align-top`}>
+                        {/* 4. Risk & ISO */}
+                        <td className="py-4 px-4 align-top">
                           <div className="space-y-1.5">
                             <span
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10.5px] font-bold leading-none ${riskStyle.pill}`}
+                              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold leading-tight ${riskStyle.pill}`}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${riskStyle.dot}`} />
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${riskStyle.dot}`} />
                               <span>{row.riskClassification}</span>
                             </span>
-                            <div>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/90 text-slate-700 text-[10.5px] font-bold leading-none whitespace-nowrap">
-                                <Award className="w-3 h-3 text-[#2457D6] shrink-0" />
-                                <span>{row.isoStandard}</span>
+                            <div className="flex items-center gap-1 text-[11px] font-medium text-slate-600 tabular-nums">
+                              <Award className="w-3 h-3 text-[#2457D6] shrink-0" />
+                              <span className="truncate" title={row.isoClause}>
+                                {row.isoStandard}
                               </span>
                             </div>
                           </div>
                         </td>
 
-                        {/* 6. Workflow Metadata */}
-                        <td className={`${cellY} px-3.5 align-top`}>
-                          <div className="space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-1">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border leading-none ${
-                                  wf.workflowLinkage === "Connected"
-                                    ? "bg-blue-50/80 text-[#0C2D9C] border-blue-200/80"
-                                    : "bg-slate-100 text-slate-600 border-slate-200"
-                                }`}
-                              >
-                                <Link2 className="w-2.5 h-2.5" />
-                                {wf.workflowLinkage}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border leading-none ${
-                                  wf.executionMode === "Sequential"
-                                    ? "bg-indigo-50/80 text-indigo-700 border-indigo-200/80"
-                                    : "bg-emerald-50/80 text-emerald-700 border-emerald-200/80"
-                                }`}
-                              >
-                                <GitBranch className="w-2.5 h-2.5" />
-                                {wf.executionMode}
-                              </span>
-                            </div>
-                            <div
-                              className="text-[11px] text-slate-500 line-clamp-1 leading-snug"
-                              title={wf.dependency}
-                            >
-                              <span className="font-semibold text-slate-600">
-                                {row.implementationSteps.length} steps
-                              </span>
-                              {" · "}
-                              {wf.dependency}
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 7. Ownership (R / A) */}
-                        <td className={`${cellY} px-3.5 align-top whitespace-nowrap`}>
+                        {/* 5. Workflow */}
+                        <td className="py-4 px-4 align-top">
                           <div className="space-y-1">
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50/80 border border-blue-200/70 text-[#102D78] text-[10.5px] font-bold leading-none">
-                              R: {row.responsibleRole}
+                            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-800">
+                              <Link2 className="w-3 h-3 text-[#2457D6] shrink-0" />
+                              <span className="truncate">{wf.workflowLinkage}</span>
                             </div>
-                            <div className="text-[10.5px] font-medium text-slate-500 pl-0.5">
-                              A: {row.accountableRole}
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                              <GitBranch className="w-3 h-3 text-slate-400 shrink-0" />
+                              <span className="truncate">
+                                {wf.executionMode} · {row.implementationSteps.length} steps
+                              </span>
                             </div>
                           </div>
                         </td>
 
-                        {/* 8. Details Action */}
-                        <td className={`${cellY} pl-3 pr-6 align-top text-right whitespace-nowrap`}>
+                        {/* 6. Owner (Precision R / A Grid) */}
+                        <td className="py-4 px-4 align-top">
+                          <div className="space-y-1 text-[11px]">
+                            <div className="grid grid-cols-[16px_1fr] items-center gap-1">
+                              <span className="text-[10px] font-bold text-[#1D4ED8]">R</span>
+                              <span className="font-semibold text-slate-800 truncate">
+                                {row.responsibleRole}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-[16px_1fr] items-center gap-1">
+                              <span className="text-[10px] font-bold text-slate-400">A</span>
+                              <span className="font-medium text-slate-500 truncate">
+                                {row.accountableRole}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* 7. Action */}
+                        <td className="py-4 pl-4 pr-6 align-top text-right whitespace-nowrap">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               setSelectedRow(row);
                             }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-[#0C1B3A] group-hover:bg-[#2457D6] group-hover:text-white group-hover:border-[#2457D6] text-[11.5px] font-bold shadow-2xs transition-all"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#1D4ED8] hover:bg-blue-50 group-hover:bg-[#EFF6FF] text-xs font-semibold transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Inspect</span>
+                            <span>View</span>
                           </button>
                         </td>
                       </tr>
@@ -1349,14 +1301,14 @@ export default function MasterCompliancePage() {
           </div>
 
           {/* Pagination Footer */}
-          <div className="px-6 py-3.5 border-t border-slate-200/80 bg-[#FAFCFF] flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="px-6 py-3.5 border-t border-slate-200/80 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-3 text-xs">
             <span className="text-slate-500 font-medium tabular-nums">
               Showing{" "}
-              <strong className="text-[#0C1B3A] font-bold">
+              <strong className="text-slate-900 font-semibold">
                 {filteredRows.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}–
                 {Math.min(safePage * PAGE_SIZE, filteredRows.length)}
               </strong>{" "}
-              of <strong className="text-[#0C1B3A] font-bold">{filteredRows.length}</strong> compliances
+              of <strong className="text-slate-900 font-semibold">{filteredRows.length}</strong> compliances
             </span>
 
             <div className="flex items-center gap-1.5">
@@ -1364,7 +1316,7 @@ export default function MasterCompliancePage() {
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:border-[#2457D6] hover:text-[#102D78] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
                 Prev
@@ -1380,10 +1332,10 @@ export default function MasterCompliancePage() {
                     <button
                       type="button"
                       onClick={() => setPage(p)}
-                      className={`min-w-[30px] h-[30px] px-2 rounded-lg text-xs font-bold tabular-nums border transition-colors ${
+                      className={`min-w-[30px] h-[30px] px-2 rounded-lg text-xs font-semibold tabular-nums border transition-colors ${
                         p === safePage
-                          ? "bg-[#102D78] text-white border-[#102D78] shadow-2xs"
-                          : "bg-white text-slate-600 border-slate-200 hover:border-[#2457D6] hover:text-[#102D78]"
+                          ? "bg-[#0F172A] text-white border-[#0F172A]"
+                          : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       {p}
@@ -1395,7 +1347,7 @@ export default function MasterCompliancePage() {
                 type="button"
                 disabled={safePage >= totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-bold hover:border-[#2457D6] hover:text-[#102D78] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 font-semibold hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 Next
                 <ChevronRight className="w-3.5 h-3.5" />
