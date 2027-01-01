@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Layout } from "@/components/layout/Layout";
+import { JiraHierarchySyncModal } from "@/components/compliance/JiraHierarchySyncModal";
 import { useAuth } from "@/context/AuthContext";
 import { useInterrelatedCompliance } from "@/hooks/useInterrelatedCompliance";
 import {
@@ -243,6 +244,7 @@ export default function MasterCompliancePage() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [page, setPage] = useState<number>(1);
   const [selectedRow, setSelectedRow] = useState<MasterComplianceRow | null>(null);
+  const [jiraModalOpen, setJiraModalOpen] = useState<boolean>(false);
 
   const activeJurisdiction = useMemo(
     () =>
@@ -699,6 +701,14 @@ export default function MasterCompliancePage() {
                   ))}
                 </select>
               )}
+              <button
+                type="button"
+                onClick={() => setJiraModalOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-400/20 hover:bg-sky-400/30 border border-sky-200/40 text-white text-xs font-extrabold shadow-xs transition-colors"
+              >
+                <GitBranch className="w-3.5 h-3.5 text-sky-200" />
+                <span>Sync to Jira</span>
+              </button>
               <button
                 type="button"
                 onClick={handleExportCsv}
@@ -1356,6 +1366,16 @@ export default function MasterCompliancePage() {
           </div>
         </div>
       </div>
+
+      {/* Jira 3-Level Hierarchy Sync Modal (Epic -> Task -> Frequency Sub-tasks) */}
+      <JiraHierarchySyncModal
+        open={jiraModalOpen}
+        onClose={() => setJiraModalOpen(false)}
+        companyId={company?.companyId || user?.companyId || user?.userId}
+        companyName={company?.companyName || user?.companyName}
+        industryMode={industryMode}
+        obligations={filteredRows}
+      />
 
       {/* Full Compliance Details Modal */}
       {selectedRow &&
