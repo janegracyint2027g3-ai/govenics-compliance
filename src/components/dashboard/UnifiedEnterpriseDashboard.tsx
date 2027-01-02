@@ -1127,35 +1127,37 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
           badge={isLoading ? "Loading records..." : `${metrics.total} Applicable Obligations`}
         />
 
-        {/* Executive KPI Statcards Grid (8 Balanced Cards — 2 Clean Rows of 4) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Compact Executive KPI Statcards Grid (8 Sleek Animated Cards — 2×4) */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[
             {
               label: "Completion",
               val: `${metrics.completionPct}%`,
               chip: `${metrics.completed}/${metrics.total}`,
-              sub: `${metrics.completed} of ${metrics.total} obligations verified`,
+              sub: `${metrics.completed} of ${metrics.total} verified`,
               showBar: true,
               pct: metrics.completionPct,
               hero: true,
               criticalCard: false,
+              pulseDot: false,
               icon: Target,
-              iconBg: "bg-white/15 text-white ring-1 ring-white/20",
+              iconBg: "bg-white/15 text-sky-200 ring-1 ring-white/20",
               valColor: "text-white",
               chipCls: "bg-white/15 text-sky-100 border-white/20",
-              subColor: "text-blue-100/85",
+              subColor: "text-blue-100/80",
               onClick: () => resetAllFilters(),
               active: !hasActiveFilters,
             },
             {
               label: "Applicable",
               val: metrics.total,
-              chip: `${activeCategories.length} Functions`,
+              chip: `${activeCategories.length} Depts`,
               sub: "Active statutory scope",
               showBar: false,
               pct: 100,
               hero: false,
               criticalCard: false,
+              pulseDot: false,
               icon: Layers,
               iconBg: "bg-slate-100 text-[#0C1B3A]",
               valColor: "text-[#0F172A]",
@@ -1170,9 +1172,10 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
               chip: `${metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0}%`,
               sub: "Verified & compliant",
               showBar: false,
-              pct: metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0,
+              pct: 0,
               hero: false,
               criticalCard: false,
+              pulseDot: false,
               icon: CheckCircle2,
               iconBg: "bg-emerald-50 text-emerald-600",
               valColor: "text-emerald-700",
@@ -1184,12 +1187,13 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             {
               label: "Open Active",
               val: metrics.open,
-              chip: `${metrics.inProgress} In Progress`,
-              sub: `${metrics.toDo} to do · ${metrics.inReview} in review`,
+              chip: `${metrics.inProgress} Active`,
+              sub: `${metrics.toDo} to do · ${metrics.inReview} review`,
               showBar: false,
-              pct: metrics.total > 0 ? Math.round((metrics.open / metrics.total) * 100) : 0,
+              pct: 0,
               hero: false,
               criticalCard: false,
+              pulseDot: false,
               icon: Activity,
               iconBg: "bg-blue-50 text-[#2563EB]",
               valColor: "text-[#0F172A]",
@@ -1201,12 +1205,13 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             {
               label: "Critical Risks",
               val: metrics.critical,
-              chip: `${metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0}% Exposure`,
-              sub: "High-penalty statutory risk",
+              chip: `${metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0}%`,
+              sub: "High-penalty exposure",
               showBar: false,
-              pct: metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0,
+              pct: 0,
               hero: false,
               criticalCard: true,
+              pulseDot: metrics.critical > 0,
               icon: ShieldAlert,
               iconBg: "bg-red-100 text-red-600",
               valColor: "text-red-700",
@@ -1218,12 +1223,13 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             {
               label: "Upcoming Dues",
               val: metrics.upcomingDues,
-              chip: metrics.overdue > 0 ? `${metrics.overdue} Overdue` : "Next 30d",
-              sub: metrics.overdue > 0 ? `${metrics.overdue} overdue · Action needed` : "Due within 30 days · On track",
+              chip: metrics.overdue > 0 ? `${metrics.overdue} Overdue` : "30d",
+              sub: metrics.overdue > 0 ? `${metrics.overdue} overdue · Act now` : "Due within 30 days",
               showBar: false,
-              pct: metrics.total > 0 ? Math.round((metrics.upcomingDues / metrics.total) * 100) : 0,
+              pct: 0,
               hero: false,
               criticalCard: false,
+              pulseDot: metrics.overdue > 0,
               icon: CalendarClock,
               iconBg: "bg-amber-50 text-amber-600",
               valColor: "text-[#0F172A]",
@@ -1238,12 +1244,13 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             {
               label: "Active Alerts",
               val: metrics.activeAlerts,
-              chip: metrics.activeAlerts > 0 ? "Attention" : "Clear",
-              sub: `${metrics.overdue} overdue · ${metrics.critical} critical triggers`,
+              chip: metrics.activeAlerts > 0 ? "Alert" : "Clear",
+              sub: `${metrics.overdue} overdue · ${metrics.critical} critical`,
               showBar: false,
               pct: 0,
               hero: false,
               criticalCard: false,
+              pulseDot: metrics.activeAlerts > 0,
               icon: BellRing,
               iconBg: "bg-rose-50 text-rose-600",
               valColor: metrics.activeAlerts > 0 ? "text-rose-700" : "text-[#0F172A]",
@@ -1258,12 +1265,13 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             {
               label: "Notifications",
               val: metrics.notificationsCount,
-              chip: "Live Feed",
-              sub: `${metrics.inReview} awaiting review · Reminders active`,
+              chip: "Live",
+              sub: `${metrics.inReview} review · Reminders on`,
               showBar: false,
               pct: 0,
               hero: false,
               criticalCard: false,
+              pulseDot: false,
               icon: Bell,
               iconBg: "bg-indigo-50 text-indigo-600",
               valColor: "text-[#0F172A]",
@@ -1272,91 +1280,88 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
               onClick: () => navigate("/grc/notices"),
               active: false,
             },
-          ].map((k) => {
+          ].map((k, idx) => {
             const Icon = k.icon;
             return (
               <button
                 key={k.label}
                 type="button"
                 onClick={k.onClick}
-                className={`group relative overflow-hidden text-left rounded-2xl border p-5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 ${
+                style={{ animationDelay: `${idx * 45}ms` }}
+                className={`group relative overflow-hidden text-left rounded-xl border px-3.5 py-3 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.99] animate-fade-in ${
                   k.hero
-                    ? "bg-gradient-to-br from-[#0A1633] via-[#102D78] to-[#2457D6] text-white border-[#102D78] shadow-[0_8px_24px_-10px_rgba(16,45,120,0.45)] hover:shadow-[0_12px_28px_-10px_rgba(16,45,120,0.55)]"
+                    ? "bg-gradient-to-br from-[#0A1633] via-[#102D78] to-[#2457D6] text-white border-[#102D78] shadow-sm hover:shadow-md"
                     : k.criticalCard
                       ? k.active
                         ? "bg-gradient-to-br from-red-50/90 via-white to-white border-red-500 ring-2 ring-red-500/20 shadow-sm"
-                        : "bg-gradient-to-br from-red-50/70 via-white to-white border-red-200/90 hover:border-red-400 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_6px_16px_-10px_rgba(220,38,38,0.14)] hover:shadow-md"
+                        : "bg-gradient-to-br from-red-50/65 via-white to-white border-red-200/90 hover:border-red-400 shadow-2xs hover:shadow-md"
                       : k.active
                         ? "bg-white border-[#2457D6] ring-2 ring-[#2457D6]/20 shadow-sm"
-                        : "bg-white border-slate-200/85 hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_6px_16px_-10px_rgba(15,23,42,0.08)] hover:shadow-md"
+                        : "bg-white border-slate-200/85 hover:border-blue-300/80 shadow-2xs hover:shadow-md"
                 }`}
               >
                 {k.hero && (
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-sky-400/20 blur-2xl"
+                    className="pointer-events-none absolute -right-8 -top-8 w-24 h-24 rounded-full bg-sky-400/20 blur-xl group-hover:scale-125 transition-transform duration-500"
                   />
                 )}
 
-                {/* Top Row: Label + Icon */}
+                {/* Row 1: Icon + Label + Arrow */}
                 <div className="relative flex items-center justify-between gap-2">
-                  <span
-                    className={`text-[11px] font-bold uppercase tracking-[0.06em] flex items-center gap-1.5 ${
-                      k.hero ? "text-blue-200" : k.criticalCard ? "text-red-700" : "text-slate-500"
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-3 ${k.iconBg}`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                    </span>
+                    <span
+                      className={`text-[10.5px] font-bold uppercase tracking-[0.05em] truncate flex items-center gap-1 ${
+                        k.hero ? "text-blue-200" : k.criticalCard ? "text-red-700" : "text-slate-500"
+                      }`}
+                    >
+                      {k.pulseDot && (
+                        <span className="relative flex h-1.5 w-1.5 shrink-0">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
+                          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-600" />
+                        </span>
+                      )}
+                      {k.label}
+                    </span>
+                  </div>
+
+                  <ArrowUpRight
+                    className={`w-3.5 h-3.5 shrink-0 opacity-30 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-200 ${
+                      k.hero ? "text-sky-200" : k.criticalCard ? "text-red-500" : "text-[#2457D6]"
                     }`}
-                  >
-                    {k.criticalCard && (
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                    )}
-                    {k.label}
-                  </span>
-                  <span
-                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${k.iconBg}`}
-                  >
-                    <Icon className="w-4 h-4" />
-                  </span>
+                  />
                 </div>
 
-                {/* Middle Row: Big KPI Value + Context Pill */}
-                <div className="relative mt-4 flex items-baseline justify-between gap-2">
-                  <span className={`text-[32px] font-black tabular-nums tracking-tight leading-none ${k.valColor}`}>
+                {/* Row 2: Compact Value + Context Chip */}
+                <div className="relative mt-2.5 flex items-baseline justify-between gap-2">
+                  <span className={`text-2xl font-black tabular-nums tracking-tight leading-none ${k.valColor}`}>
                     {k.val}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border leading-tight whitespace-nowrap tabular-nums ${k.chipCls}`}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border leading-none whitespace-nowrap tabular-nums ${k.chipCls}`}
                   >
                     {k.chip}
                   </span>
                 </div>
 
-                {/* Optional Progress Bar (Hero Completion Card only) */}
+                {/* Optional Mini Progress Bar (Completion card only) */}
                 {k.showBar && (
-                  <div className="relative mt-3 h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
+                  <div className="relative mt-2 h-1 w-full rounded-full bg-white/20 overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-sky-300 to-white transition-all duration-500"
+                      className="h-full rounded-full bg-gradient-to-r from-sky-300 to-white transition-all duration-700 ease-out"
                       style={{ width: `${Math.min(100, Math.max(k.pct > 0 ? 6 : 0, k.pct))}%` }}
                     />
                   </div>
                 )}
 
-                {/* Bottom Footer Row */}
-                <div
-                  className={`relative mt-4 pt-3 border-t flex items-center justify-between gap-2 ${
-                    k.hero
-                      ? "border-white/15"
-                      : k.criticalCard
-                        ? "border-red-100"
-                        : "border-slate-100"
-                  }`}
-                >
-                  <span className={`text-[11.5px] font-medium truncate ${k.subColor}`}>
-                    {k.sub}
-                  </span>
-                  <ArrowUpRight
-                    className={`w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all ${
-                      k.hero ? "text-sky-200" : k.criticalCard ? "text-red-500" : "text-[#2457D6]"
-                    }`}
-                  />
+                {/* Row 3: Compact Subtitle */}
+                <div className={`relative mt-2 text-[10.5px] font-medium truncate ${k.subColor}`}>
+                  {k.sub}
                 </div>
               </button>
             );
