@@ -2,13 +2,24 @@
 // Slide-over detail drawer displaying all canonical fields of a ComplianceWorkItem
 // with 7-state status lifecycle, approval actions, dependency chain, evidence & comments.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   getWorkItemIndicators,
   type ComplianceWorkItem,
   type WorkItemExecutionStatus,
 } from "@/types/workItem";
+import {
+  buildWorkflowStepSlas,
+  computeCountdown,
+  loadCustomStepSlas,
+  saveCustomStepSlas,
+  type StepSlaStatus,
+} from "@/utils/workflowSlaEngine";
+import {
+  WorkflowCountdownClockPanel,
+  useLiveSecondTicker,
+} from "@/components/workflows/WorkflowCountdownBadge";
 import {
   X,
   CheckCircle2,
@@ -22,6 +33,8 @@ import {
   Scale,
   ExternalLink,
   Send,
+  Timer,
+  Clock,
 } from "lucide-react";
 
 const EXECUTION_STATUSES: WorkItemExecutionStatus[] = [
@@ -50,10 +63,42 @@ export function WorkItemDetailDrawer({
   onAddComment,
 }: Props) {
   const [commentDraft, setCommentDraft] = useState("");
+  const [customSlaHours, setCustomSlaHours] = useState<Record<string, number>>({});
+  const nowMs = useLiveSecondTicker();
+
+  useEffect(() => {
+    if (item?.workItemId) {
+      setCustomSlaHours(loadCustomStepSlas(item.workItemId));
+    }
+  }, [item?.workItemId]);
 
   if (!item || typeof document === "undefined") return null;
 
   const { isOverdue, isAtRisk, isEscalated, daysUntilDue } = getWorkItemIndicators(item);
+  const slaSummary = buildWorkflowStepSlas(item, nowMs, customSlaHours);
+  const activeStep = slaSummary.steps[slaSummary.activeStepIndex] || slaSummary.steps[0];
+
+  const updateStepSla = (stepKey: string, hours: number) => {
+    const cleanHours = Math.max(1, Math.min(720, Math.round(hours) || 1));
+    const next = { ...customSlaHours, [stepKey]: cleanHours };
+    setCustomSlaHours(next);
+    saveCustomStepSlas(item.workItemId, next);
+  };
+
+  const stepStatusBadge = (st: StepSlaStatus) => {
+    switch (st) {
+      case "Met":
+        return "bg-emerald-50 text-emerald-700 border-emerald-200";
+      case "On Track":
+        return "bg-blue-50 text-[#102D78] border-blue-200";
+      case "At Risk":
+        return "bg-amber-50 text-amber-800 border-amber-200";
+      case "Breached":
+        return "bg-rose-50 text-rose-700 border-rose-200";
+      default:
+        return "bg-slate-100 text-slate-600 border-slate-200";
+    }
+  };
 
   const submitComment = () => {
     if (!commentDraft.trim()) return;
@@ -109,6 +154,104 @@ export function WorkItemDetailDrawer({
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+          {/* Live Workflow Countdown Clock Banner */}
+          <WorkflowCountdownClockPanel
+            item={item}
+            nowMs={nowMs}
+            totalSlaHours={slaSummary.totalSlaHours}
+            overallStatus={slaSummary.overallStatus}
+            activeStepLabel={`Step ${activeStep.stepNumber}: ${activeStep.title}`}
+            dueMs={slaSummary.dueMs}
+          />
+
+          {/* Per-Step SLA Definitions & Live Step Countdowns */}
+          <div className="p-4 rounded-xl bg-white border border-slate-200/90 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-[#0C2D9C]">
+                <Timer className="w-3.5 h-3.5 text-[#2563EB]" />
+                Workflow Steps &amp; Step-Level SLA Definitions
+              </span>
+              <span className="text-[10px] font-bold text-slate-500 tabular-nums">
+                Total SLA: <strong className="text-[#0C1B3A]">{slaSummary.totalSlaHours} hours</strong> (Editable per step)
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {slaSummary.steps.map((step) => {
+                const stepCountdown = computeCountdown(step.deadlineMs, nowMs);
+                return (
+                  <div
+                    key={step.stepKey}
+                    className={`p-3 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                      step.isCurrent
+                        ? "bg-blue-50/50 border-blue-300 shadow-2xs"
+                        : step.status === "Met"
+                          ? "bg-emerald-50/30 border-emerald-200/70"
+                          : "bg-slate-50/60 border-slate-200/80"
+                    }`}
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-lg text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5 ${
+                          step.status === "Met"
+                            ? "bg-emerald-600 text-white"
+                            : step.isCurrent
+                              ? "bg-[#2563EB] text-white"
+                              : "bg-slate-200 text-slate-600"
+                        }`}
+                      >
+                        {step.stepNumber}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-extrabold text-[#0C1B3A] flex flex-wrap items-center gap-1.5">
+                          <span>{step.title}</span>
+                          {step.isCurrent && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#2563EB] text-white text-[9px] font-extrabold uppercase">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-2">
+                          <span>Owner Role: <strong className="text-slate-700">{step.roleLabel}</strong></span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-0.5 font-mono tabular-nums">
+                            <Clock className="w-2.5 h-2.5" />
+                            {step.status === "Met"
+                              ? "Completed"
+                              : step.isCurrent || step.status === "Breached"
+                                ? stepCountdown.compact
+                                : `Target ${new Date(step.deadlineMs).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <label className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-bold text-slate-600">
+                        <span>SLA:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={720}
+                          value={step.slaHours}
+                          onChange={(e) => updateStepSla(step.stepKey, Number(e.target.value))}
+                          className="w-10 text-center font-black text-[#0C1B3A] tabular-nums focus:outline-none"
+                        />
+                        <span>h</span>
+                      </label>
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-extrabold whitespace-nowrap ${stepStatusBadge(step.status)}`}
+                      >
+                        {step.status}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 7-State Execution Lifecycle */}
           <div className="p-4 rounded-xl bg-[#F8FAFD] border border-blue-200/80 space-y-2.5">
             <div className="flex items-center justify-between">

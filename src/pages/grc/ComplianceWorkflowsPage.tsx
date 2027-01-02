@@ -35,6 +35,10 @@ import {
 import { detectIndustryMode } from "@/data/healthcareComplianceCatalogue";
 import { resolveJurisdictionProfile } from "@/data/locationComplianceEngine";
 import { WorkItemDetailDrawer } from "@/components/workflows/WorkItemDetailDrawer";
+import {
+  WorkflowCountdownBadge,
+  useLiveSecondTicker,
+} from "@/components/workflows/WorkflowCountdownBadge";
 
 type WorkflowTabKey =
   | "overview"
@@ -211,6 +215,7 @@ export default function ComplianceWorkflowsPage() {
     buildHealthcareDemoWorkItems(user?.fullName, user?.email)
   );
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const nowMs = useLiveSecondTicker();
 
   useEffect(() => {
     document.title = "Compliance Workflows & Worklists | GOVENICS";
@@ -693,6 +698,7 @@ export default function ComplianceWorkflowsPage() {
               <th className="py-3 px-3">Department / Location</th>
               <th className="py-3 px-3">Assigned &amp; Role</th>
               <th className="py-3 px-3">Due &amp; Recurrence</th>
+              <th className="py-3 px-3">Countdown &amp; SLA</th>
               <th className="py-3 px-3">Priority / Risk</th>
               <th className="py-3 px-3">Execution Status</th>
               <th className="py-3 px-4 text-right">Jira / Action</th>
@@ -701,7 +707,7 @@ export default function ComplianceWorkflowsPage() {
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-slate-500 font-semibold">
+                <td colSpan={8} className="py-10 text-center text-slate-500 font-semibold">
                   {emptyMsg}
                 </td>
               </tr>
@@ -758,6 +764,9 @@ export default function ComplianceWorkflowsPage() {
                         {it.dueDate}
                       </div>
                       <div className="text-[10px] text-slate-500">{it.recurrenceFrequency}</div>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <WorkflowCountdownBadge item={it} nowMs={nowMs} />
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${PRIORITY_STYLE[it.priority]}`}>
