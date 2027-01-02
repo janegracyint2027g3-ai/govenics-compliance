@@ -1133,144 +1133,142 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
             {
               label: "Completion",
               val: `${metrics.completionPct}%`,
+              chip: `${metrics.completed}/${metrics.total}`,
               sub: `${metrics.completed} of ${metrics.total} obligations verified`,
-              badge: "Readiness",
+              showBar: true,
               pct: metrics.completionPct,
               hero: true,
               criticalCard: false,
               icon: Target,
-              topBar: "from-[#0C1B3A] to-[#2457D6]",
               iconBg: "bg-white/15 text-white ring-1 ring-white/20",
-              barColor: "bg-sky-300",
               valColor: "text-white",
-              subColor: "text-blue-100/90",
-              badgeCls: "bg-white/15 text-sky-100 border-white/20",
+              chipCls: "bg-white/15 text-sky-100 border-white/20",
+              subColor: "text-blue-100/85",
               onClick: () => resetAllFilters(),
               active: !hasActiveFilters,
             },
             {
               label: "Applicable",
               val: metrics.total,
-              sub: `Across ${activeCategories.length} compliance functions`,
-              badge: "Total Scope",
+              chip: `${activeCategories.length} Functions`,
+              sub: "Active statutory scope",
+              showBar: false,
               pct: 100,
               hero: false,
               criticalCard: false,
               icon: Layers,
-              topBar: "from-[#0C1B3A] via-[#102D78] to-[#2457D6]",
-              iconBg: "bg-blue-50 text-[#102D78] ring-1 ring-blue-200/70",
-              barColor: "bg-[#102D78]",
+              iconBg: "bg-slate-100 text-[#0C1B3A]",
               valColor: "text-[#0F172A]",
+              chipCls: "bg-slate-100 text-slate-600 border-slate-200/80",
               subColor: "text-slate-500",
-              badgeCls: "bg-blue-50 text-[#102D78] border-blue-200/80",
               onClick: () => setStatusFilter("all"),
               active: statusFilter === "all" && hasActiveFilters,
             },
             {
               label: "Completed",
               val: metrics.completed,
-              sub: `${metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0}% verified compliant`,
-              badge: "Verified",
+              chip: `${metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0}%`,
+              sub: "Verified & compliant",
+              showBar: false,
               pct: metrics.total > 0 ? Math.round((metrics.completed / metrics.total) * 100) : 0,
               hero: false,
               criticalCard: false,
               icon: CheckCircle2,
-              topBar: "from-emerald-600 to-teal-400",
-              iconBg: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80",
-              barColor: "bg-emerald-500",
+              iconBg: "bg-emerald-50 text-emerald-600",
               valColor: "text-emerald-700",
+              chipCls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
               subColor: "text-slate-500",
-              badgeCls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
               onClick: () => toggleFilter(statusFilter, "Completed", setStatusFilter),
               active: statusFilter === "Completed",
             },
             {
               label: "Open Active",
               val: metrics.open,
-              sub: `${metrics.inProgress} in progress · ${metrics.inReview} in review`,
-              badge: "Active",
+              chip: `${metrics.inProgress} In Progress`,
+              sub: `${metrics.toDo} to do · ${metrics.inReview} in review`,
+              showBar: false,
               pct: metrics.total > 0 ? Math.round((metrics.open / metrics.total) * 100) : 0,
               hero: false,
               criticalCard: false,
               icon: Activity,
-              topBar: "from-[#2563EB] to-sky-400",
-              iconBg: "bg-sky-50 text-sky-700 ring-1 ring-sky-200/80",
-              barColor: "bg-[#2563EB]",
+              iconBg: "bg-blue-50 text-[#2563EB]",
               valColor: "text-[#0F172A]",
+              chipCls: "bg-blue-50 text-[#1D4ED8] border-blue-200/80",
               subColor: "text-slate-500",
-              badgeCls: "bg-sky-50 text-sky-700 border-sky-200/80",
               onClick: () => toggleFilter(statusFilter, "In Progress", setStatusFilter),
               active: statusFilter === "In Progress",
             },
             {
               label: "Critical Risks",
               val: metrics.critical,
-              sub: `${metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0}% high-penalty exposure`,
-              badge: "Critical",
+              chip: `${metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0}% Exposure`,
+              sub: "High-penalty statutory risk",
+              showBar: false,
               pct: metrics.total > 0 ? Math.round((metrics.critical / metrics.total) * 100) : 0,
               hero: false,
               criticalCard: true,
               icon: ShieldAlert,
-              topBar: "from-red-600 via-rose-600 to-red-400",
-              iconBg: "bg-red-100 text-red-600 ring-1 ring-red-200",
-              barColor: "bg-red-600",
+              iconBg: "bg-red-100 text-red-600",
               valColor: "text-red-700",
-              subColor: "text-red-600/90",
-              badgeCls: "bg-red-100 text-red-700 border-red-200",
+              chipCls: "bg-red-100/90 text-red-700 border-red-200",
+              subColor: "text-red-600/85",
               onClick: () => toggleFilter(riskFilter, "Critical", setRiskFilter),
               active: riskFilter === "Critical",
             },
             {
               label: "Upcoming Dues",
               val: metrics.upcomingDues,
-              sub: metrics.overdue > 0 ? `${metrics.overdue} overdue · 30d window` : "Due within 30 days · On track",
-              badge: metrics.overdue > 0 ? `${metrics.overdue} Overdue` : "30d Dues",
+              chip: metrics.overdue > 0 ? `${metrics.overdue} Overdue` : "Next 30d",
+              sub: metrics.overdue > 0 ? `${metrics.overdue} overdue · Action needed` : "Due within 30 days · On track",
+              showBar: false,
               pct: metrics.total > 0 ? Math.round((metrics.upcomingDues / metrics.total) * 100) : 0,
               hero: false,
               criticalCard: false,
               icon: CalendarClock,
-              topBar: "from-amber-500 to-orange-400",
-              iconBg: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80",
-              barColor: "bg-amber-500",
-              valColor: "text-amber-700",
+              iconBg: "bg-amber-50 text-amber-600",
+              valColor: "text-[#0F172A]",
+              chipCls:
+                metrics.overdue > 0
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : "bg-amber-50 text-amber-800 border-amber-200/80",
               subColor: metrics.overdue > 0 ? "text-rose-600" : "text-slate-500",
-              badgeCls: metrics.overdue > 0 ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-amber-50 text-amber-800 border-amber-200/80",
               onClick: () => navigate("/grc/schedules"),
               active: statusFilter === "Overdue",
             },
             {
               label: "Active Alerts",
               val: metrics.activeAlerts,
+              chip: metrics.activeAlerts > 0 ? "Attention" : "Clear",
               sub: `${metrics.overdue} overdue · ${metrics.critical} critical triggers`,
-              badge: metrics.activeAlerts > 0 ? "Action Needed" : "Clear",
-              pct: metrics.total > 0 ? Math.min(100, Math.round((metrics.activeAlerts / metrics.total) * 100)) : 0,
+              showBar: false,
+              pct: 0,
               hero: false,
               criticalCard: false,
               icon: BellRing,
-              topBar: "from-rose-600 to-orange-500",
-              iconBg: "bg-rose-50 text-rose-600 ring-1 ring-rose-200/80",
-              barColor: "bg-rose-500",
+              iconBg: "bg-rose-50 text-rose-600",
               valColor: metrics.activeAlerts > 0 ? "text-rose-700" : "text-[#0F172A]",
+              chipCls:
+                metrics.activeAlerts > 0
+                  ? "bg-rose-50 text-rose-700 border-rose-200"
+                  : "bg-emerald-50 text-emerald-700 border-emerald-200",
               subColor: "text-slate-500",
-              badgeCls: metrics.activeAlerts > 0 ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-emerald-50 text-emerald-700 border-emerald-200",
               onClick: () => navigate("/grc/notices"),
               active: false,
             },
             {
               label: "Notifications",
               val: metrics.notificationsCount,
-              sub: `${metrics.inReview} awaiting review · Reminders live`,
-              badge: "Notices Feed",
-              pct: metrics.total > 0 ? Math.min(100, Math.round((metrics.notificationsCount / Math.max(1, metrics.total * 2)) * 100)) : 0,
+              chip: "Live Feed",
+              sub: `${metrics.inReview} awaiting review · Reminders active`,
+              showBar: false,
+              pct: 0,
               hero: false,
               criticalCard: false,
               icon: Bell,
-              topBar: "from-indigo-600 to-violet-500",
-              iconBg: "bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/80",
-              barColor: "bg-indigo-500",
+              iconBg: "bg-indigo-50 text-indigo-600",
               valColor: "text-[#0F172A]",
+              chipCls: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
               subColor: "text-slate-500",
-              badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
               onClick: () => navigate("/grc/notices"),
               active: false,
             },
@@ -1281,40 +1279,37 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                 key={k.label}
                 type="button"
                 onClick={k.onClick}
-                className={`group relative overflow-hidden text-left rounded-2xl border p-4.5 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                className={`group relative overflow-hidden text-left rounded-2xl border p-5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 ${
                   k.hero
-                    ? "bg-gradient-to-br from-[#091530] via-[#102D78] to-[#2457D6] text-white border-[#102D78] shadow-sm"
+                    ? "bg-gradient-to-br from-[#0A1633] via-[#102D78] to-[#2457D6] text-white border-[#102D78] shadow-[0_8px_24px_-10px_rgba(16,45,120,0.45)] hover:shadow-[0_12px_28px_-10px_rgba(16,45,120,0.55)]"
                     : k.criticalCard
                       ? k.active
-                        ? "bg-gradient-to-b from-red-50/80 to-white border-red-500 ring-2 ring-red-500/20 shadow-sm"
-                        : "bg-gradient-to-b from-red-50/55 to-white border-red-200/90 hover:border-red-400 shadow-[0_1px_2px_rgba(220,38,38,0.06),0_6px_16px_-10px_rgba(220,38,38,0.14)]"
+                        ? "bg-gradient-to-br from-red-50/90 via-white to-white border-red-500 ring-2 ring-red-500/20 shadow-sm"
+                        : "bg-gradient-to-br from-red-50/70 via-white to-white border-red-200/90 hover:border-red-400 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_6px_16px_-10px_rgba(220,38,38,0.14)] hover:shadow-md"
                       : k.active
                         ? "bg-white border-[#2457D6] ring-2 ring-[#2457D6]/20 shadow-sm"
-                        : "bg-white border-slate-200/90 hover:border-[#2457D6]/60 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_6px_16px_-10px_rgba(15,23,42,0.08)]"
+                        : "bg-white border-slate-200/85 hover:border-slate-300 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_6px_16px_-10px_rgba(15,23,42,0.08)] hover:shadow-md"
                 }`}
               >
-                {!k.hero && (
+                {k.hero && (
                   <span
-                    className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${k.topBar}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-10 -top-10 w-32 h-32 rounded-full bg-sky-400/20 blur-2xl"
                   />
                 )}
 
-                <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1 min-w-0">
-                    <span
-                      className={`block text-[10.5px] font-extrabold uppercase tracking-[0.06em] ${
-                        k.hero ? "text-blue-200" : k.criticalCard ? "text-red-700" : "text-slate-500"
-                      }`}
-                    >
-                      {k.label}
-                    </span>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-bold border leading-none ${k.badgeCls}`}
-                    >
-                      {k.badge}
-                    </span>
-                  </div>
-
+                {/* Top Row: Label + Icon */}
+                <div className="relative flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[11px] font-bold uppercase tracking-[0.06em] flex items-center gap-1.5 ${
+                      k.hero ? "text-blue-200" : k.criticalCard ? "text-red-700" : "text-slate-500"
+                    }`}
+                  >
+                    {k.criticalCard && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
+                    )}
+                    {k.label}
+                  </span>
                   <span
                     className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${k.iconBg}`}
                   >
@@ -1322,31 +1317,46 @@ export const UnifiedEnterpriseDashboard: React.FC<UnifiedEnterpriseDashboardProp
                   </span>
                 </div>
 
-                <div className="mt-3.5 flex items-baseline justify-between gap-2">
-                  <span className={`text-[28px] font-black tabular-nums tracking-tight leading-none ${k.valColor}`}>
+                {/* Middle Row: Big KPI Value + Context Pill */}
+                <div className="relative mt-4 flex items-baseline justify-between gap-2">
+                  <span className={`text-[32px] font-black tabular-nums tracking-tight leading-none ${k.valColor}`}>
                     {k.val}
                   </span>
-                  <ArrowUpRight
-                    className={`w-4 h-4 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all ${
-                      k.hero ? "text-sky-200" : k.criticalCard ? "text-red-500" : "text-[#2457D6]"
-                    }`}
-                  />
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10.5px] font-semibold border leading-tight whitespace-nowrap tabular-nums ${k.chipCls}`}
+                  >
+                    {k.chip}
+                  </span>
                 </div>
 
-                <div className="mt-3 space-y-1.5">
-                  <div
-                    className={`h-1.5 w-full rounded-full overflow-hidden ${
-                      k.hero ? "bg-white/20" : k.criticalCard ? "bg-red-100" : "bg-slate-100"
-                    }`}
-                  >
+                {/* Optional Progress Bar (Hero Completion Card only) */}
+                {k.showBar && (
+                  <div className="relative mt-3 h-1.5 w-full rounded-full bg-white/20 overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-500 ${k.barColor}`}
+                      className="h-full rounded-full bg-gradient-to-r from-sky-300 to-white transition-all duration-500"
                       style={{ width: `${Math.min(100, Math.max(k.pct > 0 ? 6 : 0, k.pct))}%` }}
                     />
                   </div>
-                  <div className={`text-[11px] font-semibold truncate ${k.subColor}`}>
+                )}
+
+                {/* Bottom Footer Row */}
+                <div
+                  className={`relative mt-4 pt-3 border-t flex items-center justify-between gap-2 ${
+                    k.hero
+                      ? "border-white/15"
+                      : k.criticalCard
+                        ? "border-red-100"
+                        : "border-slate-100"
+                  }`}
+                >
+                  <span className={`text-[11.5px] font-medium truncate ${k.subColor}`}>
                     {k.sub}
-                  </div>
+                  </span>
+                  <ArrowUpRight
+                    className={`w-3.5 h-3.5 shrink-0 opacity-40 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all ${
+                      k.hero ? "text-sky-200" : k.criticalCard ? "text-red-500" : "text-[#2457D6]"
+                    }`}
+                  />
                 </div>
               </button>
             );
